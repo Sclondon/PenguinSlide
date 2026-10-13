@@ -1,0 +1,64 @@
+[gd_scene format=3 uid="uid://cn8w2yrqk4vmb"]
+
+[ext_resource type="Script" path="res://scripts/snowball.gd" id="1_ball"]
+[ext_resource type="Shader" path="res://shaders/snow.gdshader" id="2_snow"]
+[ext_resource type="PackedScene" path="res://scenes/SnowBurst.tscn" id="3_burst"]
+
+[sub_resource type="PhysicsMaterial" id="ball_phys"]
+friction = 0.8
+bounce = 0.05
+
+[sub_resource type="ShaderMaterial" id="ball_mat"]
+render_priority = 0
+shader = ExtResource("2_snow")
+shader_parameter/snow_lit = Color(0.97, 0.98, 1, 1)
+shader_parameter/snow_shade = Color(0.62, 0.71, 0.85, 1)
+shader_parameter/noise_scale = 4.0
+shader_parameter/drift_amount = 0.6
+shader_parameter/roughness_amount = 0.88
+shader_parameter/bump_strength = 0.4
+shader_parameter/object_space = true
+shader_parameter/sparkle_amount = 1.1
+shader_parameter/sparkle_scale = 14.0
+shader_parameter/sparkle_threshold = 0.972
+shader_parameter/checker_strength = 0.0
+shader_parameter/square_size = 1.0
+
+[sub_resource type="SphereMesh" id="ball_mesh"]
+material = SubResource("ball_mat")
+radius = 1.0
+height = 2.0
+radial_segments = 24
+rings = 12
+
+[sub_resource type="SphereShape3D" id="ball_shape"]
+radius = 1.0
+
+[sub_resource type="SceneReplicationConfig" id="ball_sync"]
+properties/0/path = NodePath(".:net_position")
+properties/0/spawn = true
+properties/0/replication_mode = 1
+properties/1/path = NodePath(".:net_radius")
+properties/1/spawn = true
+properties/1/replication_mode = 2
+properties/2/path = NodePath(".:start_radius")
+properties/2/spawn = true
+properties/2/replication_mode = 0
+
+[node name="Snowball" type="RigidBody3D" unique_id=410000001]
+physics_material_override = SubResource("ball_phys")
+script = ExtResource("1_ball")
+burst_fx = ExtResource("3_burst")
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=410000002]
+mesh = SubResource("ball_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="." unique_id=410000003]
+shape = SubResource("ball_shape")
+
+[node name="Sync" type="MultiplayerSynchronizer" parent="." unique_id=410000005]
+replication_config = SubResource("ball_sync")
+replication_interval = 0.05
+
+[node name="GroundCast" type="RayCast3D" parent="." unique_id=410000004]
+target_position = Vector3(0, -0.8, 0)

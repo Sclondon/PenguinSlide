@@ -1,0 +1,76 @@
+[gd_scene format=3 uid="uid://bq7xkfshn2vld"]
+
+[ext_resource type="Script" path="res://scripts/collectible.gd" id="1_fish"]
+
+[sub_resource type="SphereShape3D" id="pickup_shape"]
+radius = 0.85
+
+[sub_resource type="StandardMaterial3D" id="mat_fish"]
+albedo_color = Color(0.42, 0.85, 1, 1)
+roughness = 0.25
+metallic = 0.3
+metallic_specular = 0.7
+emission_enabled = true
+emission = Color(0.25, 0.66, 0.95, 1)
+emission_energy_multiplier = 0.7
+
+[sub_resource type="StandardMaterial3D" id="mat_fin"]
+albedo_color = Color(0.98, 0.62, 0.18, 1)
+roughness = 0.35
+emission_enabled = true
+emission = Color(0.8, 0.4, 0.06, 1)
+emission_energy_multiplier = 0.45
+
+[sub_resource type="StandardMaterial3D" id="mat_eye"]
+albedo_color = Color(0.04, 0.05, 0.08, 1)
+roughness = 0.2
+
+[sub_resource type="SphereMesh" id="mesh_fish_body"]
+material = SubResource("mat_fish")
+radius = 0.3
+height = 0.6
+
+[sub_resource type="CylinderMesh" id="mesh_tail"]
+material = SubResource("mat_fin")
+top_radius = 0.0
+bottom_radius = 0.26
+height = 0.4
+radial_segments = 8
+rings = 0
+
+[sub_resource type="BoxMesh" id="mesh_dorsal"]
+material = SubResource("mat_fin")
+size = Vector3(0.04, 0.22, 0.34)
+
+[sub_resource type="SphereMesh" id="mesh_eye"]
+material = SubResource("mat_eye")
+radius = 0.06
+height = 0.12
+
+[node name="Collectible" type="Area3D" unique_id=310000001]
+script = ExtResource("1_fish")
+
+[node name="Shape" type="CollisionShape3D" parent="." unique_id=310000002]
+shape = SubResource("pickup_shape")
+
+[node name="Visual" type="Node3D" parent="." unique_id=310000003]
+
+[node name="Body" type="MeshInstance3D" parent="Visual" unique_id=310000004]
+transform = Transform3D(1, 0, 0, 0, 0.72, 0, 0, 0, 1.55, 0, 0, 0)
+mesh = SubResource("mesh_fish_body")
+
+[node name="Tail" type="MeshInstance3D" parent="Visual" unique_id=310000005]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, 0.52)
+mesh = SubResource("mesh_tail")
+
+[node name="Dorsal" type="MeshInstance3D" parent="Visual" unique_id=310000006]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0.05)
+mesh = SubResource("mesh_dorsal")
+
+[node name="EyeL" type="MeshInstance3D" parent="Visual" unique_id=310000007]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.14, 0.08, -0.3)
+mesh = SubResource("mesh_eye")
+
+[node name="EyeR" type="MeshInstance3D" parent="Visual" unique_id=310000008]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14, 0.08, -0.3)
+mesh = SubResource("mesh_eye")

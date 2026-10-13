@@ -1,0 +1,54 @@
+[gd_scene format=3 uid="uid://bt5vqnw8xhk3m"]
+
+[ext_resource type="Script" path="res://scripts/snow_mound.gd" id="1_mound"]
+[ext_resource type="Shader" path="res://shaders/snow.gdshader" id="2_snow"]
+[ext_resource type="PackedScene" path="res://scenes/Snowball.tscn" id="3_ball"]
+[ext_resource type="PackedScene" path="res://scenes/SnowBurst.tscn" id="4_burst"]
+
+[sub_resource type="ShaderMaterial" id="mound_mat"]
+shader = ExtResource("2_snow")
+shader_parameter/snow_lit = Color(0.98, 0.99, 1, 1)
+shader_parameter/snow_shade = Color(0.58, 0.68, 0.84, 1)
+shader_parameter/noise_scale = 0.55
+shader_parameter/drift_amount = 0.6
+shader_parameter/roughness_amount = 0.9
+shader_parameter/bump_strength = 0.45
+shader_parameter/object_space = false
+shader_parameter/sparkle_amount = 1.2
+shader_parameter/sparkle_scale = 8.0
+shader_parameter/sparkle_threshold = 0.972
+shader_parameter/checker_strength = 0.0
+shader_parameter/square_size = 1.0
+
+[sub_resource type="SphereMesh" id="mound_mesh"]
+material = SubResource("mound_mat")
+radius = 2.2
+height = 4.4
+radial_segments = 14
+rings = 7
+
+[sub_resource type="SphereShape3D" id="mound_body"]
+radius = 1.6
+
+[sub_resource type="SphereShape3D" id="mound_detect"]
+radius = 2.0
+
+[node name="SnowMound" type="StaticBody3D" unique_id=620000001]
+script = ExtResource("1_mound")
+shard_scene = ExtResource("3_ball")
+burst_fx = ExtResource("4_burst")
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=620000002]
+transform = Transform3D(1, 0, 0, 0, 0.55, 0, 0, 0, 1, 0, 0.9, 0)
+mesh = SubResource("mound_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="." unique_id=620000003]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+shape = SubResource("mound_body")
+
+[node name="Detector" type="Area3D" parent="." unique_id=620000004]
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Detector" unique_id=620000005]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("mound_detect")
