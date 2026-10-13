@@ -1,7 +1,6 @@
 [gd_scene format=3 uid="uid://bmmejpafyjd13"]
 
 [ext_resource type="Script" uid="uid://d1llmlf1l0w0x" path="res://scripts/penguin.gd" id="1_peng"]
-[ext_resource type="Script" uid="uid://cqirobqid707g" path="res://scripts/camera_follow.gd" id="2_cam"]
 
 [sub_resource type="PhysicsMaterial" id="phys_mat"]
 friction = 0.0
@@ -82,32 +81,6 @@ size = Vector2(1, 1)
 offsets = PackedFloat32Array(0, 0.2, 1)
 colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 0.7, 0.85, 0.92, 1, 0)
 
-[sub_resource type="SceneReplicationConfig" id="penguin_sync"]
-properties/0/path = NodePath(".:net_position")
-properties/0/spawn = true
-properties/0/replication_mode = 1
-properties/1/path = NodePath(".:net_velocity")
-properties/1/spawn = true
-properties/1/replication_mode = 1
-properties/2/path = NodePath(".:net_face")
-properties/2/spawn = true
-properties/2/replication_mode = 1
-properties/3/path = NodePath(".:net_lean")
-properties/3/spawn = true
-properties/3/replication_mode = 1
-properties/4/path = NodePath(".:net_state")
-properties/4/spawn = true
-properties/4/replication_mode = 2
-properties/5/path = NodePath(".:net_diving")
-properties/5/spawn = true
-properties/5/replication_mode = 2
-properties/6/path = NodePath(".:net_grounded")
-properties/6/spawn = true
-properties/6/replication_mode = 2
-properties/7/path = NodePath(".:net_ground_normal")
-properties/7/spawn = true
-properties/7/replication_mode = 1
-
 [node name="Penguin" type="RigidBody3D" unique_id=270922434]
 physics_material_override = SubResource("phys_mat")
 gravity_scale = 0.0
@@ -169,15 +142,6 @@ mesh = SubResource("mesh_pupil")
 [node name="Beak" type="MeshInstance3D" parent="MeshPivot/Neck" unique_id=2005720251]
 transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.08, -0.34)
 mesh = SubResource("mesh_beak")
-
-[node name="Camera3D" type="Camera3D" parent="." unique_id=442022817]
-near = 0.1
-far = 8000.0
-script = ExtResource("2_cam")
-
-[node name="Sync" type="MultiplayerSynchronizer" parent="." unique_id=274567500]
-replication_config = SubResource("penguin_sync")
-replication_interval = 0.033
 
 [node name="GroundCast" type="RayCast3D" parent="." unique_id=274567365]
 target_position = Vector3(0, -1.05, 0)

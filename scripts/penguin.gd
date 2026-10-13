@@ -1,394 +1,492 @@
 extends RigidBody3D
-## Penguin movement controller — physics-based (RigidBody3D on Jolt).
+## A racing penguin, belly down. Physics-based (a RigidBody3D on Jolt with rotation locked):
+## a thin control layer shapes linear_velocity each step, and the engine resolves the walls.
 ##
-## The body is a real rigid body (momentum, slope-sliding, and wall collisions are
-## engine-resolved) with rotation locked so it can't tumble. A thin control layer in
-## _physics_process shapes linear_velocity each step: WALK grips the ground, SLIDE/DIVE
-## let gravity carry you down slopes with low friction, AIR falls with a little control.
-## We apply our own gravity (body gravity_scale = 0) for a predictable feel.
+## The slide is the prototype's inclined-plane model: our own gravity pulls the penguin down
+## the fall line of whatever it is lying on, kinetic friction (mu * g * cos slope) opposes it,
+## and steering turns the heading within the surface. On top of that a race needs: air drag
+## (so a long hill has a top speed), a flipper paddle (so nobody is ever stuck), fish to spend
+## on a boost or a snowball, and a spin-out when one hits you.
+##
+## Who drives it is one of three things:
+##   controls  the player at this machine (scripts/controls.gd)
+##   brain     a computer racer (scripts/ai_brain.gd)
+##   remote    someone else's machine: no physics here, just their last report, smoothed
 
-enum State { WALK, SLIDE, AIR }
+const Mats := preload("res://scripts/mats.gd")
 
-@export_group("Control")
-## Supplies this penguin's input each physics step. Empty means "read the local player's
-## device input". An AI brain plugs in here, and a network peer will plug in the same way
-## later — everything below this line is identical no matter who is driving, so AI and remote
-## racers run through the exact same physics and state machine as the player.
-@export var brain: Node
-
-@export_group("Walk")
-@export var walk_speed: float = 7.0
-@export var walk_accel: float = 60.0
-@export var walk_friction: float = 60.0
-## Ground steeper than this (degrees) makes the penguin slide instead of walk.
-@export var walk_max_slope_deg: float = 32.0
-## Hysteresis on that threshold: an involuntary slide only stands back up once the grade is
-## this many degrees BELOW walk_max_slope_deg. Without it, ground hovering right at the
-## limit flips between walking and sliding every frame.
-@export var walk_slope_margin_deg: float = 4.0
-## How quickly the mesh turns to face the travel direction.
-@export var turn_smooth: float = 12.0
-
-@export_group("Air")
-## Downward acceleration (units/s^2). Sets fall speed / weight; jump height stays independent.
-@export var gravity: float = 15.0
-## How high the penguin jumps (meters). The launch velocity is derived from gravity, so the
-## jump reaches this height no matter what gravity is set to.
-@export var jump_height: float = 2.5
-## How fast airborne steering redirects your existing momentum (it never adds speed → no flying).
-@export var air_control: float = 10.0
-## Grace window (sec) to still jump just after leaving the ground.
-@export var coyote_time: float = 0.12
-
-@export_group("Dive")
-@export var dive_speed: float = 16.0
-## Dive friction coefficient (mu) — much lower than ice_friction, so a dive glides far.
-@export var dive_friction: float = 0.06
-## A dive only ends (stand up) below this speed, and only on gentle ground.
-@export var dive_stop_speed: float = 1.5
-## Downward push when starting a dive while airborne.
-@export var dive_down_speed: float = 6.0
+const SKINS := {
+	"classic": Color(0.92, 0.2, 0.22), "blue": Color(0.2, 0.45, 0.95), "green": Color(0.2, 0.75, 0.35),
+	"yellow": Color(0.98, 0.82, 0.15), "pink": Color(0.98, 0.45, 0.72), "purple": Color(0.6, 0.35, 0.9),
+	"orange": Color(0.98, 0.55, 0.12), "teal": Color(0.1, 0.78, 0.78),
+}
+const SKIN_ORDER: Array[String] = ["classic", "blue", "green", "yellow", "pink", "purple", "orange", "teal"]
+const MAX_FISH := 3
+const LAYER_WORLD := 1
+const LAYER_PENGUIN := 2
+## The unseen fences along the track (see course.gd).
+const LAYER_FENCE := 4
 
 @export_group("Slide")
-@export var turn_rate: float = 2.8
-## Steering reaches full authority at this speed and fades toward zero below it
-## (so a near-stopped dive can't spin out).
+## Downward acceleration (units/s^2).
+@export var gravity: float = 19.0
+## Ice friction coefficient (mu). Slide deceleration = mu * gravity * cos(slope).
+@export var ice_friction: float = 0.035
+## Friction (mu) on snow: the banks and the mountainside. Much grippier than ice.
+@export var snow_friction: float = 0.45
+## Air drag: deceleration = drag * speed^2. Sets the top speed a slope can give.
+@export var drag: float = 0.0034
+## How fast the heading turns at full stick (radians/sec).
+@export var turn_rate: float = 1.7
+## Steering reaches full authority at this speed and fades toward zero below it.
 @export var steer_ramp_speed: float = 6.0
-## Ice friction coefficient (mu). Slide deceleration = ice_friction * gravity * cos(slope),
-## so steeper slopes (less normal force) are slipperier — proper inclined-plane physics.
-@export var ice_friction: float = 0.15
-## Friction (mu) on packed snow — anything in the "snow" group. Much grippier than ice, so
-## snow is where you slow down and steer, and ice is where you build speed.
-@export var snow_friction: float = 0.55
-## Dive friction (mu) on snow. Still slicker than a normal slide, but nothing like on ice.
-@export var snow_dive_friction: float = 0.28
-@export var max_speed: float = 42.0
-@export var invert_steer: bool = false
+## The furthest the stick can swing the heading off the way the track runs (degrees).
+@export var steer_limit_deg: float = 55.0
+## Steering in the air, as a fraction of turn_rate.
+@export var air_steer: float = 0.35
+@export var max_speed: float = 52.0
+## Extra friction (mu) with the stick pulled all the way back.
+@export var brake_friction: float = 0.55
 
-@export_group("Slide push")
-## While sliding slowly, the penguin can paddle itself along with its flippers. This is the
-## push acceleration at a standstill; it fades to nothing as you approach push_max_speed.
-@export var push_accel: float = 9.0
-## Pushing stops helping once you're already sliding this fast — from there, gravity rules.
-@export var push_max_speed: float = 6.0
+@export_group("Paddle")
+## Below paddle_speed the penguin pushes itself along the track with its flippers.
+@export var paddle_accel: float = 11.0
+@export var paddle_speed: float = 13.0
+
+@export_group("Jump")
+@export var jump_height: float = 1.5
+
+@export_group("Boost")
+@export var boost_time: float = 1.5
+@export var boost_accel: float = 20.0
+@export var boost_max_speed: float = 64.0
+@export var pad_time: float = 1.1
+
+@export_group("Spin-out")
+@export var stun_time: float = 1.3
+## Speed kept when a snowball or a snowman gets you.
+@export var stun_keep: float = 0.5
 
 @export_group("Pose")
-## Forward lean (degrees) when fully prone (sliding/diving). ~90 lays the belly flat.
 @export var prone_lean_deg: float = 90.0
-## Head counter-rotation (degrees) so the face stays forward-ish when prone.
-@export var head_counter_deg: float = 45.0
-## How far to drop the mesh when prone so the belly meets the ground (visual only).
+@export var head_counter_deg: float = 80.0
 @export var prone_drop: float = 0.3
-
-@export_group("Network")
-## How fast a remotely-simulated penguin eases toward its replicated position. Purely cosmetic
-## smoothing over the ~30Hz state stream — it never affects the authoritative simulation.
-@export var net_smooth: float = 18.0
+@export var turn_smooth: float = 12.0
 
 @export_group("Effects")
-## Snow spray starts once you are moving this fast along the ground.
 @export var spray_min_speed: float = 3.0
-## Speed at which the spray reaches full intensity.
-@export var spray_full_speed: float = 24.0
-## How much weaker the spray is when walking rather than belly-sliding.
-@export_range(0.0, 1.0) var spray_walk_scale: float = 0.35
+@export var spray_full_speed: float = 30.0
 
 @onready var mesh_pivot: Node3D = $MeshPivot
 @onready var neck: Node3D = $MeshPivot/Neck
-@onready var camera: Camera3D = $Camera3D
 @onready var ground_cast: RayCast3D = $GroundCast
 @onready var spray: CPUParticles3D = $SnowSpray
+@onready var wing_l: Node3D = $MeshPivot/WingL
+@onready var wing_r: Node3D = $MeshPivot/WingR
 
-var state: int = State.WALK
-var current_grade_deg: float = 0.0
+# --- who and where (set by race.gd) ---
+var racer_id := 0
+var display_name := ""
+var skin := "classic"
+var controls: Node
+var brain: Node
+var remote := false
+## Held on the grid until the start.
+var locked := false
+var finished := false
+## The course's direction of travel here, its surface normal, and where we are on it.
+var track_forward := Vector3.FORWARD
+var track_up := Vector3.UP
+var track_s := 0.0
+var track_lat := 0.0
+## Multiplies drag: a computer racer's pace, and the catch-up that keeps a race close.
+var drag_scale := 1.0
 
-var _diving: bool = false
-## The player's standing/prone intent, flipped by the slide button. A slide no longer ends
-## itself when you run out of speed — you stay on your belly until you toggle back up (or
-## the ground gets too steep to stand on, which forces a slide regardless).
-var _slide_mode: bool = false
-var _coyote: float = 0.0
-var _grounded: bool = false
-var _ground_normal: Vector3 = Vector3.UP
-## True when the surface under us is in the "snow" group; drives which friction mu we use.
-var _ground_is_snow: bool = false
-var _face_dir: Vector3 = Vector3.FORWARD
-var _lean: float = 0.0  # 0 = upright, 1 = fully prone
-var _start_transform: Transform3D
-var _prev_intended_h: Vector3 = Vector3.ZERO  # horizontal velocity we set last frame
-var _move_input: Vector2 = Vector2.ZERO  # raw stick/WASD this frame, for is_camera_steering()
+# --- state ---
+var fish := 0
+var boosting := 0.0
+var stunned := 0.0
+var grounded := false
+var on_snow := false
+var air_time := 0.0
+## Set for one physics step when something happens, for the sound and the HUD.
+signal did(what: String)
 
-## --- Replicated state (host -> clients, via the Sync node in Penguin.tscn) ------------------
-## The host is authoritative over every penguin, so clients never simulate: they freeze the body
-## and display what arrives here. Velocity is replicated rather than derived so the spray, the
-## mesh facing and the HUD all keep working untouched on a frozen body.
-var net_position: Vector3 = Vector3.ZERO
-var net_velocity: Vector3 = Vector3.ZERO
-var net_face: Vector3 = Vector3.FORWARD
-var net_lean: float = 0.0
-var net_state: int = State.WALK
-var net_diving: bool = false
-var net_grounded: bool = false
-var net_ground_normal: Vector3 = Vector3.UP
+var _ground_normal := Vector3.UP
+var _face_dir := Vector3.FORWARD
+var _lean := 1.0
+var _air_pose := 0.0
+var _spin := 0.0
+var _prev_intended_h := Vector3.ZERO
+var _jump_lock := 0.0
+var _ground_gap := 0.0
+var _move := Vector2.ZERO
+var _label: Label3D
+var _flame: CPUParticles3D
 
-## True when this penguin is simulated elsewhere (we are a client). Recomputed each step, so
-## joining or leaving a session flips it without needing a reload.
-var _net_remote: bool = false
+# --- the last report of a remote penguin ---
+var _net_pos := Vector3.ZERO
+var _net_vel := Vector3.ZERO
+var _net_age := 0.0
+var _net_fresh := false
+
 
 func _ready() -> void:
-	add_to_group("penguin")
-	add_to_group(&"racer")
-	_start_transform = global_transform
-	_face_dir = -global_transform.basis.z
-	# We drive gravity ourselves for a predictable feel; keep the body from tumbling/sleeping.
+	add_to_group(&"penguin")
 	gravity_scale = 0.0
 	lock_rotation = true
 	can_sleep = false
-	# CCD makes a fast body snag on convex ramp lips; not needed at our speeds vs wall thickness.
+	# CCD makes a fast body snag on convex lips; not needed at these speeds.
 	continuous_cd = false
+	collision_layer = LAYER_PENGUIN
+	collision_mask = LAYER_WORLD | LAYER_PENGUIN | LAYER_FENCE
+	ground_cast.collision_mask = LAYER_WORLD
+	_face_dir = -global_transform.basis.z
+	spray.mesh = _soft_quad()
+	spray.amount = 60
+	_dress()
+	_apply_pose()
+
+
+static var _puff_quad: QuadMesh
+
+## A soft round puff for the snow spray: a billboard with a radial fade.
+static func _soft_quad() -> QuadMesh:
+	if _puff_quad == null:
+		var fade := Gradient.new()
+		fade.set_color(0, Color(1, 1, 1, 0.9))
+		fade.set_color(1, Color(1, 1, 1, 0.0))
+		var texture := GradientTexture2D.new()
+		texture.gradient = fade
+		texture.fill = GradientTexture2D.FILL_RADIAL
+		texture.fill_from = Vector2(0.5, 0.5)
+		texture.fill_to = Vector2(1.0, 0.5)
+		texture.width = 48
+		texture.height = 48
+		var material := StandardMaterial3D.new()
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.vertex_color_use_as_albedo = true
+		material.albedo_texture = texture
+		material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		material.billboard_keep_scale = true
+		_puff_quad = QuadMesh.new()
+		_puff_quad.size = Vector2(1.6, 1.6)
+		_puff_quad.material = material
+	return _puff_quad
+
+
+## Scarf and hat in the racer's colour, a name over its head, a flame for the boost.
+func _dress() -> void:
+	var color: Color = SKINS.get(skin, SKINS["classic"])
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = color
+	cloth.roughness = 0.8
+	var scarf := CylinderMesh.new()
+	scarf.top_radius = 0.33
+	scarf.bottom_radius = 0.37
+	scarf.height = 0.16
+	scarf.material = cloth
+	var ring := MeshInstance3D.new()
+	ring.mesh = scarf
+	ring.position = Vector3(0, 0.02, 0)
+	neck.add_child(ring)
+	var tail := BoxMesh.new()
+	tail.size = Vector3(0.14, 0.42, 0.06)
+	tail.material = cloth
+	var end := MeshInstance3D.new()
+	end.mesh = tail
+	end.position = Vector3(0.2, -0.2, 0.3)
+	end.rotation = Vector3(0.5, 0, 0)
+	neck.add_child(end)
+	var hat := SphereMesh.new()
+	hat.radius = 0.3
+	hat.height = 0.36
+	hat.is_hemisphere = true
+	hat.material = cloth
+	var cap := MeshInstance3D.new()
+	cap.mesh = hat
+	cap.position = Vector3(0, 0.3, 0.02)
+	neck.add_child(cap)
+	var bobble := SphereMesh.new()
+	bobble.radius = 0.09
+	bobble.height = 0.18
+	bobble.material = Mats.flat(Color(1, 1, 1), 0.9)
+	var top := MeshInstance3D.new()
+	top.mesh = bobble
+	top.position = Vector3(0, 0.66, 0.02)
+	neck.add_child(top)
+
+	_label = Label3D.new()
+	_label.text = display_name
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.no_depth_test = true
+	_label.fixed_size = true
+	_label.pixel_size = 0.0014
+	_label.font_size = 30
+	_label.outline_size = 9
+	_label.modulate = color.lightened(0.45)
+	_label.outline_modulate = Color(0, 0, 0, 0.85)
+	_label.position = Vector3(0, 1.5, 0)
+	_label.visible = controls == null
+	add_child(_label)
+
+	_flame = CPUParticles3D.new()
+	_flame.emitting = false
+	_flame.amount = 40
+	_flame.lifetime = 0.35
+	_flame.local_coords = false
+	var puff := SphereMesh.new()
+	puff.radius = 0.5
+	puff.height = 1.0
+	puff.radial_segments = 6
+	puff.rings = 3
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.vertex_color_use_as_albedo = true
+	puff.material = glow
+	_flame.mesh = puff
+	_flame.spread = 12.0
+	_flame.initial_velocity_min = 2.0
+	_flame.initial_velocity_max = 5.0
+	_flame.gravity = Vector3.ZERO
+	_flame.scale_amount_min = 0.25
+	_flame.scale_amount_max = 0.5
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 0.95, 0.5))
+	ramp.set_color(1, Color(1.0, 0.3, 0.05, 0.0))
+	_flame.color_ramp = ramp
+	_flame.position = Vector3(0, -0.4, 0)
+	add_child(_flame)
+
+
+func set_label_visible(on: bool) -> void:
+	if _label:
+		_label.visible = on
+
+
+## Hand this penguin to another machine, or take it back. A remote penguin is a picture:
+## frozen, and nothing can bump into it.
+func set_remote(on: bool) -> void:
+	if on == remote:
+		return
+	remote = on
+	if on:
+		_net_pos = global_position
+		_net_vel = linear_velocity
+		_net_fresh = false
+	_refresh_body()
+	if not on:
+		linear_velocity = _net_vel
+		_prev_intended_h = Vector3(_net_vel.x, 0.0, _net_vel.z)
+
+
+func set_locked(on: bool) -> void:
+	locked = on
+	_refresh_body()
+
+
+func _refresh_body() -> void:
+	freeze = remote or locked
+	collision_layer = 0 if remote else LAYER_PENGUIN
+	collision_mask = 0 if remote else (LAYER_WORLD | LAYER_PENGUIN | LAYER_FENCE)
+
+
+## Put the penguin down on the track, facing along it.
+func place(at: Transform3D, speed := 0.0) -> void:
+	global_transform = Transform3D(Basis.IDENTITY, at.origin)
+	_face_dir = -at.basis.z
+	linear_velocity = _face_dir * speed
+	angular_velocity = Vector3.ZERO
+	_prev_intended_h = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	_net_pos = at.origin
+	_net_vel = linear_velocity
+	air_time = 0.0
+	reset_physics_interpolation()
+	_apply_pose()
+
+
+func velocity() -> Vector3:
+	return _net_vel if remote else linear_velocity
+
+
+func get_speed() -> float:
+	return velocity().length()
+
+
+func add_fish() -> void:
+	if fish < MAX_FISH:
+		fish += 1
+	did.emit("fish")
+
+
+## A boost pad, or a fish spent.
+func start_boost(seconds: float) -> void:
+	boosting = maxf(boosting, seconds)
+	did.emit("boost")
+
+
+## A snowball or a snowman got us.
+func spin_out() -> void:
+	if stunned > 0.0 or finished:
+		return
+	stunned = stun_time
+	boosting = 0.0
+	if not remote:
+		linear_velocity *= stun_keep
+		_prev_intended_h *= stun_keep
+	did.emit("hit")
+
 
 func _physics_process(delta: float) -> void:
-	# The host simulates every penguin; clients only display them. Freezing stops the physics
-	# engine fighting the replicated transform.
-	var remote: bool = multiplayer.has_multiplayer_peer() and not multiplayer.is_server()
-	if remote != _net_remote:
-		_net_remote = remote
-		freeze = remote
-	if _net_remote:
-		_apply_net_state(delta)
+	boosting = maxf(0.0, boosting - delta)
+	stunned = maxf(0.0, stunned - delta)
+	if remote:
+		_apply_net(delta)
 		return
-
-	var cmd: Dictionary = _poll_input(delta)
-	if bool(cmd.get("reset", false)):
-		_reset()
-		return
-
 	_update_ground()
+	if locked:
+		_move = Vector2.ZERO
+		_update_mesh(delta)
+		spray.emitting = false
+		return
 
+	var cmd := _poll(delta)
+	if bool(cmd.get("reset", false)):
+		did.emit("reset")
 	var input: Vector2 = cmd.get("move", Vector2.ZERO)
-	_move_input = input
-	var move_dir: Vector3 = _camera_relative(input)
-	var wants_jump: bool = bool(cmd.get("jump", false))
-	var wants_dive: bool = bool(cmd.get("dive", false))
+	if stunned > 0.0 or finished:
+		input = Vector2(0.0, 1.0 if finished else 0.0)
+	_move = input
+	if not finished and stunned <= 0.0:
+		if bool(cmd.get("boost", false)) and fish > 0 and boosting < 0.4:
+			fish -= 1
+			start_boost(boost_time)
+		if bool(cmd.get("throw", false)) and fish > 0:
+			fish -= 1
+			did.emit("throw")
 
-	if bool(cmd.get("slide", false)):
-		_toggle_slide()
-
-	if _grounded:
-		_coyote = coyote_time
-	else:
-		_coyote = maxf(0.0, _coyote - delta)
-
-	var v: Vector3 = _velocity()
-
-	# Anti-snag: if a ramp lip/edge just ate our horizontal momentum (big single-frame drop
-	# while grounded and moving fast) and there's no real wall ahead, restore it.
-	var cur_h: Vector3 = Vector3(v.x, 0.0, v.z)
-	if _grounded and _prev_intended_h.length() > 3.0 \
+	var v := linear_velocity
+	# Anti-snag: if an edge just ate our horizontal momentum (a big single-step drop while
+	# grounded and moving fast) and there's no real wall ahead, restore it.
+	var cur_h := Vector3(v.x, 0.0, v.z)
+	if grounded and stunned <= 0.0 and _prev_intended_h.length() > 3.0 \
 			and cur_h.length() < _prev_intended_h.length() * 0.55 \
 			and not _wall_ahead(_prev_intended_h):
 		v.x = _prev_intended_h.x
 		v.z = _prev_intended_h.z
 
-	v.y -= gravity * delta  # our own gravity (body gravity_scale = 0)
+	v.y -= gravity * delta
+	_jump_lock = maxf(0.0, _jump_lock - delta)
+	var riding := grounded and _jump_lock <= 0.0
+	if riding:
+		if air_time > 0.45:
+			did.emit("land")
+		air_time = 0.0
+		if bool(cmd.get("jump", false)) and stunned <= 0.0 and not finished:
+			v += (_ground_normal * 0.5 + Vector3.UP * 0.5).normalized() * sqrt(2.0 * gravity * jump_height)
+			_jump_lock = 0.18
+			did.emit("jump")
+		else:
+			v = _slide(delta, v, input)
+	else:
+		air_time += delta
+		# Air steering only turns the momentum we already have; it never adds any.
+		var turn := _steer(v, Vector3.UP, input.x)
+		if absf(turn) > 0.01:
+			var h := Vector3(v.x, 0.0, v.z).rotated(Vector3.UP, -turn * turn_rate * air_steer * delta)
+			v.x = h.x
+			v.z = h.z
 
-	if wants_dive and not _diving:
-		v = _start_dive(v)
-
-	match state:
-		State.WALK:
-			v = _process_walk(delta, v, move_dir, input.x, wants_jump)
-		State.SLIDE:
-			v = _process_slide(delta, v, move_dir, input.x, wants_jump)
-		State.AIR:
-			v = _process_air(delta, v, move_dir)
-
-	if v.length() > max_speed:
-		v = v.normalized() * max_speed
+	var speed := v.length()
+	if boosting > 0.0 and speed > 0.1:
+		var push := v / speed
+		if speed < 4.0:
+			push = track_forward
+		v += push * boost_accel * delta
+	var k := drag * drag_scale * (0.35 if boosting > 0.0 else 1.0)
+	v -= v * minf(k * speed * delta, 0.5)
+	var limit := boost_max_speed if boosting > 0.0 else max_speed
+	if v.length() > limit:
+		v = v.normalized() * limit
 
 	_prev_intended_h = Vector3(v.x, 0.0, v.z)
 	linear_velocity = v
-	_update_mesh(delta, move_dir)
+	_update_mesh(delta)
 	_update_spray()
-	if multiplayer.has_multiplayer_peer():
-		_publish_net_state()
 
-# --- States -------------------------------------------------------------------
 
-func _process_walk(delta: float, v: Vector3, move_dir: Vector3, steer: float, wants_jump: bool) -> Vector3:
-	if not _grounded:
-		state = State.AIR
-		return v
-	if current_grade_deg > walk_max_slope_deg:
-		state = State.SLIDE
-		return _process_slide(delta, v, move_dir, steer, wants_jump)
-	if wants_jump and (_grounded or _coyote > 0.0):
-		v.y = _jump_velocity()
-		state = State.AIR
-		return v
-
-	# Grip: drive the horizontal velocity toward the target and hold it, so the solver's
-	# downhill drift is overwritten each frame — no slipping while standing on a slope.
-	var h: Vector3 = Vector3(v.x, 0.0, v.z)
-	if move_dir.length() > 0.01:
-		h = h.move_toward(move_dir * walk_speed, walk_accel * delta)
-	elif _ground_ahead(h):
-		h = h.move_toward(Vector3.ZERO, walk_friction * delta)
-	# else: at an edge with no input — coast off keeping momentum (don't brake at the lip).
-	v.x = h.x
-	v.z = h.z
-	return v
-
-func _process_slide(delta: float, v: Vector3, move_dir: Vector3, steer: float, wants_jump: bool) -> Vector3:
-	if wants_jump and (_grounded or _coyote > 0.0):
-		v.y += _jump_velocity()  # leap out of the slide, keeping horizontal momentum
-		state = State.AIR
-		return v
-	if not _grounded:
-		state = State.AIR
-		return v
-
-	var n: Vector3 = _ground_normal
-	# Keep velocity tangent to the slope; gravity in v.y then becomes downhill speed.
+## Lying on a surface: gravity has already been added to `v`; keep it in the surface, steer,
+## paddle, and take friction off.
+func _slide(delta: float, v: Vector3, input: Vector2) -> Vector3:
+	var n := _ground_normal
 	v = v.slide(n)
+	# The ray reaches a little further than the body: close the gap, or a penguin coming
+	# down onto the ice would hover over it.
+	if _ground_gap > 0.05:
+		v -= n * minf(_ground_gap * 12.0, 4.0)
+	var speed := v.length()
+	if speed > 0.2:
+		var authority := clampf(speed / steer_ramp_speed, 0.0, 1.0)
+		v = v.rotated(n, -_steer(v, n, input.x) * turn_rate * authority * delta)
+	# Flipper paddle along the course: fades out as we reach paddle_speed, so it gets a racer
+	# going (and back out of a snowbank) without powering anyone along.
+	var forward := track_forward.slide(n)
+	if forward.length() > 0.01 and input.y < 0.3 and stunned <= 0.0:
+		forward = forward.normalized()
+		var along := v.dot(forward)
+		if along < paddle_speed:
+			v += forward * paddle_accel * (1.0 - maxf(along, 0.0) / paddle_speed) * delta
+	var mu := snow_friction if on_snow else ice_friction
+	mu += brake_friction * clampf(input.y, 0.0, 1.0)
+	if stunned > 0.0:
+		mu += 0.25
+	var cos_t := clampf(n.dot(Vector3.UP), 0.0, 1.0)
+	return v.move_toward(Vector3.ZERO, mu * gravity * cos_t * delta)
 
-	# Steering rotates the heading within the slope plane; authority grows with speed so a
-	# near-stopped dive can't spin out.
-	var s: float = -steer if invert_steer else steer
-	var speed: float = v.length()
-	if absf(s) > 0.01 and speed > 0.2:
-		var authority: float = clampf(speed / steer_ramp_speed, 0.0, 1.0)
-		v = v.rotated(n.normalized(), -s * turn_rate * authority * delta)
 
-	# Flipper push: below push_max_speed the penguin can paddle itself along, so a slide on
-	# flat ground isn't a dead end. Authority fades to zero at push_max_speed, which keeps
-	# this a "get going again" move rather than a way to power along at speed. The push is
-	# projected onto the slope so it can't shove us into or off the surface.
-	if move_dir.length() > 0.01 and speed < push_max_speed and not _diving:
-		var push_dir: Vector3 = move_dir.slide(n)
-		if push_dir.length() > 0.01:
-			var push_authority: float = 1.0 - speed / push_max_speed
-			v += push_dir.normalized() * push_accel * push_authority * delta
+## The steering actually applied, -1..1. The stick can swing the heading up to steer_limit_deg
+## off the way the track runs and no further, so holding it over never turns a penguin round
+## to face uphill; and one that has been knocked right round is turned back by itself.
+func _steer(v: Vector3, n: Vector3, stick: float) -> float:
+	var forward := track_forward.slide(n)
+	var heading := v.slide(n)
+	if forward.length() < 0.01 or heading.length() < 0.5:
+		return stick
+	# + when heading to the right of the track's direction
+	var off := -forward.signed_angle_to(heading, n)
+	var limit := deg_to_rad(steer_limit_deg)
+	if absf(off) > limit + 0.35 and not finished:
+		return -signf(off)
+	if stick * off > 0.0:
+		return stick * clampf((limit - absf(off)) / 0.25, 0.0, 1.0)
+	return stick
 
-	# Kinetic friction opposing motion, proportional to the slope's normal force
-	# (mu * g * cos(theta)) — inclined-plane physics. Snow grips far harder than ice, and
-	# a dive is slicker than a normal slide on either surface.
-	var mu: float = _surface_friction()
-	var cos_t: float = clampf(n.dot(Vector3.UP), 0.0, 1.0)
-	v = v.move_toward(Vector3.ZERO, mu * gravity * cos_t * delta)
 
-	if _diving:
-		# Hold the dive until we've genuinely lost momentum on flattish ground. On any real
-		# slope gravity keeps speed up, so the dive holds the whole way down.
-		if v.length() < dive_stop_speed and current_grade_deg <= walk_max_slope_deg:
-			_diving = false
-			# Drop back to whatever the slide toggle says, rather than always standing up.
-			if not _slide_mode:
-				state = State.WALK
-	elif not _slide_mode and current_grade_deg <= walk_max_slope_deg - walk_slope_margin_deg:
-		# Stand up only because the player asked to (or never asked to slide) — never just
-		# because we ran out of speed. The margin keeps us from flipping back to WALK on
-		# ground that's hovering right at the walkable limit.
-		state = State.WALK
-	return v
+func _poll(delta: float) -> Dictionary:
+	if brain != null:
+		return brain.poll(self, delta)
+	if controls != null:
+		return controls.poll()
+	return {}
 
-## Friction coefficient for the surface we're currently on.
-func _surface_friction() -> float:
-	if _ground_is_snow:
-		return snow_dive_friction if _diving else snow_friction
-	return dive_friction if _diving else ice_friction
-
-func _process_air(delta: float, v: Vector3, move_dir: Vector3) -> Vector3:
-	# Only land when actually settling onto the ground (not the frame we jump up).
-	if _grounded and v.y <= 0.1:
-		_land()
-		return v
-	# Air steering only REDIRECTS existing horizontal momentum at constant speed — it never
-	# adds speed and never touches the vertical, so you can't self-propel/fly through the air.
-	if move_dir.length() > 0.01:
-		var h: Vector3 = Vector3(v.x, 0.0, v.z)
-		var speed: float = h.length()
-		if speed > 0.1:
-			h = h.move_toward(move_dir * speed, air_control * delta)
-			v.x = h.x
-			v.z = h.z
-	return v
-
-# --- Transitions --------------------------------------------------------------
-
-## Launch velocity that reaches jump_height under the current gravity (decouples the jump
-## from the gravity value, so changing gravity keeps jumps the same height).
-func _jump_velocity() -> float:
-	return sqrt(2.0 * gravity * maxf(0.0, jump_height))
-
-## Flip between standing and prone. Sliding is a mode you hold until you leave it, so this
-## works from a standstill — you can flop onto your belly and then paddle off.
-func _toggle_slide() -> void:
-	_slide_mode = not _slide_mode
-	if _slide_mode:
-		if state == State.WALK:
-			state = State.SLIDE
-	else:
-		_diving = false
-		# Refuse to stand up on ground too steep to stand on; the slide continues either way.
-		if state == State.SLIDE and current_grade_deg <= walk_max_slope_deg:
-			state = State.WALK
-
-func _land() -> void:
-	if _diving or _slide_mode or current_grade_deg > walk_max_slope_deg:
-		state = State.SLIDE  # belly-slide out of a dive / onto steep ground / still in slide mode
-	else:
-		state = State.WALK
-		_diving = false
-
-func _start_dive(v: Vector3) -> Vector3:
-	_diving = true
-	var f: Vector3 = _face_dir
-	if f.length() < 0.01:
-		f = -global_transform.basis.z
-	f = f.normalized()
-	if _grounded:
-		# Belly-flop forward and start sliding immediately.
-		v = f * dive_speed
-		state = State.SLIDE
-	else:
-		# Airborne dive: lunge forward and angle downward; _land() resumes the slide.
-		v = f * dive_speed
-		v.y = minf(v.y, -dive_down_speed)
-		state = State.AIR
-	return v
-
-func _reset() -> void:
-	linear_velocity = Vector3.ZERO
-	angular_velocity = Vector3.ZERO
-	global_transform = _start_transform
-	state = State.WALK
-	_diving = false
-	_slide_mode = false
-	_lean = 0.0
-	_face_dir = -global_transform.basis.z
-	mesh_pivot.global_basis = Basis.looking_at(_face_dir, Vector3.UP)
-	neck.rotation = Vector3.ZERO
-	spray.emitting = false
-
-# --- Presentation & helpers ---------------------------------------------------
 
 func _update_ground() -> void:
-	# Only treat floor-like hits as ground; a near-vertical lip/wall face (grazed by the
-	# down-ray) must not count, or v.slide(n) would strip our forward momentum against it.
+	# Only floor-like hits count; a near-vertical face grazed by the down-ray must not, or
+	# v.slide(n) would strip our forward momentum against it.
 	if ground_cast.is_colliding():
-		var n: Vector3 = ground_cast.get_collision_normal()
+		var n := ground_cast.get_collision_normal()
 		if n.y > 0.1:
-			_grounded = true
+			grounded = true
 			_ground_normal = n
-			current_grade_deg = _grade(n)
-			_ground_is_snow = _is_snow(ground_cast.get_collider())
+			# from the capsule's lower end (0.25 below centre, radius 0.45) to the surface
+			_ground_gap = (global_position - Vector3.UP * 0.25 - ground_cast.get_collision_point()).dot(n) - 0.45
+			on_snow = _is_snow(ground_cast.get_collider())
 			return
-	_grounded = false
-	_ground_normal = Vector3.UP
+	grounded = false
+	_ground_normal = _ground_normal.lerp(track_up, 0.1).normalized()
 
-## Surfaces opt into snow friction by joining the "snow" group; everything else is ice.
-## Ancestors count too, so a whole group of meshes can be tagged from one parent node.
+
 func _is_snow(collider: Object) -> bool:
 	var n := collider as Node
 	while n != null:
@@ -397,97 +495,83 @@ func _is_snow(collider: Object) -> bool:
 		n = n.get_parent()
 	return false
 
+
 ## True only if a near-vertical surface (a real wall) is right ahead in the given direction.
 func _wall_ahead(hv: Vector3) -> bool:
 	if hv.length() < 0.1:
 		return false
-	var dir: Vector3 = hv.normalized()
-	var from: Vector3 = global_position
-	var params := PhysicsRayQueryParameters3D.create(from, from + dir * 0.65)
+	var from := global_position
+	var params := PhysicsRayQueryParameters3D.create(from, from + hv.normalized() * 0.65)
 	params.exclude = [get_rid()]
-	params.collision_mask = collision_mask
-	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(params)
+	params.collision_mask = LAYER_WORLD | LAYER_FENCE
+	var hit := get_world_3d().direct_space_state.intersect_ray(params)
 	if hit.is_empty():
 		return false
 	return absf((hit.normal as Vector3).y) < 0.5
 
-## Is there solid ground a short distance ahead (in travel direction)? False = a ledge edge,
-## so WALK stops braking and lets momentum carry the penguin off it.
-func _ground_ahead(h: Vector3) -> bool:
-	if h.length() < 0.5:
-		return true  # basically stopped — brake/hold normally
-	var dir: Vector3 = h.normalized()
-	var origin: Vector3 = global_position + dir * 0.7
-	var params := PhysicsRayQueryParameters3D.create(origin + Vector3(0.0, 0.3, 0.0), origin + Vector3(0.0, -1.3, 0.0))
-	params.exclude = [get_rid()]
-	params.collision_mask = collision_mask
-	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(params)
-	if hit.is_empty():
-		return false
-	return (hit.normal as Vector3).y > 0.1
 
-func _update_mesh(delta: float, move_dir: Vector3) -> void:
-	var v: Vector3 = _velocity()
-	# Face intended walk direction, else travel direction.
-	var desired: Vector3 = _face_dir
-	if state == State.WALK and move_dir.length() > 0.05:
-		desired = move_dir.normalized()
+# ---------------------------------------------------------------- how it looks
+
+func _update_mesh(delta: float) -> void:
+	var v := velocity()
+	var flat := Vector3(v.x, 0.0, v.z)
+	var desired := _face_dir
+	if flat.length() > 1.0:
+		desired = flat.normalized()
+	elif locked:
+		desired = Vector3(track_forward.x, 0.0, track_forward.z).normalized()
+	if desired.length() > 0.5:
+		_face_dir = _face_dir.lerp(desired, clampf(delta * turn_smooth, 0.0, 1.0)).normalized()
+	# Up on its feet on the grid and after the finish; belly down to race.
+	var standing := locked or (finished and v.length() < 2.0)
+	_lean = lerpf(_lean, 0.0 if standing else 1.0, clampf(delta * 7.0, 0.0, 1.0))
+	_air_pose = lerpf(_air_pose, 0.0 if grounded else 1.0, clampf(delta * 9.0, 0.0, 1.0))
+	if stunned > 0.0:
+		_spin += delta * 14.0
 	else:
-		var flat: Vector3 = Vector3(v.x, 0.0, v.z)
-		if flat.length() > 0.6:
-			desired = flat.normalized()
-	_face_dir = _face_dir.lerp(desired, clampf(delta * turn_smooth, 0.0, 1.0)).normalized()
-
-	# Lean toward prone while sliding or diving, upright otherwise.
-	var lean_target: float = 1.0 if (state == State.SLIDE or _diving) else 0.0
-	_lean = lerpf(_lean, lean_target, clampf(delta * 8.0, 0.0, 1.0))
-
+		_spin = lerpf(wrapf(_spin, -PI, PI), 0.0, clampf(delta * 10.0, 0.0, 1.0))
+	_flame.emitting = boosting > 0.0
+	if _flame.emitting:
+		_flame.direction = -_face_dir
 	_apply_pose()
 
-## Build the mesh orientation from the current facing, lean and ground normal. Split out of
-## _update_mesh so a remote penguin — whose facing and lean arrive over the network rather than
-## being computed — poses itself through exactly the same code.
+
 func _apply_pose() -> void:
-	# Blend "up" from world-up (walking) toward the ground normal (prone) so the belly lies
-	# flat along the actual floor/slope, then pitch forward onto it.
-	var up_vec: Vector3 = Vector3.UP.lerp(_ground_normal, _lean)
+	# Blend "up" from world-up (standing) toward the ground normal (prone) so the belly lies
+	# flat along the slope, then pitch forward onto it.
+	var up_vec := Vector3.UP.lerp(_ground_normal, _lean)
 	if up_vec.length() < 0.01:
 		up_vec = Vector3.UP
 	up_vec = up_vec.normalized()
-	# Project the heading onto the slope plane so "forward" follows the surface pitch too —
-	# otherwise the prone belly only matches the ground's roll (left/right), not forward/back.
-	var fwd: Vector3 = _face_dir - up_vec * _face_dir.dot(up_vec)
+	var fwd := _face_dir - up_vec * _face_dir.dot(up_vec)
 	if fwd.length() < 0.01:
 		fwd = _face_dir
-	fwd = fwd.normalized()
-	var look: Basis = Basis.looking_at(fwd, up_vec)
-	var body: Basis = look.rotated(look.x, -_lean * deg_to_rad(prone_lean_deg))
+	fwd = fwd.normalized().rotated(up_vec, _spin)
+	var look := Basis.looking_at(fwd, up_vec)
+	var body := look.rotated(look.x, -_lean * deg_to_rad(prone_lean_deg))
+	# lean into the turn a little
+	body = body.rotated(fwd, -_move.x * 0.3 * _lean)
 	mesh_pivot.global_basis = body.orthonormalized()
-	# Drop the mesh as it goes prone so the belly meets the ground (the tall collision
-	# capsule keeps the body center high, which would otherwise leave the belly floating).
 	mesh_pivot.position.y = -prone_drop * _lean
 	neck.rotation.x = _lean * deg_to_rad(head_counter_deg)
+	# flippers out in the air and when steering
+	var spread := 0.25 + 0.9 * _air_pose + (0.5 if stunned > 0.0 else 0.0)
+	wing_l.rotation.z = -spread - maxf(0.0, -_move.x) * 0.5
+	wing_r.rotation.z = spread + maxf(0.0, _move.x) * 0.5
 
-## Kick up a plume of snow behind the penguin while moving along the ground. The
-## particles use world coords (local_coords = false), so each puff is left behind
-## and the trail hangs in the air where it was thrown.
+
 func _update_spray() -> void:
-	var flat: Vector3 = Vector3(_velocity().x, 0.0, _velocity().z)
-	var speed: float = flat.length()
-	var on: bool = _grounded and speed > spray_min_speed
+	var v := velocity()
+	var flat := Vector3(v.x, 0.0, v.z)
+	var speed := flat.length()
+	var on := grounded and speed > spray_min_speed and not locked
 	spray.emitting = on
 	if not on:
 		return
-
-	var t: float = clampf((speed - spray_min_speed) / maxf(0.1, spray_full_speed - spray_min_speed), 0.0, 1.0)
-	# A belly-slide scrapes up far more snow than webbed feet do.
-	var kick: float = 1.0 if (state == State.SLIDE or _diving) else spray_walk_scale
-	var back: Vector3 = -flat.normalized()
-
-	# Emit just behind the body, at ground level. The root body never rotates
-	# (lock_rotation), so local offsets and directions are already world-aligned.
+	var t := clampf((speed - spray_min_speed) / maxf(0.1, spray_full_speed - spray_min_speed), 0.0, 1.0)
+	var kick := 1.6 if on_snow else 1.0
+	var back := -flat.normalized()
 	spray.position = back * 0.35 + Vector3(0.0, -0.55, 0.0)
-	# Throw the snow backwards and up off the surface we're actually riding.
 	spray.direction = (back + _ground_normal * 0.8).normalized()
 	spray.initial_velocity_min = 1.0 + 4.0 * t * kick
 	spray.initial_velocity_max = 2.5 + 9.0 * t * kick
@@ -495,111 +579,46 @@ func _update_spray() -> void:
 	spray.scale_amount_max = 0.28 + 0.5 * t * kick
 	spray.speed_scale = 1.0 + 0.6 * t
 
-# --- Networking ---------------------------------------------------------------
 
-## Velocity to read for presentation. A remote penguin is frozen, so its rigid body reports
-## zero — the replicated value stands in, and everything downstream (spray, mesh facing, HUD)
-## works without knowing the difference.
-func _velocity() -> Vector3:
-	return net_velocity if _net_remote else linear_velocity
+# ---------------------------------------------------------------- remote penguins
 
-## Host: copy the authoritative simulation into the replicated fields.
-func _publish_net_state() -> void:
-	net_position = global_position
-	net_velocity = linear_velocity
-	net_face = _face_dir
-	net_lean = _lean
-	net_state = state
-	net_diving = _diving
-	net_grounded = _grounded
-	net_ground_normal = _ground_normal
+const NET_GROUNDED := 1
+const NET_BOOST := 2
+const NET_STUN := 4
+const NET_FINISHED := 8
+const NET_LOCKED := 16
 
-## Client: display whatever the host last told us. Position is eased rather than snapped, so a
-## ~30Hz stream still looks smooth; the rest is adopted directly since it is already smooth.
-func _apply_net_state(delta: float) -> void:
-	var t: float = clampf(delta * net_smooth, 0.0, 1.0)
-	global_position = global_position.lerp(net_position, t)
-	state = net_state
-	_diving = net_diving
-	_grounded = net_grounded
-	_ground_normal = net_ground_normal
-	if net_face.length() > 0.01:
-		_face_dir = _face_dir.lerp(net_face, t).normalized()
-	_lean = lerpf(_lean, net_lean, t)
-	_apply_pose()
+func net_flags() -> int:
+	return (NET_GROUNDED if grounded else 0) | (NET_BOOST if boosting > 0.0 else 0) \
+			| (NET_STUN if stunned > 0.0 else 0) | (NET_FINISHED if finished else 0) | (NET_LOCKED if locked else 0)
+
+
+## A report from the machine that runs this penguin.
+func net_update(position: Vector3, vel: Vector3, flags: int, fish_count: int) -> void:
+	_net_pos = position
+	_net_vel = vel
+	_net_age = 0.0
+	if not _net_fresh or global_position.distance_to(position) > 30.0:
+		global_position = position  # first report, or a respawn: don't glide there
+	_net_fresh = true
+	grounded = flags & NET_GROUNDED != 0
+	if flags & NET_BOOST != 0 and boosting <= 0.0:
+		did.emit("boost")
+	boosting = 0.3 if flags & NET_BOOST != 0 else 0.0
+	if flags & NET_STUN != 0 and stunned <= 0.0:
+		did.emit("hit")
+	stunned = 0.3 if flags & NET_STUN != 0 else 0.0
+	finished = flags & NET_FINISHED != 0
+	locked = flags & NET_LOCKED != 0
+	fish = fish_count
+
+
+## Between reports the penguin carries on at its last known velocity, and what's drawn
+## eases toward that: a steady stream looks smooth, a late packet doesn't make it stop.
+func _apply_net(delta: float) -> void:
+	_net_age += delta
+	var target := _net_pos + _net_vel * minf(_net_age, 0.35)
+	global_position = global_position.lerp(target, 1.0 - exp(-16.0 * delta))
+	_ground_normal = _ground_normal.lerp(track_up, clampf(delta * 8.0, 0.0, 1.0)).normalized()
+	_update_mesh(delta)
 	_update_spray()
-
-## Does the player at this machine drive this penguin? Decides who owns the camera and which
-## penguin the HUD reports on. A brain answers for itself; no brain means a plain local player.
-func is_locally_controlled() -> bool:
-	if brain == null:
-		return true
-	if brain.has_method(&"is_local"):
-		return bool(brain.call(&"is_local"))
-	return false  # an AI brain, or anything else not driven from this machine
-
-## One frame of intent: `move` (Vector2), and the `jump`/`dive`/`slide`/`reset` edges. Buttons
-## are edges, not held states, so a brain reports each press exactly once.
-func _poll_input(delta: float) -> Dictionary:
-	if brain != null and brain.has_method(&"poll"):
-		return brain.poll(self, delta)
-	return {
-		"move": Input.get_vector("move_left", "move_right", "move_forward", "move_back"),
-		"jump": Input.is_action_just_pressed("jump"),
-		"dive": Input.is_action_just_pressed("dive"),
-		"slide": Input.is_action_just_pressed("slide"),
-		"reset": Input.is_action_just_pressed("reset"),
-	}
-
-func _camera_relative(input: Vector2) -> Vector3:
-	if input == Vector2.ZERO:
-		return Vector3.ZERO
-	# An AI or remotely-driven penguin has no active camera of its own, so fall back to its own
-	# facing — otherwise "forward" would be measured from some other racer's viewpoint.
-	var b: Basis = global_transform.basis
-	if camera != null and camera.current:
-		b = camera.global_transform.basis
-	var fwd: Vector3 = -b.z
-	fwd.y = 0.0
-	if fwd.length() < 0.001:
-		fwd = -global_transform.basis.z
-		fwd.y = 0.0
-	fwd = fwd.normalized()
-	var right: Vector3 = b.x
-	right.y = 0.0
-	right = right.normalized()
-	return (right * input.x + fwd * -input.y).limit_length(1.0)
-
-func _grade(n: Vector3) -> float:
-	return rad_to_deg(acos(clampf(n.dot(Vector3.UP), -1.0, 1.0)))
-
-## Public API used by the HUD.
-func get_speed() -> float:
-	return _velocity().length()
-
-## True while our heading is being derived FROM the camera basis — i.e. WALK (which drives
-## horizontal velocity straight at `move_dir`) and AIR while a direction is held (air control
-## redirects momentum toward `move_dir`). The chase camera suppresses auto-follow whenever
-## this is true, because auto-following the resulting velocity closes a loop: the camera
-## turns, which turns your heading, which turns the camera further, and it spirals.
-## SLIDE is absent on purpose — it steers off raw `input.x`, not the camera, so it's safe.
-func is_camera_steering() -> bool:
-	return state == State.WALK or (state == State.AIR and _move_input != Vector2.ZERO)
-
-## Which friction surface we're riding, for the HUD.
-func get_surface_name() -> String:
-	if not _grounded:
-		return "air"
-	return "snow" if _ground_is_snow else "ice"
-
-func get_state_name() -> String:
-	if _diving:
-		return "DIVE"
-	match state:
-		State.WALK:
-			return "WALK"
-		State.SLIDE:
-			return "SLIDE"
-		State.AIR:
-			return "AIR"
-	return "?"

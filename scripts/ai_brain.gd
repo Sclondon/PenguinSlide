@@ -1,102 +1,114 @@
 extends Node
-## A simple AI racer. It does NOT move a penguin directly — it produces the same input a player
-## would, and the penguin's own controller and physics do the rest. So the AI slides, jumps and
-## crashes under exactly the same rules as you, and when peer-to-peer arrives a remote player
-## slots in here the same way with no change to the controller.
+## A computer racer. It does NOT move a penguin: it produces the same input a player would,
+## and the penguin's own controller and physics do the rest, so it slides, jumps and crashes
+## under exactly the same rules as you.
 ##
-## Steering is deliberately plain: look ahead along the track's curve, work out whether that
-## point is to our left or right, and push the stick that way. Everything else — friction,
-## banking, momentum up the trough walls — falls out of the existing physics for free.
+## Steering is plain: pick a point on the track some way ahead (further at speed), in the
+## lane it wants, and push the stick toward it. The lane leans to the inside of the bend
+## coming up, drifts onto fish and sidesteps snowmen. It brakes into bends it is going too fast for, spends
+## fish on straights, and throws at whoever is right in front.
 
-## The Track (a Path3D) to follow. Its Curve3D is the racing line.
-@export var track: Path3D
-## How far ahead along the curve to aim, in meters. Larger = smoother, lazier lines that cut
-## corners; smaller = twitchier and hugs the curve harder.
-@export var lookahead: float = 14.0
-## Extra lookahead per unit of speed, so it plans further ahead the faster it goes.
-@export var lookahead_per_speed: float = 0.55
-## Steering output is proportional to the heading error, saturating at this angle (degrees).
-## Below it the AI eases off instead of sawing the stick left and right.
-@export var steer_full_angle_deg: float = 35.0
-## Clamp on the steering magnitude, so the AI can be made deliberately worse than a player.
-@export_range(0.0, 1.0) var steer_limit: float = 1.0
-## Belly-slide as soon as the race starts. Off makes it walk, which it is much worse at.
-@export var slide_from_start: bool = true
-## Hold the dive button once at this speed to get a fast start. 0 disables.
-@export var launch_dive_speed: float = 2.0
-## Set false to park the AI (it will produce no input at all).
-@export var active: bool = true
+const LEVELS := {
+	"easy": {"pace": [1.5, 1.2], "grip": 28.0, "wobble": 0.5, "items": 0.4, "catch_up": 1.0},
+	"normal": {"pace": [1.2, 0.98], "grip": 40.0, "wobble": 0.3, "items": 0.7, "catch_up": 0.8},
+	"hard": {"pace": [1.02, 0.86], "grip": 55.0, "wobble": 0.15, "items": 1.0, "catch_up": 0.4},
+}
 
-var _slide_sent: bool = false
-var _dive_sent: bool = false
-## Cached curve offset, so each step searches forward from the last one instead of re-scanning
-## the whole curve. Also stops the AI cutting backwards across a hairpin.
-var _offset: float = 0.0
-var _primed: bool = false
+## 0 (the back marker) to 1 (the one to beat): spreads the field out.
+var skill := 0.5
+var level := "normal"
+## The race, for finding who is in front.
+var race: Node
+
+var _lane := 0.0
+var _lane_clock := 0.0
+var _item_clock := 2.0
+var _seed := 0.0
+
+
+func setup(racer_skill: float, difficulty: String, race_node: Node) -> void:
+	skill = racer_skill
+	level = difficulty if LEVELS.has(difficulty) else "normal"
+	race = race_node
+	_seed = racer_skill * 37.0
+	_lane = sin(_seed * 5.0) * 0.4
+
+
+## The drag multiplier this racer runs at (see penguin.gd drag_scale): its pace.
+func pace() -> float:
+	var span: Array = LEVELS[level]["pace"]
+	return lerpf(float(span[0]), float(span[1]), skill)
+
+
+## How hard this racer eases off when it is ahead of the players, and digs in behind them.
+func catch_up() -> float:
+	return float(LEVELS[level]["catch_up"])
+
 
 ## Called by penguin.gd each physics step. Returns one frame of intent.
-func poll(penguin: Node3D, _delta: float) -> Dictionary:
-	var cmd := {
-		"move": Vector2.ZERO,
-		"jump": false,
-		"dive": false,
-		"slide": false,
-		"reset": false,
-	}
-	if not active or track == null or track.curve == null or track.curve.point_count < 2:
-		return cmd
+func poll(penguin: Node3D, delta: float) -> Dictionary:
+	var cmd := {"move": Vector2.ZERO, "jump": false, "boost": false, "throw": false}
+	var course: Node = race.course
+	var settings: Dictionary = LEVELS[level]
+	var s: float = penguin.track_s
+	var speed: float = penguin.get_speed()
+	var half: float = course.half_width
 
-	var curve: Curve3D = track.curve
-	var here: Vector3 = penguin.global_position
+	# The bend coming up: the sharpest curvature over the next second and a bit.
+	var ahead := 12.0 + speed * 0.5
+	var bend := 0.0
+	for k in 5:
+		var c: float = course.curvature[course.index_at(s + ahead * (0.4 + 0.3 * k))]
+		if absf(c) > absf(bend):
+			bend = c
 
-	# Where are we along the line? Seed once from the true closest point, then only ever walk
-	# forward, so a track that doubles back can't teleport our target behind us.
-	if not _primed:
-		_offset = curve.get_closest_offset(track.to_local(here))
-		_primed = true
-	else:
-		_offset = maxf(_offset, curve.get_closest_offset(track.to_local(here)))
+	# Lane: wander a little, lean inside the bend, step round a snowman.
+	_lane_clock -= delta
+	if _lane_clock <= 0.0:
+		_lane_clock = 2.0 + fmod(_seed + s * 0.013, 2.0)
+		_lane = sin(_seed * 3.0 + s * 0.021) * float(settings["wobble"]) + (skill - 0.5) * 0.3
+	var lane := clampf(_lane + clampf(bend * 45.0, -0.45, 0.45), -0.6, 0.6) * half
+	# go for fish that are nearly in its path
+	if penguin.fish < 3:
+		for item: Dictionary in course.fish:
+			var gap: float = float(item["s"]) - s
+			if gap > 4.0 and gap < 50.0 and float(item["back"]) <= 0.0 and absf(float(item["lat"]) - lane) < half * 0.6:
+				lane = float(item["lat"])
+				break
+	for item: Dictionary in course.snowmen:
+		var gap: float = float(item["s"]) - s
+		if gap > 2.0 and gap < 16.0 + speed * 0.9 and float(item["back"]) <= 0.0 and absf(float(item["lat"]) - lane) < 2.6:
+			lane = float(item["lat"]) + (2.9 if penguin.track_lat >= float(item["lat"]) else -2.9)
+	lane = clampf(lane, -half * 0.7, half * 0.7)
 
-	var speed: float = (penguin.linear_velocity as Vector3).length()
-	var aim_offset: float = minf(_offset + lookahead + speed * lookahead_per_speed, curve.get_baked_length())
-	var aim: Vector3 = track.to_global(curve.sample_baked(aim_offset))
-
-	# Signed heading error about world up: positive means the target is to our right.
-	var to_aim: Vector3 = aim - here
+	var aim: Vector3 = course.surface_point(s + ahead, lane)
+	var to_aim: Vector3 = aim - penguin.global_position
 	to_aim.y = 0.0
-	if to_aim.length() < 0.01:
+	var v: Vector3 = penguin.linear_velocity
+	var heading := Vector3(v.x, 0.0, v.z)
+	if heading.length() < 1.5:
+		heading = Vector3(penguin.track_forward.x, 0.0, penguin.track_forward.z)
+	if to_aim.length() < 0.01 or heading.length() < 0.01:
 		return cmd
-	to_aim = to_aim.normalized()
+	# Signed heading error about world up: negative means the aim point is to our right.
+	var err := atan2(heading.cross(to_aim).y, heading.dot(to_aim))
+	var steer := clampf(-err / deg_to_rad(22.0), -1.0, 1.0)
 
-	# Steer relative to where we are actually travelling, not where the mesh happens to face —
-	# on ice those differ a lot, and travel direction is what we need to correct.
-	var heading: Vector3 = Vector3(penguin.linear_velocity.x, 0.0, penguin.linear_velocity.z)
-	if heading.length() < 0.5:
-		heading = -penguin.global_transform.basis.z
-		heading.y = 0.0
-	if heading.length() < 0.01:
-		return cmd
-	heading = heading.normalized()
+	# Brake when the bend ahead needs more sideways grip than this racer trusts.
+	var brake := 0.0
+	if absf(bend) > 0.001 and speed * speed * absf(bend) > float(settings["grip"]):
+		brake = 0.8
+	cmd["move"] = Vector2(steer, brake)
 
-	var err: float = atan2(heading.cross(to_aim).y, heading.dot(to_aim))
-	var full: float = deg_to_rad(maxf(1.0, steer_full_angle_deg))
-	# Negated because the penguin's slide steering treats +x as turning the heading left.
-	var steer: float = clampf(-err / full, -1.0, 1.0) * steer_limit
-
-	# Forward is held so the flipper push keeps it moving when it bogs down on the flat.
-	cmd["move"] = Vector2(steer, -1.0)
-
-	if slide_from_start and not _slide_sent:
-		_slide_sent = true
-		cmd["slide"] = true
-	elif launch_dive_speed > 0.0 and not _dive_sent and speed >= launch_dive_speed:
-		_dive_sent = true
-		cmd["dive"] = true
+	_item_clock -= delta
+	if penguin.fish > 0 and _item_clock <= 0.0 and race != null:
+		var target: Dictionary = race.racer_ahead(penguin.racer_id, 45.0, 2.4)
+		if not target.is_empty() and randf() < float(settings["items"]):
+			cmd["throw"] = true
+			_item_clock = 3.0
+		elif absf(bend) < 0.004 and brake == 0.0 and randf() < float(settings["items"]) * 0.5:
+			cmd["boost"] = true
+			_item_clock = 2.5
+		else:
+			_item_clock = 0.6
 	return cmd
-
-## Put the AI back at the start of the line. Called by the race manager on a restart.
-func reset() -> void:
-	_slide_sent = false
-	_dive_sent = false
-	_primed = false
-	_offset = 0.0

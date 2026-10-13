@@ -1,0 +1,420 @@
+extends Node3D
+## Penguin Slide: the game loop and its screens.
+##
+##   title -> RACE (alone, against computer penguins) -> race -> results -> again / next / menu
+##   title -> ONLINE -> quick race / make a room / join with a code / pick a public room
+##         -> lobby -> race -> results -> again (host) / lobby (host) / leave
+##
+## Behind the title, the online menu and the lobby, computer penguins race the chosen
+## course (the "demo"). Everything is built in code; scenes/main.tscn is just this script.
+
+const Courses := preload("res://scripts/courses.gd")
+const Course := preload("res://scripts/course.gd")
+const Race := preload("res://scripts/race.gd")
+const World := preload("res://scripts/world.gd")
+const ChaseCam := preload("res://scripts/chase_cam.gd")
+const Controls := preload("res://scripts/controls.gd")
+const Net := preload("res://scripts/net.gd")
+const NetSync := preload("res://scripts/netsync.gd")
+const Hud := preload("res://scripts/hud.gd")
+const Menus := preload("res://scripts/menus.gd")
+const Sfx := preload("res://scripts/sfx.gd")
+const Penguin := preload("res://scripts/penguin.gd")
+const Flags := preload("res://scripts/flags.gd")
+
+const SETTINGS := "user://penguin_slide.cfg"
+const LEVELS: Array[String] = ["easy", "normal", "hard"]
+const SOLO_FIELD := 8
+const LANDSCAPE := Vector2i(1152, 648)
+const PORTRAIT := Vector2i(648, 1152)
+
+## title, online, lobby, race, results
+var state := "title"
+## The race on screen is a room's (not a solo race, not the demo).
+var online := false
+var paused := false
+## Tests: the computer drives the player's penguin.
+var autopilot := false
+
+var player_name := "Penguin"
+var skin := "classic"
+var course_id := "bunny"
+var level := "normal"
+var best_times := {}
+
+var world: Node3D
+var course: Node3D
+var race: Node3D
+var cam: Camera3D
+var controls: Node
+var net: Node
+var sync: Node
+var hud: CanvasLayer
+var menus: CanvasLayer
+var sfx: Node
+
+var _results_in := -1.0
+var _demo_again := -1.0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load_settings()
+	world = World.new()
+	world.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(world)
+	cam = ChaseCam.new()
+	cam.far = 6000.0
+	cam.near = 0.15
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(cam)
+	cam.make_current()
+	controls = Controls.new()
+	add_child(controls)
+	net = Net.new()
+	add_child(net)
+	sync = NetSync.new()
+	sync.main = self
+	sync.net = net
+	add_child(sync)
+	sfx = Sfx.new()
+	add_child(sfx)
+	hud = Hud.new()
+	hud.main = self
+	add_child(hud)
+	menus = Menus.new()
+	menus.main = self
+	add_child(menus)
+	net.room_changed.connect(_on_room_changed)
+	net.failed.connect(func(message: String) -> void: menus.show_error(message))
+	net.closed.connect(_on_room_closed)
+	net.rooms_listed.connect(func(rooms: Array) -> void: menus.set_rooms(rooms))
+	get_window().size_changed.connect(_fit_window)
+	_fit_window()
+	show_title()
+
+
+## Phones upright get a tall canvas, so the same font sizes stay readable.
+func _fit_window() -> void:
+	var size := get_window().size
+	get_window().content_scale_size = PORTRAIT if size.y > size.x else LANDSCAPE
+
+
+func _process(delta: float) -> void:
+	if _results_in >= 0.0:
+		_results_in -= delta
+		if _results_in < 0.0 and race != null and race.phase == race.Phase.OVER and state == "race":
+			_show_results()
+	if _demo_again >= 0.0:
+		_demo_again -= delta
+		if _demo_again < 0.0 and state != "race" and state != "results":
+			_start_demo()
+	if Input.is_action_just_pressed("pause") and state == "race":
+		set_paused(not paused)
+	var mine: Dictionary = race.mine() if race != null else {}
+	if mine.is_empty() or state != "race" or paused:
+		sfx.set_slide(0.0, false, delta)
+	else:
+		sfx.set_slide(mine["node"].get_speed(), mine["node"].grounded, delta)
+	# the demo camera rides with whoever leads
+	if race != null and race.my_id < 0 and race.phase == race.Phase.RACING and not race.racers.is_empty():
+		var leader: Dictionary = race.standings()[0]
+		if cam.target != leader["node"] and Engine.get_frames_drawn() % 240 == 0:
+			cam.follow(leader["node"])
+
+
+# ---------------------------------------------------------------- settings
+
+func _load_settings() -> void:
+	var file := ConfigFile.new()
+	var names: Array[String] = NetSync.BOT_NAMES
+	player_name = names[randi() % names.size()]
+	skin = Penguin.SKIN_ORDER[randi() % Penguin.SKIN_ORDER.size()]
+	if file.load(SETTINGS) == OK:
+		player_name = str(file.get_value("player", "name", player_name))
+		skin = str(file.get_value("player", "skin", skin))
+		course_id = str(file.get_value("race", "course", course_id))
+		level = str(file.get_value("race", "level", level))
+		best_times = file.get_value("race", "best", {})
+	if Flags.value("name") != "":
+		player_name = Flags.value("name").substr(0, 12)
+	if not Penguin.SKINS.has(skin):
+		skin = "classic"
+	if not Courses.COURSES.has(course_id):
+		course_id = "bunny"
+	if not LEVELS.has(level):
+		level = "normal"
+
+
+func save_settings() -> void:
+	if autopilot:
+		return  # a test run leaves the player's settings alone
+	var file := ConfigFile.new()
+	file.set_value("player", "name", player_name)
+	file.set_value("player", "skin", skin)
+	file.set_value("race", "course", course_id)
+	file.set_value("race", "level", level)
+	file.set_value("race", "best", best_times)
+	file.save(SETTINGS)
+
+
+func set_player(new_name: String, new_skin: String) -> void:
+	player_name = new_name.strip_edges().substr(0, 12)
+	if player_name == "":
+		player_name = "Penguin"
+	skin = new_skin
+	save_settings()
+	if net.active():
+		net.set_room({"name": player_name, "skin": skin})
+
+
+func set_course(id: String) -> void:
+	course_id = id
+	save_settings()
+	if net.active() and net.is_host:
+		net.set_room({"course": id})
+	if state != "race" and state != "results":
+		_start_demo()
+
+
+func set_level(value: String) -> void:
+	level = value
+	save_settings()
+
+
+# ---------------------------------------------------------------- building a race
+
+func _ensure_course(id: String) -> void:
+	if course != null and course.id == id:
+		for group: Array in [course.fish, course.snowmen]:
+			for item: Dictionary in group:
+				item["back"] = 0.0
+				(item["node"] as Node3D).visible = true
+		return
+	if race != null:
+		race.free()
+		race = null
+	if course != null:
+		course.free()
+	course = Course.new()
+	course.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(course)
+	course.build(id, Courses.get_course(id))
+	world.dress(course)
+
+
+func _new_race(grid: Array, my_id: int, host: bool, alone: bool, race_level: String) -> void:
+	if race != null:
+		race.free()
+	set_paused(false)
+	race = Race.new()
+	race.process_mode = Node.PROCESS_MODE_PAUSABLE
+	race.autopilot = autopilot
+	add_child(race)
+	race.setup(course, grid, my_id, host, alone, race_level, controls)
+	race.event.connect(_on_race_event)
+	_results_in = -1.0
+	_demo_again = -1.0
+	var mine: Dictionary = race.mine()
+	if mine.is_empty():
+		cam.follow(race.racers[0]["node"])
+	else:
+		cam.follow(mine["node"])
+	hud.set_race(race)
+
+
+func _bots(count: int, taken: Array) -> Array:
+	var names: Array = NetSync.BOT_NAMES.duplicate()
+	names.shuffle()
+	names.erase(player_name)
+	var skins: Array = Penguin.SKIN_ORDER.duplicate()
+	for used: String in taken:
+		skins.erase(used)
+	skins.shuffle()
+	var bots: Array = []
+	for i in count:
+		bots.append({"seat": -1, "name": names[i % names.size()], "skin": skins[i % skins.size()] if not skins.is_empty() else "classic", "bot": true})
+	return bots
+
+
+## Computer penguins racing the chosen course, behind the menus.
+func _start_demo() -> void:
+	online = false
+	_ensure_course(course_id)
+	var grid := _bots(6, [])
+	for i in grid.size():
+		grid[i]["id"] = i
+	_new_race(grid, -1, true, true, "normal")
+	race.start_countdown(1.2)
+	hud.visible = false
+	cam.distance = 15.0
+	cam.height = 6.5
+
+
+func show_title() -> void:
+	if net.active() or net.ws != null:
+		net.leave()
+	state = "title"
+	online = false
+	_start_demo()
+	menus.show_screen("title")
+
+
+func open_online() -> void:
+	state = "online"
+	menus.show_screen("online")
+	net.list_rooms()
+
+
+func start_solo() -> void:
+	online = false
+	_ensure_course(course_id)
+	var grid: Array = [{"seat": 0, "name": player_name, "skin": skin, "bot": false}]
+	grid.append_array(_bots(SOLO_FIELD - 1, [skin]))
+	# the player starts mid-pack
+	var me: Dictionary = grid.pop_front()
+	grid.insert(grid.size() / 2, me)
+	for i in grid.size():
+		grid[i]["id"] = i
+	state = "race"
+	_new_race(grid, int(me["id"]), true, true, level)
+	race.start_countdown(3.9)
+	hud.visible = true
+	cam.distance = 7.2
+	cam.height = 2.3
+	menus.show_screen("")
+
+
+## Called by netsync when the host's "start" arrives (and on the host itself).
+func begin_online_race(message: Dictionary) -> void:
+	course_id = str(message.get("course", course_id))
+	if not Courses.COURSES.has(course_id):
+		course_id = "bunny"
+	_ensure_course(course_id)
+	var grid: Array = message["grid"]
+	var my_id := -1
+	for entry: Dictionary in grid:
+		entry["id"] = int(entry["id"])
+		entry["seat"] = int(entry["seat"])
+		if int(entry["seat"]) == net.slot and not bool(entry["bot"]):
+			my_id = int(entry["id"])
+	state = "race"
+	_new_race(grid, my_id, net.is_host, false, str(message.get("level", "normal")))
+	online = true
+	race.event.connect(sync.on_race_event)
+	hud.visible = true
+	cam.distance = 7.2
+	cam.height = 2.3
+	menus.show_screen("")
+
+
+func to_lobby() -> void:
+	state = "lobby"
+	online = false
+	course_id = net.course if Courses.COURSES.has(net.course) else course_id
+	_start_demo()
+	menus.show_screen("lobby")
+
+
+func rematch() -> void:
+	if net.active():
+		sync.host_start(course_id, level)
+	else:
+		start_solo()
+
+
+func next_course() -> void:
+	course_id = Courses.next_id(course_id)
+	save_settings()
+	start_solo()
+
+
+func leave_room() -> void:
+	net.leave()
+	show_title()
+
+
+func notice(text: String) -> void:
+	menus.toast(text)
+
+
+func set_paused(on: bool) -> void:
+	paused = on
+	controls.enabled = not on
+	# a room's race doesn't stop for anyone; alone, the world does
+	get_tree().paused = on and not online and not net.active()
+	if menus:
+		menus.show_screen("pause" if on else ("" if state == "race" else menus.screen))
+
+
+func restart_race() -> void:
+	set_paused(false)
+	start_solo()
+
+
+func quit_race() -> void:
+	set_paused(false)
+	if net.active():
+		leave_room()
+	else:
+		show_title()
+
+
+# ---------------------------------------------------------------- events
+
+func _on_race_event(kind: String, data: Dictionary) -> void:
+	var playing: bool = race != null and race.my_id >= 0
+	if not playing:
+		if kind == "over":
+			_demo_again = 2.5
+		return
+	sfx.play_event(kind)
+	match kind:
+		"count":
+			hud.flash(str(int(data["n"])), 0.8, Color(1, 0.9, 0.3))
+		"go":
+			hud.flash("GO!", 1.0, Color(0.4, 1.0, 0.5))
+		"checkpoint":
+			hud.flash("CHECKPOINT %d/3" % int(data["index"]), 1.2, Color(1, 0.85, 0.3), true)
+		"respawn":
+			hud.flash("BACK ON TRACK", 1.0, Color(0.8, 0.9, 1.0), true)
+		"finish":
+			if int(data["id"]) == race.my_id:
+				var place := int(data["place"])
+				hud.flash("FINISH!  %s" % Hud.ordinal(place), 3.0, Color(1, 0.9, 0.3))
+				cam.follow(race.mine()["node"], true)
+				_record_best(float(data["time"]))
+		"over":
+			_results_in = 1.6 if online or race.mine().is_empty() else 0.4
+
+
+func _record_best(time: float) -> void:
+	var key := course_id
+	if not best_times.has(key) or time < float(best_times[key]):
+		best_times[key] = snappedf(time, 0.001)
+		save_settings()
+
+
+func _show_results() -> void:
+	state = "results"
+	hud.visible = false
+	menus.show_results(race.results, race.my_id)
+
+
+func _on_room_changed() -> void:
+	if not net.active():
+		return
+	if state == "online" or state == "title":
+		to_lobby()
+	elif state == "lobby":
+		if Courses.COURSES.has(net.course) and net.course != course_id:
+			course_id = net.course
+			_start_demo()
+		menus.refresh()
+	elif state == "results":
+		menus.refresh()
+
+
+func _on_room_closed(reason: String) -> void:
+	show_title()
+	notice("Lost the connection to the room." if reason == "lost" or reason == "gone" else "The room has closed.")

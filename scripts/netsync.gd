@@ -1,0 +1,303 @@
+extends Node
+## What the players' machines tell each other in an online race.
+##
+## Each machine runs its own penguin; the host's also runs the computer racers. Fifteen
+## times a second each sends where the racers it runs are:
+##   S  race number, then per racer: id, flags, fish, position (3 floats), velocity (3 x 16 bit)
+## Everything else is a small JSON message (J):
+##   start   host: the course and the grid; everyone builds it and answers
+##   loaded  ...with this, so the host can start the countdown when all are ready
+##   go      host: the countdown starts now
+##   fin     a racer is home (from the machine that runs it), with its time
+##   ball    a snowball was thrown
+##   over    host: the results table; everyone shows the same one
+##   lobby   host: back to the lobby
+##   hello   a player whose connection came back says where it thinks things are;
+##           the host answers with go / over / lobby if it missed one
+##
+## Race time is each machine's own, counted from its own GO, so a slow connection costs
+## nobody time; the host only collects the times.
+
+const Penguin := preload("res://scripts/penguin.gd")
+
+const K_STATE := 83  # S
+const K_JSON := 74   # J
+const SEND_EVERY := 1.0 / 15.0
+## A race is filled with computer racers up to this many.
+const FIELD := 6
+## Bump when the packets change, so a player on an old page is told to reload.
+const PROTOCOL := 1
+## The host starts the countdown without a machine that hasn't built the course by now.
+const LOAD_WAIT := 10.0
+
+const BOT_NAMES: Array[String] = ["Waddles", "Pingu", "Flipper", "Tux", "Pebble", "Snowy", "Skipper", "Mumble", "Chilly", "Frost", "Icy", "Noot"]
+
+var main: Node
+var net: Node
+## Counts the races in this room; packets from another race are ignored.
+var race_no := 0
+
+var _clock := 0.0
+var _loaded := {}
+var _load_wait := 0.0
+var _go_sent := true
+var _was_host := false
+
+
+func _ready() -> void:
+	net.packet.connect(_on_packet)
+	net.room_changed.connect(_on_room_changed)
+	net.left.connect(_on_left)
+	net.away.connect(func(seat: int) -> void:
+		if _race():
+			_race().away_seats[seat] = true)
+	net.back.connect(func(seat: int) -> void:
+		if _race():
+			_race().away_seats.erase(seat))
+	net.reconnected.connect(func() -> void:
+		var race := _race()
+		net.send_json(net.BROADCAST, {"t": "hello", "n": race_no, "phase": race.phase if race else -1, "proto": PROTOCOL}))
+	_was_host = net.is_host
+
+
+func _race() -> Node:
+	var race: Node = main.race
+	if race != null and is_instance_valid(race) and main.online:
+		return race
+	return null
+
+
+func _process(delta: float) -> void:
+	if not net.active():
+		return
+	var race := _race()
+	if race == null:
+		return
+	if net.is_host and not _go_sent:
+		_load_wait += delta
+		var ready := true
+		for r: Dictionary in race.racers:
+			var seat := int(r["seat"])
+			if seat >= 0 and seat != net.slot and not _loaded.has(seat) and not race.away_seats.has(seat):
+				ready = false
+		if ready or _load_wait > LOAD_WAIT:
+			_send_go()
+	_clock += delta
+	if _clock >= SEND_EVERY:
+		_clock = fmod(_clock, SEND_EVERY)
+		_send_state(race)
+
+
+# ---------------------------------------------------------------- host
+
+## Host: start a race for everyone in the room, filled out with computer racers.
+func host_start(course_id: String, level: String) -> void:
+	if not net.is_host:
+		return
+	var grid: Array = []
+	var skins: Array = Penguin.SKIN_ORDER.duplicate()
+	var seats: Array = net.players.duplicate()
+	seats.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["slot"]) < int(b["slot"]))
+	for p: Dictionary in seats:
+		grid.append({"seat": int(p["slot"]), "name": str(p["name"]), "skin": str(p["skin"]), "bot": false})
+		skins.erase(str(p["skin"]))
+	var names: Array = BOT_NAMES.duplicate()
+	names.shuffle()
+	skins.shuffle()
+	while grid.size() < FIELD:
+		grid.append({"seat": -1, "name": names.pop_back(), "skin": skins.pop_back() if not skins.is_empty() else "classic", "bot": true})
+	grid.shuffle()
+	for i in grid.size():
+		grid[i]["id"] = i
+	race_no = (race_no + 1) % 250
+	var message := {"t": "start", "n": race_no, "course": course_id, "level": level, "grid": grid, "proto": PROTOCOL}
+	net.set_room({"racing": true, "course": course_id})
+	net.send_json(net.BROADCAST, message)
+	_start(message)
+
+
+func _start(message: Dictionary) -> void:
+	race_no = int(message["n"])
+	_loaded = {}
+	_load_wait = 0.0
+	_go_sent = false
+	main.begin_online_race(message)
+	if not net.is_host:
+		net.send_json(net.BROADCAST, {"t": "loaded", "n": race_no})
+
+
+func _send_go() -> void:
+	_go_sent = true
+	net.send_json(net.BROADCAST, {"t": "go", "n": race_no, "in": 3.5})
+	var race := _race()
+	if race and race.phase == race.Phase.GRID:
+		race.start_countdown(3.5)
+
+
+## Host: everyone back to the lobby (to change course, or wait for friends).
+func host_lobby() -> void:
+	if not net.is_host:
+		return
+	net.set_room({"racing": false})
+	net.send_json(net.BROADCAST, {"t": "lobby"})
+	main.to_lobby()
+
+
+## Hooked to the race's `event` signal by main.
+func on_race_event(kind: String, data: Dictionary) -> void:
+	if not net.active():
+		return
+	match kind:
+		"finish":
+			if bool(data.get("local", false)):
+				net.send_json(net.BROADCAST, {"t": "fin", "n": race_no, "id": data["id"], "time": data["time"]})
+		"ball":
+			net.send_json(net.BROADCAST, {"t": "ball", "n": race_no, "ball": data})
+		"over":
+			if net.is_host:
+				net.send_json(net.BROADCAST, {"t": "over", "n": race_no, "rows": data["rows"]})
+				net.set_room({"racing": false})
+
+
+func _on_room_changed() -> void:
+	var race := _race()
+	if race and race.is_host != net.is_host and not net.reconnecting:
+		# The host has gone and it's us now (or we were the host, dropped, and came back
+		# as a guest): take over, or hand back, the computer racers.
+		race.is_host = net.is_host
+		race.apply_roles()
+		if net.is_host:
+			if race.phase == race.Phase.GRID:
+				_go_sent = false
+				_load_wait = LOAD_WAIT - 2.0
+			elif race.phase == race.Phase.OVER:
+				net.set_room({"racing": false})
+	_was_host = net.is_host
+
+
+func _on_left(seat: int) -> void:
+	var race := _race()
+	if race:
+		race.away_seats.erase(seat)
+		race.make_bot(seat)
+
+
+# ---------------------------------------------------------------- packets
+
+func _send_state(race: Node) -> void:
+	var out := StreamPeerBuffer.new()
+	out.put_u8(race_no)
+	var count := 0
+	var body := StreamPeerBuffer.new()
+	for r: Dictionary in race.racers:
+		if not race.is_local(r):
+			continue
+		var node: RigidBody3D = r["node"]
+		var position := node.global_position
+		var v := node.linear_velocity
+		body.put_u8(int(r["id"]))
+		body.put_u8(node.net_flags())
+		body.put_u8(node.fish)
+		body.put_float(position.x)
+		body.put_float(position.y)
+		body.put_float(position.z)
+		body.put_16(clampi(int(round(v.x * 100.0)), -32767, 32767))
+		body.put_16(clampi(int(round(v.y * 100.0)), -32767, 32767))
+		body.put_16(clampi(int(round(v.z * 100.0)), -32767, 32767))
+		count += 1
+	if count == 0:
+		return
+	out.put_u8(count)
+	out.put_data(body.data_array)
+	net.send(net.BROADCAST, K_STATE, out.data_array)
+
+
+func _on_packet(from: int, kind: int, data: PackedByteArray) -> void:
+	if kind == K_STATE:
+		_read_state(from, data)
+	elif kind == K_JSON:
+		var message: Variant = JSON.parse_string(data.get_string_from_utf8())
+		if message is Dictionary:
+			_on_message(from, message)
+
+
+func _read_state(from: int, data: PackedByteArray) -> void:
+	var race := _race()
+	if race == null or data.size() < 2:
+		return
+	var buffer := StreamPeerBuffer.new()
+	buffer.data_array = data
+	if buffer.get_u8() != race_no:
+		return
+	var count := buffer.get_u8()
+	for i in count:
+		if buffer.get_available_bytes() < 21:
+			return
+		var id := buffer.get_u8()
+		var flags := buffer.get_u8()
+		var fish := buffer.get_u8()
+		var position := Vector3(buffer.get_float(), buffer.get_float(), buffer.get_float())
+		var v := Vector3(buffer.get_16(), buffer.get_16(), buffer.get_16()) / 100.0
+		var r: Dictionary = race.racer(id)
+		if r.is_empty() or race.is_local(r):
+			continue
+		# a player may only report their own penguin; the computer's come from the host
+		var owner: int = int(r["seat"]) if not bool(r["bot"]) else net.host_slot
+		if from != owner:
+			continue
+		(r["node"] as RigidBody3D).net_update(position, v, flags, fish)
+
+
+func _on_message(from: int, message: Dictionary) -> void:
+	var kind := str(message.get("t"))
+	var race := _race()
+	if kind == "start":
+		if from == net.host_slot:
+			if int(message.get("proto", PROTOCOL)) != PROTOCOL:
+				main.notice("This room is on a newer version. Reload the page.")
+				return
+			_start(message)
+		return
+	if kind == "lobby":
+		if from == net.host_slot:
+			main.to_lobby()
+		return
+	if kind == "hello":
+		if net.is_host:
+			_answer_hello(from, message)
+		return
+	if race == null or int(message.get("n", -1)) != race_no:
+		return
+	match kind:
+		"loaded":
+			_loaded[from] = true
+		"go":
+			if from == net.host_slot and race.phase == race.Phase.GRID:
+				_go_sent = true
+				race.start_countdown(float(message.get("in", 3.5)))
+		"fin":
+			var r: Dictionary = race.racer(int(message.get("id", -1)))
+			if not r.is_empty() and not race.is_local(r):
+				race.remote_finish(int(message["id"]), float(message.get("time", 0.0)))
+		"ball":
+			var ball: Variant = message.get("ball")
+			if ball is Dictionary and race.phase == race.Phase.RACING:
+				race.add_ball(ball)
+		"over":
+			if from == net.host_slot:
+				race.show_results(message.get("rows", []))
+
+
+## A player is back after a dropped connection: tell them what they missed.
+func _answer_hello(seat: int, message: Dictionary) -> void:
+	var race := _race()
+	if race == null:
+		if int(message.get("phase", -1)) >= 0:
+			net.send_json(seat, {"t": "lobby"})
+		return
+	if int(message.get("n", -1)) != race_no:
+		net.send_json(seat, {"t": "lobby"})
+	elif race.phase == race.Phase.OVER:
+		net.send_json(seat, {"t": "over", "n": race_no, "rows": race.results})
+	elif race.phase >= race.Phase.COUNTDOWN and int(message.get("phase", 0)) == race.Phase.GRID:
+		net.send_json(seat, {"t": "go", "n": race_no, "in": maxf(0.0, race.countdown)})

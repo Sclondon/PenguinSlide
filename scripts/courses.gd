@@ -1,0 +1,61 @@
+extends RefCounted
+## The courses, as tables. A course is a run of segments laid end to end down a mountain:
+##   [length m, turn in degrees over that length (+ right, - left), downhill slope in degrees]
+## scripts/course.gd turns one into a track, a mountain and everything on it.
+##
+## `half_width` is the trough's half width, `ramps` are jumps ([metres from the start line,
+## height]), and fish, boost pads and snowmen are scattered by `seed` (the same on every
+## machine, so an online race agrees on where they are).
+
+const ORDER: Array[String] = ["bunny", "glacier", "summit"]
+
+const COURSES := {
+	"bunny": {
+		"name": "Bunny Hill",
+		"blurb": "Wide and gentle. Learn to slide.",
+		"half_width": 9.0,
+		"seed": 11,
+		"segments": [
+			[90, 0, 13], [120, 60, 10], [80, 0, 12], [140, -90, 9], [100, 0, 14],
+			[120, 80, 9], [60, 0, 12], [140, -100, 9], [100, 0, 13], [100, 50, 9], [90, 0, 10],
+		],
+		"ramps": [[500, 1.6]],
+		"snowmen": 5,
+	},
+	"glacier": {
+		"name": "Glacier Gulch",
+		"blurb": "Switchbacks down the ice face.",
+		"half_width": 8.0,
+		"seed": 23,
+		"segments": [
+			[100, 0, 15], [150, 180, 8], [120, 0, 14], [60, -40, 10], [60, 40, 10],
+			[150, -180, 8], [130, 0, 16], [110, 70, 10], [80, 0, 12], [160, -170, 8],
+			[110, 0, 15], [80, 60, 10], [80, -60, 10], [100, 0, 12],
+		],
+		"ramps": [[330, 1.8], [745, 2.4], [1200, 2.0]],
+		"snowmen": 9,
+	},
+	"summit": {
+		"name": "Summit Plunge",
+		"blurb": "Steep, narrow, fast. Mind the hairpins.",
+		"half_width": 7.0,
+		"seed": 37,
+		"segments": [
+			[80, 0, 20], [70, -45, 12], [70, 45, 12], [90, 0, 24], [140, 170, 8],
+			[110, 0, 22], [60, -40, 12], [60, 40, 12], [150, -170, 9], [120, 0, 26],
+			[150, 180, 9], [100, 0, 20], [130, -160, 8], [90, 0, 22], [120, 150, 10],
+			[110, 0, 24], [120, -90, 10], [100, 0, 14],
+		],
+		"ramps": [[280, 2.2], [900, 2.8], [1160, 2.2], [1610, 2.6]],
+		"snowmen": 12,
+	},
+}
+
+
+static func get_course(id: String) -> Dictionary:
+	return COURSES.get(id, COURSES["bunny"])
+
+
+static func next_id(id: String, step := 1) -> String:
+	var at := ORDER.find(id)
+	return ORDER[posmod(at + step, ORDER.size())]

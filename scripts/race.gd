@@ -1,0 +1,431 @@
+extends Node3D
+## One race on one course: the racers, where each is on the track, who is ahead, the
+## start, the finish and the results.
+##
+## A racer is run by exactly one machine. Here that means: mine (`my_id`), or a computer
+## racer when this machine is the host (`is_host`; always true alone). Everyone else's is a
+## picture fed by scripts/netsync.gd. `apply_roles()` re-sorts that whenever it changes (a
+## player leaves and the computer takes their penguin; the host leaves and this machine
+## takes over the computer's).
+##
+## Fish, snowmen and thrown snowballs live in track coordinates (metres along, metres
+## across), which every machine works out the same way, so only the throw itself has to
+## be sent.
+
+const PenguinScene := preload("res://scenes/Penguin.tscn")
+const AiBrain := preload("res://scripts/ai_brain.gd")
+const Mats := preload("res://scripts/mats.gd")
+
+enum Phase { GRID, COUNTDOWN, RACING, OVER }
+
+## Once the first racer is home, the rest have this long.
+const FINISH_WINDOW := 40.0
+## Alone, the race is called this long after you finish (the computer's times are worked out).
+const SOLO_WRAP := 2.5
+const OFF_COURSE_AFTER := 1.3
+const STUCK_AFTER := 2.5
+
+## kind: count {n}, go, checkpoint {index, time}, finish {id, time}, throw {ball}, over {rows},
+## and what the player's penguin did (fish, boost, hit, jump, land).
+signal event(kind: String, data: Dictionary)
+
+var course: Node3D
+var controls: Node
+var racers: Array = []
+var phase: int = Phase.GRID
+## Seconds since GO.
+var clock := 0.0
+var countdown := 0.0
+var my_id := -1
+var is_host := true
+var solo := true
+var difficulty := "normal"
+var first_finish := -1.0
+var results: Array = []
+## Seats whose player's connection has dropped: the race doesn't wait for them.
+var away_seats := {}
+## Tests: the computer drives the player's penguin too.
+var autopilot := false
+
+var _balls: Array = []
+var _ball_seq := 0
+var _count_shown := 99
+var _mine_done_at := -1.0
+
+
+## `grid` is [{id, seat, name, skin, bot}] in start order. seat is -1 for a computer racer.
+func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bool, level: String, input: Node) -> void:
+	course = course_node
+	my_id = mine_id
+	is_host = host
+	solo = alone
+	difficulty = level
+	controls = input
+	var bots := 0
+	for entry: Dictionary in grid:
+		if bool(entry.get("bot", false)):
+			bots += 1
+	var bot_index := 0
+	for slot in grid.size():
+		var entry: Dictionary = grid[slot]
+		var node: RigidBody3D = PenguinScene.instantiate()
+		node.racer_id = int(entry["id"])
+		node.display_name = str(entry["name"])
+		node.skin = str(entry["skin"])
+		if node.racer_id == my_id:
+			node.controls = controls
+		add_child(node)
+		node.place(course.grid_transform(slot))
+		node.set_locked(true)
+		var row := {
+			"id": node.racer_id, "seat": int(entry.get("seat", -1)), "name": node.display_name, "skin": node.skin,
+			"bot": bool(entry.get("bot", false)), "node": node, "slot": slot,
+			"index": course.locate(node.global_position), "s": 0.0, "lat": 0.0, "height": 0.0,
+			"finished": false, "time": -1.0, "est": false, "cp": 0, "place": slot + 1, "off": 0.0, "stuck": 0.0, "pad": 0.0,
+			# spread the computer racers from the back marker to the one to beat
+			"skill": 0.5,
+		}
+		if row["bot"]:
+			row["skill"] = 1.0 - float(bot_index) / maxf(1.0, float(bots - 1)) if bots > 1 else 0.6
+			bot_index += 1
+		racers.append(row)
+		node.did.connect(_on_did.bind(row))
+	apply_roles()
+	_track_racers(0.0)
+
+
+func racer(id: int) -> Dictionary:
+	for r: Dictionary in racers:
+		if int(r["id"]) == id:
+			return r
+	return {}
+
+
+func mine() -> Dictionary:
+	return racer(my_id)
+
+
+func is_local(r: Dictionary) -> bool:
+	return int(r["id"]) == my_id or (bool(r["bot"]) and is_host)
+
+
+## Sorts out which racers this machine runs. Call after is_host or a racer's `bot` changes.
+func apply_roles() -> void:
+	for r: Dictionary in racers:
+		var node: RigidBody3D = r["node"]
+		var local := is_local(r)
+		var driven := bool(r["bot"]) or (autopilot and int(r["id"]) == my_id)
+		if local and driven and node.brain == null:
+			var brain: Node = AiBrain.new()
+			brain.setup(float(r["skill"]), difficulty, self)
+			node.add_child(brain)
+			node.brain = brain
+			node.drag_scale = brain.pace()
+		elif not (local and driven) and node.brain != null:
+			node.brain.queue_free()
+			node.brain = null
+		node.set_remote(not local)
+		if local:
+			node.finished = bool(r["finished"])
+			node.set_locked(phase == Phase.GRID or phase == Phase.COUNTDOWN)
+
+
+## A player has gone for good: the computer finishes their race.
+func make_bot(seat: int) -> void:
+	for r: Dictionary in racers:
+		if int(r["seat"]) == seat and not bool(r["bot"]):
+			r["bot"] = true
+			r["seat"] = -1
+	apply_roles()
+
+
+func start_countdown(seconds := 3.0) -> void:
+	phase = Phase.COUNTDOWN
+	countdown = seconds
+	_count_shown = 99
+
+
+func _process(delta: float) -> void:
+	if phase == Phase.COUNTDOWN:
+		countdown -= delta
+		var n := int(ceil(countdown))
+		if n != _count_shown and n > 0:
+			_count_shown = n
+			event.emit("count", {"n": n})
+		if countdown <= 0.0:
+			phase = Phase.RACING
+			clock = -countdown
+			for r: Dictionary in racers:
+				if is_local(r):
+					(r["node"] as RigidBody3D).set_locked(false)
+			event.emit("go", {})
+	elif phase == Phase.RACING:
+		clock += delta
+		_check_end()
+
+
+func _physics_process(delta: float) -> void:
+	if course == null:
+		return
+	_track_racers(delta)
+	_move_balls(delta)
+	_rank()
+
+
+func _track_racers(delta: float) -> void:
+	var limit: float = course.half_width + course.LIP_WIDTH + course.RIM_WIDTH + 1.5
+	var best_human := -INF
+	for r: Dictionary in racers:
+		if not bool(r["bot"]):
+			best_human = maxf(best_human, float(r["s"]))
+	for r: Dictionary in racers:
+		var node: RigidBody3D = r["node"]
+		var position := node.global_position
+		var index: int = course.locate(position, int(r["index"]))
+		var at: Vector3 = course.coords(position, index)
+		r["index"] = index
+		r["s"] = at.x
+		r["lat"] = at.y
+		r["height"] = at.z
+		node.track_forward = course.tangents[index]
+		node.track_up = course.ups[index]
+		node.track_s = at.x
+		node.track_lat = at.y
+		var local := is_local(r)
+		if phase != Phase.RACING:
+			continue
+		# what it runs over: gone for everyone, but only its own machine gives it the fish
+		for i in course.fish.size():
+			var item: Dictionary = course.fish[i]
+			if float(item["back"]) <= 0.0 and absf(float(item["s"]) - at.x) < 3.0 and position.distance_squared_to(item["pos"]) < 9.0:
+				course.take("fish", i)
+				if local:
+					node.add_fish()
+		for i in course.snowmen.size():
+			var item: Dictionary = course.snowmen[i]
+			if float(item["back"]) <= 0.0 and absf(float(item["s"]) - at.x) < 3.0 and absf(float(item["lat"]) - at.y) < 1.7 and at.z < 4.5:
+				course.take("snowman", i)
+				if local:
+					node.spin_out()
+		if not local:
+			continue
+		r["pad"] = maxf(0.0, float(r["pad"]) - delta)
+		if node.grounded and float(r["pad"]) <= 0.0:
+			for pad: Dictionary in course.pads:
+				if absf(float(pad["s"]) - at.x) < 5.0 and absf(float(pad["lat"]) - at.y) < 2.5:
+					node.start_boost(node.pad_time)
+					r["pad"] = 1.5
+		if bool(r["finished"]):
+			continue
+		if int(r["cp"]) < course.checkpoints.size() and at.x >= float(course.checkpoints[int(r["cp"])]):
+			r["cp"] = int(r["cp"]) + 1
+			if int(r["id"]) == my_id:
+				event.emit("checkpoint", {"index": int(r["cp"]), "time": clock})
+		if at.x >= course.finish_s:
+			var speed := maxf(node.get_speed(), 1.0)
+			_finish(r, maxf(0.0, clock - (at.x - course.finish_s) / speed))
+			continue
+		# off the course, or going nowhere: back onto the ice where it left it
+		var lost: bool = absf(at.y) > limit or at.z < -6.0 or at.z > 40.0 or position.y < course.SEA_LEVEL + 0.5
+		r["off"] = float(r["off"]) + delta if lost else 0.0
+		r["stuck"] = float(r["stuck"]) + delta if node.get_speed() < 1.5 else 0.0
+		if float(r["off"]) > OFF_COURSE_AFTER or float(r["stuck"]) > STUCK_AFTER:
+			respawn(r)
+		# computer racers ease off out in front of the players and dig in behind them
+		if bool(r["bot"]) and node.brain != null and best_human > -INF:
+			var gap := at.x - best_human
+			node.drag_scale = node.brain.pace() * (1.0 + clampf(gap / 220.0, -0.25, 1.0) * node.brain.catch_up())
+
+
+func respawn(r: Dictionary) -> void:
+	var node: RigidBody3D = r["node"]
+	var s := clampf(float(r["s"]), course.start_s - 8.0, course.finish_s + 20.0)
+	var lat := clampf(float(r["lat"]), -course.half_width * 0.5, course.half_width * 0.5)
+	var forward: Vector3 = course.forward_at(s)
+	node.place(Transform3D(Basis.looking_at(forward, Vector3.UP), course.surface_point(s, lat, 1.0)), 9.0)
+	node.boosting = 0.0
+	r["index"] = course.index_at(s)
+	r["off"] = 0.0
+	r["stuck"] = 0.0
+	if int(r["id"]) == my_id:
+		event.emit("respawn", {})
+
+
+func _on_did(what: String, r: Dictionary) -> void:
+	if what == "throw" and is_local(r):
+		_throw(r)
+	elif what == "reset" and is_local(r) and phase == Phase.RACING and not bool(r["finished"]):
+		respawn(r)
+	if int(r["id"]) == my_id:
+		event.emit(what, {})
+	elif what == "hit":
+		event.emit("rival_hit", {"id": int(r["id"])})
+
+
+func _finish(r: Dictionary, time: float) -> void:
+	r["finished"] = true
+	r["time"] = time
+	(r["node"] as RigidBody3D).finished = true
+	if first_finish < 0.0:
+		first_finish = clock
+	_rank()
+	event.emit("finish", {"id": int(r["id"]), "time": time, "place": int(r["place"]), "local": true})
+
+
+## Someone else's machine says its racer is home.
+func remote_finish(id: int, time: float) -> void:
+	var r := racer(id)
+	if r.is_empty() or bool(r["finished"]):
+		return
+	r["finished"] = true
+	r["time"] = time
+	if first_finish < 0.0:
+		first_finish = clock
+	_rank()
+	event.emit("finish", {"id": id, "time": time, "place": int(r["place"]), "local": false})
+
+
+## Seconds until the race is called, or -1 while nobody has finished.
+func closing_in() -> float:
+	if first_finish < 0.0 or phase != Phase.RACING:
+		return -1.0
+	return maxf(0.0, FINISH_WINDOW - (clock - first_finish))
+
+
+func _check_end() -> void:
+	if not is_host:
+		return
+	var everyone := true
+	var players := false
+	for r: Dictionary in racers:
+		if not bool(r["bot"]):
+			players = true
+	for r: Dictionary in racers:
+		if bool(r["finished"]):
+			continue
+		everyone = false
+		if not bool(r["bot"]) and not away_seats.has(int(r["seat"])):
+			players = false
+	if players and _mine_done_at < 0.0:
+		_mine_done_at = clock
+	if everyone or (players and clock - _mine_done_at > SOLO_WRAP) or (first_finish >= 0.0 and clock - first_finish > FINISH_WINDOW):
+		end_race()
+
+
+## Host: call the race. Computer racers still out get the time they were on for; players
+## still out did not finish, ranked by how far they got.
+func end_race() -> void:
+	for r: Dictionary in racers:
+		if bool(r["finished"]) or not bool(r["bot"]):
+			continue
+		var speed := maxf((r["node"] as RigidBody3D).get_speed(), 16.0)
+		r["time"] = clock + maxf(0.0, course.finish_s - float(r["s"])) / speed
+		r["est"] = true
+	var order := racers.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ta := float(a["time"])
+		var tb := float(b["time"])
+		if (ta >= 0.0) != (tb >= 0.0):
+			return ta >= 0.0
+		if ta >= 0.0:
+			return ta < tb
+		return float(a["s"]) > float(b["s"]))
+	var rows: Array = []
+	for r: Dictionary in order:
+		rows.append({"id": int(r["id"]), "name": str(r["name"]), "skin": str(r["skin"]), "time": snappedf(float(r["time"]), 0.001), "bot": bool(r["bot"])})
+	show_results(rows)
+
+
+## The results are in (from end_race here, or from the host).
+func show_results(rows: Array) -> void:
+	if phase == Phase.OVER:
+		return
+	phase = Phase.OVER
+	results = rows
+	for r: Dictionary in racers:
+		(r["node"] as RigidBody3D).finished = true
+	event.emit("over", {"rows": rows})
+
+
+func _rank() -> void:
+	var order := racers.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if bool(a["finished"]) != bool(b["finished"]):
+			return bool(a["finished"])
+		if bool(a["finished"]):
+			return float(a["time"]) < float(b["time"])
+		return float(a["s"]) > float(b["s"]))
+	for i in order.size():
+		order[i]["place"] = i + 1
+
+
+## Racers best first.
+func standings() -> Array:
+	var order := racers.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["place"]) < int(b["place"]))
+	return order
+
+
+## The nearest racer in front of `id`, within `reach` metres along and `lane` metres across.
+func racer_ahead(id: int, reach: float, lane: float) -> Dictionary:
+	var me := racer(id)
+	var found := {}
+	var nearest := reach
+	for r: Dictionary in racers:
+		var gap := float(r["s"]) - float(me["s"])
+		if int(r["id"]) != id and not bool(r["finished"]) and gap > 5.0 and gap < nearest and absf(float(r["lat"]) - float(me["lat"])) < lane:
+			nearest = gap
+			found = r
+	return found
+
+
+# ---------------------------------------------------------------- snowballs
+
+func _throw(r: Dictionary) -> void:
+	_ball_seq += 1
+	var node: RigidBody3D = r["node"]
+	var ball := {
+		"n": int(r["id"]) * 1000 + _ball_seq, "owner": int(r["id"]),
+		"s": snappedf(float(r["s"]) + 2.5, 0.01), "lat": snappedf(clampf(float(r["lat"]), -course.half_width * 0.75, course.half_width * 0.75), 0.01),
+		"speed": snappedf(maxf(node.get_speed(), 16.0) + 24.0, 0.01),
+	}
+	add_ball(ball)
+	event.emit("ball", ball)
+
+
+## A snowball, thrown here or reported by another machine. It runs down the track in its
+## lane, faster than whoever threw it.
+func add_ball(ball: Dictionary) -> void:
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.55
+	mesh.height = 1.1
+	mesh.radial_segments = 10
+	mesh.rings = 5
+	mesh.material = Mats.snow_object()
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	add_child(node)
+	node.global_position = course.surface_point(float(ball["s"]), float(ball["lat"]), 0.6)
+	_balls.append({"n": int(ball["n"]), "owner": int(ball["owner"]), "s": float(ball["s"]), "lat": float(ball["lat"]), "speed": float(ball["speed"]), "life": 3.2, "node": node})
+
+
+func _move_balls(delta: float) -> void:
+	for ball: Dictionary in _balls.duplicate():
+		ball["s"] = float(ball["s"]) + float(ball["speed"]) * delta
+		ball["life"] = float(ball["life"]) - delta
+		var node: MeshInstance3D = ball["node"]
+		node.global_position = course.surface_point(float(ball["s"]), float(ball["lat"]), 0.6)
+		node.rotate_x(-delta * 14.0)
+		var gone: bool = float(ball["life"]) <= 0.0 or float(ball["s"]) > course.finish_s + 40.0
+		for r: Dictionary in racers:
+			if int(r["id"]) == int(ball["owner"]) or bool(r["finished"]):
+				continue
+			if absf(float(r["s"]) - float(ball["s"])) < 2.6 and absf(float(r["lat"]) - float(ball["lat"])) < 1.9 and float(r["height"]) < 5.0:
+				gone = true
+				if is_local(r):
+					(r["node"] as RigidBody3D).spin_out()
+				break
+		if gone:
+			course.puff(node.global_position, 0.9)
+			node.queue_free()
+			_balls.erase(ball)
