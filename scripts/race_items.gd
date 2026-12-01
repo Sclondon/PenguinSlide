@@ -43,6 +43,9 @@ const BubbleScene := preload("res://scenes/item_bubble.tscn")
 @export var give_up: float = 6.0
 @export var fly_time: float = 0.25
 
+## How often the host says where everything on the track is (seconds).
+@export var report_every: float = 1.0
+
 @export_group("Dash")
 @export var dash_time: float = 0.8
 
@@ -93,6 +96,7 @@ var slicks: Array = []
 var puffers: Array = []
 var bubbles: Array = []
 
+var _report_in := 0.0
 var _number := 0
 ## "racer/claim" -> the answer given, so asking twice gets the same one.
 var _answers := {}
@@ -146,6 +150,7 @@ func step(delta: float) -> void:
 		return
 	_move_slicks(delta)
 	_move_puffers(delta)
+	_report(delta)
 	for r: Dictionary in race.racers:
 		if bool(r["finished"]):
 			continue
@@ -213,6 +218,10 @@ func receive(message: Dictionary) -> void:
 			_add_puffer(id, n, _unpack(message.get("from")), _unpack(message.get("to")))
 		"burst":
 			_burst(str(message.get("what", "")), _unpack(message.get("pos")))
+		"gone":
+			_gone(message.get("whats"))
+		"sync":
+			race.correct_balls(_list(message.get("balls")))
 		"hurt":
 			_hurt(str(message.get("what", "")), int(message.get("by", -1)), id)
 
@@ -493,6 +502,53 @@ func _touch_slicks(r: Dictionary) -> void:
 			continue
 		if node.global_position.distance_to(slick["pos"]) < slick_radius + 0.6 and node.spin_out():
 			_say_hurt(r, str(slick["n"]), int(slick["owner"]))
+
+
+# ---------------------------------------------------------------- what's on the track
+
+static func _list(v: Variant) -> Array:
+	return v if v is Array else []
+
+
+## Host: where everything is, once a second. It puts right anything that has gone a different
+## way, and anyone who has just come back.
+func _report(delta: float) -> void:
+	_report_in -= delta
+	if race.solo or not race.is_host or _report_in > 0.0:
+		return
+	_report_in = report_every
+	_send({"k": "sync", "id": int(race.racers[0]["id"]), "n": _next(-1), "balls": race.ball_report()})
+
+
+## The slicks and pufferfish a ball of this size has run into.
+func things_near(here: Vector3, radius: float) -> Array:
+	var out: Array = []
+	for slick: Dictionary in slicks:
+		if here.distance_to(slick["pos"]) < radius + slick_radius * 0.6 and float(slick["age"]) > 0.3:
+			out.append(slick["n"])
+	for puffer: Dictionary in puffers:
+		if here.distance_to(puffer["node"].global_position) < radius + puff_direct * 0.5:
+			out.append(puffer["n"])
+	return out
+
+
+## Host: these are used up, for everyone.
+func say_gone(whats: Array) -> void:
+	_send({"k": "gone", "id": int(race.racers[0]["id"]), "n": _next(-1), "whats": whats})
+	_gone(whats)
+
+
+func _gone(whats: Variant) -> void:
+	for what: Variant in _list(whats):
+		var id := str(what)
+		if id.begins_with("ball"):
+			race.remove_ball(int(id.trim_prefix("ball")))
+		for slick: Dictionary in slicks.duplicate():
+			if str(slick["n"]) == id:
+				_remove_slick(slick)
+		for puffer: Dictionary in puffers.duplicate():
+			if str(puffer["n"]) == id:
+				_burst(id, puffer["node"].global_position)
 
 
 # ---------------------------------------------------------------- hits

@@ -36,17 +36,37 @@ const SOLO_WRAP := 2.5
 const BOT_LOST_AFTER := 6.0
 ## Put back twice within this long, it goes back to its last gate (seconds).
 const AGAIN_WITHIN := 8.0
+## Snowballs move in steps of this long on every copy (seconds).
+const BALL_STEP := 1.0 / 60.0
 
 ## Off the course this long, or going nowhere this long, and a racer is put back (seconds).
 @export var off_after: float = 1.3
 @export var stuck_after: float = 2.5
-## A snowball goes this much faster than whoever threw it, going at least this fast, for
-## this long (m/s, m/s, seconds). It hits this far along and across (metres).
-@export var ball_faster: float = 24.0
-@export var ball_least: float = 16.0
-@export var ball_life: float = 3.2
-@export var ball_along: float = 2.6
-@export var ball_across: float = 1.9
+## A snowball goes this much faster than whoever threw it, between these speeds (m/s).
+@export var ball_faster: float = 12.0
+@export var ball_least: float = 18.0
+@export var ball_most: float = 45.0
+## How much the stick sends it sideways, and the fastest it ever goes sideways (m/s).
+@export var ball_aim: float = 6.0
+@export var ball_side_most: float = 14.0
+## The share of its sideways speed kept at a bounce, and how much a bend throws it wide.
+@export var ball_bounce: float = 0.85
+@export var ball_drift: float = 0.5
+## Its radius at first, how much it grows for each metre, and the most (metres).
+@export var ball_start: float = 0.55
+@export var ball_grow: float = 0.005
+@export var ball_biggest: float = 1.6
+## It crumbles after this long (seconds), and the oldest does when there are more than this.
+@export var ball_life: float = 12.0
+@export var ball_cap: int = 8
+## It bursts this near a racer, past its own size, and then reaches this much further (metres).
+@export var ball_touch: float = 0.6
+@export var ball_reach: float = 0.3
+## It can't hit its thrower until after this long, and this far away (seconds, metres).
+@export var ball_safe_time: float = 1.0
+@export var ball_safe_gap: float = 5.0
+## One this far from where the host has it is moved there (metres).
+@export var ball_correct: float = 3.0
 ## A rival this far ahead (metres along), and this close across, gives a slipstream.
 @export var slip_near: float = 2.0
 @export var slip_far: float = 14.0
@@ -82,6 +102,8 @@ var autopilot := false
 
 var _balls: Array = []
 var _ball_seq := 0
+## The numbers of every ball there has been, so none is ever added twice.
+var _ball_known := {}
 var _count_shown := 99
 var _mine_done_at := -1.0
 var _frame := TrackMap.Frame.new()
@@ -592,68 +614,199 @@ func racer_ahead(id: int, reach: float, lane: float) -> Dictionary:
 func throw_ball(r: Dictionary) -> void:
 	_ball_seq += 1
 	var node: RigidBody3D = r["node"]
+	var at: TrackMap.State = r["at"]
+	map.frame(at.piece, at.s, _frame)
 	var ball := {
-		"n": int(r["id"]) * 1000 + _ball_seq, "owner": int(r["id"]),
-		"pos": RaceItems._pack(point_ahead(r["at"], 2.5, 0.0)), "route": Array(r["at"].route),
-		"speed": snappedf(maxf(node.get_speed(), ball_least) + ball_faster, 0.01),
+		# (with this copy's own number, so two copies that run the same racer can't clash)
+		"n": (my_id + 1) * 1000000 + _ball_seq, "owner": int(r["id"]),
+		"pos": RaceItems._pack(point_ahead(at, 2.5, 0.0)), "route": Array(at.route),
+		"speed": snappedf(clampf(node.get_speed() + ball_faster, ball_least, ball_most), 0.01),
+		"side": snappedf(clampf(node.velocity().dot(_frame.right) + node.steer * ball_aim, -ball_side_most, ball_side_most), 0.01),
 	}
 	add_ball(ball)
 	event.emit("ball", ball)
 
 
-## A snowball, thrown here or reported by another machine. It runs down the track in its
-## lane, faster than whoever threw it.
+## A snowball, thrown here or reported by another machine. It rolls down the track in fixed
+## steps, worked out only from what's sent, so every copy gets the same path.
 func add_ball(ball: Dictionary) -> void:
+	var n := int(ball["n"])
+	if _ball_known.has(n):
+		return
+	_ball_known[n] = true
 	var at: TrackMap.State = map.where(RaceItems._unpack(ball.get("pos")))
-	var route := PackedInt32Array()
-	route.resize(map.data.splits.size())
-	route.fill(-1)
-	var sent: Variant = ball.get("route")
-	if sent is Array:
-		for k in mini(sent.size(), route.size()):
-			route[k] = clampi(int(sent[k]), -1, map.data.splits[k]["ways"].size() - 1)
-	at.route = route
+	at.route = _route(ball.get("route"))
 	var node := MeshInstance3D.new()
 	node.mesh = RaceItems.Items.mesh("snowball")
 	add_child(node)
-	node.global_position = map.surface_point(at.piece, at.s, at.lat, 0.6)
-	_balls.append({"n": int(ball["n"]), "owner": int(ball["owner"]), "at": at, "s": at.s, "lat": at.lat, "speed": float(ball["speed"]), "life": ball_life, "node": node})
+	_balls.append({"n": n, "owner": int(ball["owner"]), "at": at, "s": at.s, "lat": at.lat,
+		"speed": clampf(float(ball["speed"]), ball_least, ball_most), "side": float(ball.get("side", 0.0)),
+		"age": float(ball.get("age", 0.0)), "rolled": float(ball.get("rolled", 0.0)), "radius": ball_start,
+		"owed": 0.0, "clear": false, "node": node, "turned": 0.0})
+	_show_ball(_balls.back())
+	while _balls.size() > ball_cap:
+		_crumble(_balls[0])
+
+
+func _route(sent: Variant) -> PackedInt32Array:
+	var route := PackedInt32Array()
+	route.resize(map.data.splits.size())
+	route.fill(-1)
+	if sent is Array:
+		for k in mini(sent.size(), route.size()):
+			route[k] = clampi(int(sent[k]), -1, map.data.splits[k]["ways"].size() - 1)
+	return route
+
+
+## Where every ball is, for the host to send.
+func ball_report() -> Array:
+	var out: Array = []
+	for ball: Dictionary in _balls:
+		var at: TrackMap.State = ball["at"]
+		out.append({"n": ball["n"], "owner": ball["owner"], "pos": RaceItems._pack(map.surface_point(at.piece, at.s, at.lat)),
+			"route": Array(at.route), "speed": ball["speed"], "side": snappedf(float(ball["side"]), 0.01),
+			"age": snappedf(float(ball["age"]), 0.01), "rolled": snappedf(float(ball["rolled"]), 0.01)})
+	return out
+
+
+## The host's report: adds what's missing, and moves one that has gone a different way.
+func correct_balls(report: Array) -> void:
+	for sent: Variant in report:
+		if not sent is Dictionary or not sent.has("n") or not sent.has("owner") or not sent.has("speed"):
+			continue
+		var found := {}
+		for ball: Dictionary in _balls:
+			if int(ball["n"]) == int(sent["n"]):
+				found = ball
+		if found.is_empty():
+			add_ball(sent)
+			continue
+		# being a little ahead or behind on the same path is only the connection
+		var place := RaceItems._unpack(sent.get("pos"))
+		var at: TrackMap.State = found["at"]
+		var late := absf(float(found["age"]) - float(sent.get("age", 0.0)))
+		if late > 1.0 or place.distance_to(map.surface_point(at.piece, at.s, at.lat)) > ball_correct + float(found["speed"]) * late:
+			found["at"] = map.where(place)
+			found["at"].route = _route(sent.get("route"))
+			for key: String in ["side", "age", "rolled"]:
+				found[key] = float(sent.get(key, found[key]))
 
 
 func _move_balls(delta: float) -> void:
+	if phase != Phase.RACING:
+		return
 	for ball: Dictionary in _balls.duplicate():
-		var at: TrackMap.State = ball["at"]
-		var step := float(ball["speed"]) * delta
-		# not through anything in the way, or over a launch
-		var gone := float(ball["life"]) <= delta
-		map.obstacles_ahead(at.piece, at.s, at.route, step + 1.0, _blocks)
-		for block in _blocks:
-			gone = gone or absf(block.z - at.lat) < map.data.blocks[int(block.x)].radius + 0.5
-		map.ahead(at.piece, at.s, at.route, step, at)
-		gone = gone or (track != null and map.data.pieces[at.piece].launch >= 0)
-		at.lat = inside(at.piece, at.s, at.lat)
-		ball["s"] = at.s
-		ball["life"] = float(ball["life"]) - delta
-		var node: MeshInstance3D = ball["node"]
-		if not gone:
-			node.global_position = map.surface_point(at.piece, at.s, at.lat, 0.6)
-		node.rotate_x(-delta * 14.0)
-		if course != null and at.s > course.finish_s + 40.0:
-			gone = true
-		map.frame(at.piece, at.s, _frame)
-		for r: Dictionary in racers:
-			if int(r["id"]) == int(ball["owner"]) or bool(r["finished"]) or not is_local(r) or r["node"].safe_left > 0.0:
-				continue
-			var off: Vector3 = r["node"].global_position - node.global_position
-			if absf(off.dot(_frame.forward)) < ball_along and absf(off.dot(_frame.right)) < ball_across and absf(off.dot(_frame.up)) < 4.4:
-				gone = true
-				var hurt: bool = r["node"].spin_out()
-				event.emit("ball_gone", {"id": int(r["id"]), "n": int(ball["n"]), "by": int(ball["owner"]), "hurt": hurt})
-				if hurt:
-					items.cheer_for("ball%d" % int(ball["n"]), int(ball["owner"]), int(r["id"]))
-				break
-		if gone:
+		# (one may have gone off with another)
+		if not _balls.has(ball):
+			continue
+		ball["owed"] = minf(float(ball["owed"]) + delta, 0.25)
+		var how := ""
+		while float(ball["owed"]) >= BALL_STEP - 0.0001 and how == "":
+			ball["owed"] = float(ball["owed"]) - BALL_STEP
+			how = _roll_ball(ball)
+		if how == "crumble":
+			_crumble(ball)
+			continue
+		_show_ball(ball)
+		if how == "burst":
 			_burst(ball)
+		else:
+			_ball_hits(ball)
+	if is_host:
+		_ball_clashes()
+
+
+## One fixed step. "crumble" if it comes to a launch or the end, "burst" if it hits something.
+func _roll_ball(ball: Dictionary) -> String:
+	var at: TrackMap.State = ball["at"]
+	var speed := float(ball["speed"])
+	var step := speed * BALL_STEP
+	ball["age"] = float(ball["age"]) + BALL_STEP
+	ball["rolled"] = float(ball["rolled"]) + step
+	if float(ball["age"]) > ball_life:
+		return "crumble"
+	var sides := _ball_sides(at.piece, at.s)
+	var radius := minf(minf(ball_start + ball_grow * float(ball["rolled"]), ball_biggest), (sides.y - sides.x) * 0.25)
+	ball["radius"] = radius
+	map.obstacles_ahead(at.piece, at.s, at.route, step + radius, _blocks)
+	for block in _blocks:
+		if absf(block.z - at.lat) < map.data.blocks[int(block.x)].radius + radius:
+			return "burst"
+	if course != null:
+		for item: Dictionary in course.snowmen:
+			if float(item["back"]) <= 0.0 and absf(float(item["s"]) - at.s) < step + radius and absf(float(item["lat"]) - at.lat) < radius + 0.7:
+				return "burst"
+	map.frame(at.piece, at.s, _frame)
+	var side: float = float(ball["side"]) + (map.gravity_side(at.piece, at.s, at.lat) - _frame.bend * speed * speed * ball_drift) * BALL_STEP
+	side = clampf(side, -ball_side_most, ball_side_most)
+	map.ahead(at.piece, at.s, at.route, step, at)
+	if track != null and map.data.pieces[at.piece].launch >= 0:
+		return "crumble"
+	if course != null and at.s > course.finish_s:
+		return "crumble"
+	at.lat += side * BALL_STEP
+	sides = _ball_sides(at.piece, at.s)
+	if at.lat < sides.x + radius:
+		at.lat = sides.x + radius
+		side = absf(side) * ball_bounce
+	elif at.lat > sides.y - radius:
+		at.lat = sides.y - radius
+		side = -absf(side) * ball_bounce
+	ball["side"] = side
+	ball["s"] = at.s
+	ball["lat"] = at.lat
+	ball["turned"] = fmod(float(ball["turned"]) + step / maxf(radius, 0.1), TAU)
+	return ""
+
+
+func _ball_sides(piece: int, s: float) -> Vector2:
+	return map.limits(piece, s) if course != null else _floor(piece, s)
+
+
+func _show_ball(ball: Dictionary) -> void:
+	var at: TrackMap.State = ball["at"]
+	var node: MeshInstance3D = ball["node"]
+	var radius := float(ball["radius"])
+	map.frame(at.piece, at.s, _frame)
+	var up: Vector3 = map.normal(at.piece, at.s, at.lat)
+	var ahead := _frame.forward.slide(up).normalized()
+	var turned := Basis.looking_at(ahead, up).rotated(ahead.cross(up).normalized(), -float(ball["turned"]))
+	var size: float = radius / maxf(0.05, node.mesh.get_aabb().size.x * 0.5)
+	node.global_transform = Transform3D(turned.scaled(Vector3.ONE * size), map.surface_point(at.piece, at.s, at.lat) + up * radius)
+
+
+## A racer run here who is touching one sets it off, for everyone.
+func _ball_hits(ball: Dictionary) -> void:
+	var here: Vector3 = ball["node"].global_position
+	var owner := racer(int(ball["owner"]))
+	if not bool(ball["clear"]):
+		ball["clear"] = owner.is_empty() or (float(ball["age"]) > ball_safe_time and owner["node"].global_position.distance_to(here) > ball_safe_gap)
+	for r: Dictionary in racers:
+		if bool(r["finished"]) or not is_local(r) or r["node"].safe_left > 0.0:
+			continue
+		if int(r["id"]) == int(ball["owner"]) and not bool(ball["clear"]):
+			continue
+		if r["node"].global_position.distance_to(here) < float(ball["radius"]) + ball_touch:
+			event.emit("ball_gone", {"id": int(r["id"]), "n": int(ball["n"]), "pos": RaceItems._pack(here)})
+			_burst(ball)
+			return
+
+
+## Host: two balls that touch, and anything left on the track that one runs into.
+func _ball_clashes() -> void:
+	var gone: Array = []
+	for k in _balls.size():
+		var here: Vector3 = _balls[k]["node"].global_position
+		var radius := float(_balls[k]["radius"])
+		for j in range(k + 1, _balls.size()):
+			if _balls[j]["node"].global_position.distance_to(here) < radius + float(_balls[j]["radius"]):
+				gone.append("ball%d" % int(_balls[k]["n"]))
+				gone.append("ball%d" % int(_balls[j]["n"]))
+		for what: String in items.things_near(here, radius):
+			gone.append("ball%d" % int(_balls[k]["n"]))
+			gone.append(what)
+	if not gone.is_empty():
+		items.say_gone(gone)
 
 
 ## A side position kept off the edges.
@@ -677,18 +830,35 @@ func point_ahead(from: TrackMap.State, metres: float, lift: float) -> Vector3:
 	return map.surface_point(_spot.piece, _spot.s, inside(_spot.piece, _spot.s, from.lat), lift)
 
 
-func _burst(ball: Dictionary) -> void:
+## Falls apart, and hits nobody.
+func _crumble(ball: Dictionary) -> void:
 	var node: MeshInstance3D = ball["node"]
 	if course != null:
-		course.puff(node.global_position, 0.9)
+		course.puff(node.global_position, 0.9 * float(ball["radius"]) / ball_start)
 	else:
 		add_child(RaceItems.spray(RaceItems.Items.DROP, 14, 0.5, node.global_position))
 	node.queue_free()
 	_balls.erase(ball)
 
 
-## Another machine says this snowball hit its racer.
-func remove_ball(n: int) -> void:
+## Bursts. Each copy works out whether its own racers are close enough to be hit. The bigger
+## it has grown, the further it reaches.
+func _burst(ball: Dictionary) -> void:
+	var here: Vector3 = ball["node"].global_position
+	var reach := float(ball["radius"]) + ball_touch + ball_reach
+	_crumble(ball)
+	for r: Dictionary in racers:
+		if bool(r["finished"]) or not is_local(r) or (int(r["id"]) == int(ball["owner"]) and not bool(ball["clear"])):
+			continue
+		if r["node"].global_position.distance_to(here) < reach and r["node"].spin_out():
+			items._say_hurt(r, "ball%d" % int(ball["n"]), int(ball["owner"]))
+
+
+## Another machine says this snowball has burst, and where.
+func remove_ball(n: int, where: Variant = null) -> void:
+	_ball_known[n] = true
 	for ball: Dictionary in _balls.duplicate():
 		if int(ball["n"]) == n:
+			if where is Array:
+				ball["node"].global_position = RaceItems._unpack(where)
 			_burst(ball)

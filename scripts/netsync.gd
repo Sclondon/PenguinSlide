@@ -10,7 +10,7 @@ extends Node
 ##   go      host: the countdown starts now
 ##   fin     a racer is home (from the machine that runs it), with its time
 ##   ball    a snowball was thrown
-##   gone    a snowball hit a racer (from the machine that runs that racer)
+##   gone    a snowball burst on a racer (from the machine that runs that racer)
 ##   take    a racer hit a snowman (from the same)
 ##   item    anything to do with items; race_items.gd says who decides what
 ##   over    host: the results table; everyone shows the same one
@@ -30,7 +30,7 @@ const SEND_EVERY := 1.0 / 15.0
 const FIELD := 6
 ## Bump when the packets, the courses or the rules of a race change, so a player on an old
 ## page is told to reload.
-const PROTOCOL := 5
+const PROTOCOL := 6
 ## The host starts the countdown without a machine that hasn't built the course by now.
 const LOAD_WAIT := 10.0
 
@@ -163,7 +163,7 @@ func on_race_event(kind: String, data: Dictionary) -> void:
 		"ball":
 			net.send_json(net.BROADCAST, {"t": "ball", "n": race_no, "ball": data})
 		"ball_gone":
-			net.send_json(net.BROADCAST, {"t": "gone", "n": race_no, "id": data["id"], "ball": data["n"], "by": data["by"], "hurt": data["hurt"]})
+			net.send_json(net.BROADCAST, {"t": "gone", "n": race_no, "id": data["id"], "ball": data["n"], "pos": data["pos"]})
 		"item_msg":
 			var message := {"t": "item", "race": race_no, "e": data}
 			# only the host answers these, so only the host needs them
@@ -311,14 +311,12 @@ func _on_message(from: int, message: Dictionary) -> void:
 				race.add_ball(ball)
 		"gone":
 			if _runs(from, race.racer(int(message.get("id", -1)))):
-				race.remove_ball(int(message.get("ball", -1)))
-				if bool(message.get("hurt", false)):
-					race.items.cheer_for("ball%d" % int(message.get("ball", -1)), int(message.get("by", -1)), int(message.get("id", -1)))
+				race.remove_ball(int(message.get("ball", -1)), message.get("pos"))
 		"item":
 			var e: Variant = message.get("e")
 			if e is Dictionary:
 				# some things only the host may say; the rest, whoever runs that racer
-				var allowed: bool = from == net.host_slot if str(e.get("k", "")) in ["got", "no", "shrink", "notyet"] \
+				var allowed: bool = from == net.host_slot if str(e.get("k", "")) in ["got", "no", "shrink", "notyet", "gone", "sync"] \
 						else _runs(from, race.racer(int(e.get("id", -1))))
 				if allowed:
 					race.items.receive(e)
