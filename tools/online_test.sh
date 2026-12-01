@@ -15,12 +15,12 @@ sleep 1
 timeout 330 "$GODOT" --headless --audio-driver Dummy --path . -s res://tests/online_test.gd -- guest "$CODE_FILE" "--server=$SERVER" > "$OUT/penguins_guest.log" 2>&1
 wait
 grep -ahE "PASS|FAIL|ONLINE|RESULTS|ERROR|at:" "$OUT/penguins_host.log" "$OUT/penguins_guest.log"
-HOST_SHADES="$(grep -a "SHADES 1:" "$OUT/penguins_host.log")"
-GUEST_SHADES="$(grep -a "SHADES 1:" "$OUT/penguins_guest.log")"
-if [ -n "$HOST_SHADES" ] && [ "$HOST_SHADES" = "$GUEST_SHADES" ]; then
-    echo "PASS  both copies gave every racer the same shade ($HOST_SHADES)"
+HOST_LOOKS="$(grep -a "LOOKS 1:" "$OUT/penguins_host.log")"
+GUEST_LOOKS="$(grep -a "LOOKS 1:" "$OUT/penguins_guest.log")"
+if [ -n "$HOST_LOOKS" ] && [ "$HOST_LOOKS" = "$GUEST_LOOKS" ]; then
+    echo "PASS  both copies show every racer in the same look ($HOST_LOOKS)"
 else
-    echo "FAIL  the copies disagree on the shades ($HOST_SHADES / $GUEST_SHADES)"
+    echo "FAIL  the copies disagree on the looks ($HOST_LOOKS / $GUEST_LOOKS)"
 fi
 HOST_RESULTS="$(grep -a "RESULTS 1:" "$OUT/penguins_host.log")"
 GUEST_RESULTS="$(grep -a "RESULTS 1:" "$OUT/penguins_guest.log")"
@@ -29,4 +29,4 @@ if [ -n "$HOST_RESULTS" ] && [ "$HOST_RESULTS" = "$GUEST_RESULTS" ]; then
 else
     echo "FAIL  the copies disagree on race 1"
 fi
-[ "$HOST_RESULTS" = "$GUEST_RESULTS" ] && [ "$HOST_SHADES" = "$GUEST_SHADES" ] && ! grep -aqE "FAIL|ERROR" "$OUT/penguins_host.log" "$OUT/penguins_guest.log" && grep -aq "ALL PASS" "$OUT/penguins_host.log" && grep -aq "ALL PASS" "$OUT/penguins_guest.log"
+[ "$HOST_RESULTS" = "$GUEST_RESULTS" ] && [ "$HOST_LOOKS" = "$GUEST_LOOKS" ] && ! grep -aqE "FAIL|ERROR" "$OUT/penguins_host.log" "$OUT/penguins_guest.log" && grep -aq "ALL PASS" "$OUT/penguins_host.log" && grep -aq "ALL PASS" "$OUT/penguins_guest.log"

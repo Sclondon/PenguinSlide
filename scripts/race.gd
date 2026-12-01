@@ -16,7 +16,6 @@ extends Node3D
 const PenguinScene := preload("res://scenes/Penguin.tscn")
 const AiBrain := preload("res://scripts/ai_brain.gd")
 const Mats := preload("res://scripts/mats.gd")
-const Look := preload("res://scripts/penguin_look.gd")
 
 enum Phase { GRID, COUNTDOWN, RACING, OVER }
 
@@ -67,9 +66,7 @@ var _mine_done_at := -1.0
 
 
 ## `grid` is [{id, seat, name, skin, bot}] in start order. seat is -1 for a computer racer.
-## Every copy of an online race is given the same `shade_seed`, so they agree who is which
-## shade (see penguin_look.gd).
-func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bool, level: String, input: Node, shade_seed := 0) -> void:
+func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bool, level: String, input: Node) -> void:
 	course = course_node
 	my_id = mine_id
 	is_host = host
@@ -80,7 +77,6 @@ func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bo
 	for entry: Dictionary in grid:
 		if bool(entry.get("bot", false)):
 			bots += 1
-	var shades := _deal_shades(grid, shade_seed)
 	var bot_index := 0
 	for slot in grid.size():
 		var entry: Dictionary = grid[slot]
@@ -88,7 +84,6 @@ func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bo
 		node.racer_id = int(entry["id"])
 		node.display_name = str(entry["name"])
 		node.skin = str(entry["skin"])
-		node.shade = int(shades[node.racer_id])
 		if node.racer_id == my_id:
 			node.controls = controls
 		add_child(node)
@@ -110,27 +105,6 @@ func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bo
 		node.did.connect(_on_did.bind(row))
 	apply_roles()
 	_track_racers(0.0)
-
-
-## Racer id -> shade: every shade once before any comes up again, in an order that depends
-## only on the seed and the ids.
-static func _deal_shades(grid: Array, shade_seed: int) -> Dictionary:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = shade_seed
-	var ids: Array = grid.map(func(entry: Dictionary) -> int: return int(entry["id"]))
-	ids.sort()
-	var pack: Array = []
-	var out := {}
-	for id: int in ids:
-		if pack.is_empty():
-			pack = range(Look.SHADES.size())
-			for k in range(pack.size() - 1, 0, -1):
-				var swap := rng.randi_range(0, k)
-				var kept: int = pack[k]
-				pack[k] = pack[swap]
-				pack[swap] = kept
-		out[id] = pack.pop_back()
-	return out
 
 
 func racer(id: int) -> Dictionary:

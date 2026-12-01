@@ -5,7 +5,7 @@ extends Node
 ## times a second each sends where the racers it runs are:
 ##   S  race number, then per racer: id, flags, moves, snowballs, position (3 floats), velocity (3 x 16 bit)
 ## Everything else is a small JSON message (J):
-##   start   host: the course, the grid and a random seed (for the body shades); everyone builds it and answers
+##   start   host: the course and the grid, with everyone's look; everyone builds it and answers
 ##   loaded  ...with this, so the host can start the countdown when all are ready
 ##   go      host: the countdown starts now
 ##   fin     a racer is home (from the machine that runs it), with its time
@@ -20,7 +20,7 @@ extends Node
 ## Race time is each machine's own, counted from its own GO, so a slow connection costs
 ## nobody time; the host only collects the times.
 
-const Penguin := preload("res://scripts/penguin.gd")
+const Looks := preload("res://scripts/looks.gd")
 
 const K_STATE := 83  # S
 const K_JSON := 74   # J
@@ -29,7 +29,7 @@ const SEND_EVERY := 1.0 / 15.0
 const FIELD := 6
 ## Bump when the packets, the courses or the rules of a race change, so a player on an old
 ## page is told to reload.
-const PROTOCOL := 3
+const PROTOCOL := 4
 ## The host starts the countdown without a machine that hasn't built the course by now.
 const LOAD_WAIT := 10.0
 
@@ -98,23 +98,22 @@ func host_start(course_id: String, level: String) -> void:
 	if not net.is_host:
 		return
 	var grid: Array = []
-	var skins: Array = Penguin.SKIN_ORDER.duplicate()
+	var looks: Array = []
 	var seats: Array = net.players.duplicate()
 	seats.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["slot"]) < int(b["slot"]))
 	for p: Dictionary in seats:
 		grid.append({"seat": int(p["slot"]), "name": str(p["name"]), "skin": str(p["skin"]), "bot": false})
-		skins.erase(str(p["skin"]))
+		looks.append(str(p["skin"]))
 	var names: Array = BOT_NAMES.duplicate()
 	names.shuffle()
-	skins.shuffle()
+	var bot_looks := Looks.for_bots(FIELD, looks)
 	while grid.size() < FIELD:
-		grid.append({"seat": -1, "name": names.pop_back(), "skin": skins.pop_back() if not skins.is_empty() else "classic", "bot": true})
+		grid.append({"seat": -1, "name": names.pop_back(), "skin": bot_looks.pop_back(), "bot": true})
 	grid.shuffle()
 	for i in grid.size():
 		grid[i]["id"] = i
 	race_no = (race_no + 1) % 250
-	var message := {"t": "start", "n": race_no, "course": course_id, "level": level, "grid": grid, "proto": PROTOCOL,
-			"seed": randi() & 0x3fffffff}
+	var message := {"t": "start", "n": race_no, "course": course_id, "level": level, "grid": grid, "proto": PROTOCOL}
 	net.set_room({"racing": true, "course": course_id})
 	net.send_json(net.BROADCAST, message)
 	_start(message)

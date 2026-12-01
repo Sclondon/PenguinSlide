@@ -4,9 +4,7 @@ extends CanvasLayer
 ## big enough for thumbs and can be walked with a keyboard or gamepad.
 
 const Courses := preload("res://scripts/courses.gd")
-const Penguin := preload("res://scripts/penguin.gd")
-const PenguinModel := preload("res://models/penguin/penguin.glb")
-const Look := preload("res://scripts/penguin_look.gd")
+const Wardrobe := preload("res://scripts/wardrobe.gd")
 const Hud := preload("res://scripts/hud.gd")
 
 const CODE_KEYS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -22,6 +20,8 @@ var _root: Control
 var _logo: Label
 var _card: PanelContainer
 var _box: VBoxContainer
+var _wardrobe: Control
+var _wardrobe_from := "title"
 var _toast: Label
 var _toast_left := 0.0
 var _error := ""
@@ -47,7 +47,7 @@ func _ready() -> void:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 10)
 	_root.add_child(column)
-	_logo = _label("PENGUIN SLIDE", 68, GOLD)
+	_logo = _label(str(ProjectSettings.get_setting("application/config/name")).to_upper(), 68, GOLD)
 	_logo.add_theme_constant_override("outline_size", 16)
 	_logo.add_theme_color_override("font_outline_color", Color(0.04, 0.16, 0.36))
 	column.add_child(_logo)
@@ -174,43 +174,24 @@ func _picker(text: String, step: Callable, enabled := true) -> HBoxContainer:
 	return _row([before, label, after])
 
 
-## A button showing the player's penguin in its clothes. Press for the next outfit.
-func _penguin_button() -> Button:
-	var button := _button("", _cycle_skin, 190.0)
-	var frame := SubViewportContainer.new()
-	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
-	frame.stretch = true
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(frame)
-	var view := SubViewport.new()
-	view.own_world_3d = true
-	view.transparent_bg = true
-	view.handle_input_locally = false
-	view.gui_disable_input = true
-	frame.add_child(view)
-	var model: Node3D = PenguinModel.instantiate()
-	Look.prepare(model)
-	Look.dress_model(model, main.skin, main.menu_shade)
-	model.rotation.y = PI + 0.5  # it faces -Z: turn it to the camera
-	view.add_child(model)
-	model.get_node("AnimationPlayer").play("stand")
-	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(-0.7, 0.5, 0.0)
-	sun.light_energy = 0.9
-	view.add_child(sun)
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_CLEAR_COLOR
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.85, 0.9, 1.0)
-	environment.ambient_light_energy = 0.6
-	var holder := WorldEnvironment.new()
-	holder.environment = environment
-	view.add_child(holder)
-	var camera := Camera3D.new()
-	camera.position = Vector3(0.0, 0.3, 4.6)
-	camera.fov = 28.0
-	view.add_child(camera)
+## A button with a jumper drawn on it: opens the wardrobe.
+func _wardrobe_button() -> Button:
+	var button := _button("", _open_wardrobe, 64.0)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	button.custom_minimum_size.x = 84
+	button.draw.connect(func() -> void:
+		var at := button.size * 0.5
+		var shape := PackedVector2Array()
+		for p: Vector2 in [Vector2(-7, -18), Vector2(0, -13), Vector2(7, -18), Vector2(15, -16), Vector2(27, -2), Vector2(19, 5), Vector2(13, -1), Vector2(13, 19), Vector2(-13, 19), Vector2(-13, -1), Vector2(-19, 5), Vector2(-27, -2), Vector2(-15, -16)]:
+			shape.append(at + p)
+		button.draw_colored_polygon(shape, INK))
 	return button
+
+
+func _open_wardrobe() -> void:
+	_wardrobe_from = screen
+	screen = "wardrobe"
+	refresh()
 
 
 func _add(node: Control) -> Control:
@@ -262,12 +243,28 @@ func show_results(rows: Array, my_id: int) -> void:
 
 
 func refresh() -> void:
+	# news from the room must not rebuild the wardrobe under someone's thumb
+	if screen == "wardrobe" and _wardrobe != null:
+		return
+	if _wardrobe != null:
+		_wardrobe.queue_free()
+		_wardrobe = null
 	for child in _box.get_children():
 		_box.remove_child(child)
 		child.queue_free()
 	_root.visible = screen != ""
 	_logo.visible = screen == "title"
-	_card.visible = screen != ""
+	_card.visible = screen != "" and screen != "wardrobe"
+	if screen == "wardrobe":
+		_wardrobe = Wardrobe.new()
+		_root.add_child(_wardrobe)
+		_wardrobe.open(main.skin)
+		_wardrobe.changed.connect(func(id: String) -> void:
+			main.sfx.play_event("click")
+			main.set_player(main.player_name, id))
+		_wardrobe.closed.connect(func() -> void:
+			main.sfx.play_event("click")
+			show_screen(_wardrobe_from))
 	match screen:
 		"title": _build_title()
 		"online": _build_online()
@@ -284,11 +281,7 @@ func _course_line(id: String) -> String:
 
 func _build_title() -> void:
 	var name_button := _button(main.player_name, _open_keypad.bind("name"), 56.0)
-	name_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var outfit := _penguin_button()
-	outfit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	outfit.custom_minimum_size.x = 170
-	_add(_row([outfit, name_button]))
+	_add(_row([_wardrobe_button(), name_button]))
 	_add(_picker(_course_line(main.course_id), _step_course))
 	if main.best_times.has(main.course_id):
 		_add(_label("Best " + Hud.clock_text(float(main.best_times[main.course_id])), 20, Color(0.75, 0.88, 1.0)))
@@ -352,7 +345,7 @@ func _build_lobby() -> void:
 		grid.add_child(entry)
 	_add(grid)
 	_add(_label("%d/%d" % [net.players.size(), net.max_players], 18, Color(0.75, 0.88, 1.0)))
-	_add(_picker(_course_line(main.course_id), _step_course, net.is_host))
+	_add(_row([_wardrobe_button(), _picker(_course_line(main.course_id), _step_course, net.is_host)]))
 	var first: Control
 	if net.racing:
 		_add(_label("Race in progress", 24, Color(1.0, 0.85, 0.6)))
@@ -418,12 +411,6 @@ func _build_pause() -> void:
 	_add(_button("BACK TO TRACK", main.reset_racer))
 	_add(_button("LEAVE THE ROOM" if main.net.active() else "QUIT TO MENU", main.quit_race))
 	_focus(resume)
-
-
-func _cycle_skin() -> void:
-	var at: int = Penguin.SKIN_ORDER.find(main.skin)
-	main.set_player(main.player_name, Penguin.SKIN_ORDER[(at + 1) % Penguin.SKIN_ORDER.size()])
-	refresh()
 
 
 func _step_course(step: int) -> void:

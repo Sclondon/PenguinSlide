@@ -21,6 +21,7 @@ const Menus := preload("res://scripts/menus.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const Penguin := preload("res://scripts/penguin.gd")
 const Look := preload("res://scripts/penguin_look.gd")
+const Looks := preload("res://scripts/looks.gd")
 const Flags := preload("res://scripts/flags.gd")
 
 const SETTINGS := "user://penguin_slide.cfg"
@@ -38,9 +39,8 @@ var paused := false
 var autopilot := false
 
 var player_name := "Penguin"
-var skin := "classic"
-## The body shade on the menus; each race deals its own.
-var menu_shade := 0
+## The player's look: an id from looks.gd.
+var skin := Looks.PLAIN
 var course_id := "bunny"
 var level := "normal"
 var best_times := {}
@@ -63,8 +63,7 @@ var _demo_again := -1.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_settings()
-	Look.load_shades()
-	menu_shade = randi() % Look.SHADES.size()
+	Look.load_colours()
 	world = World.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
@@ -137,21 +136,23 @@ func _load_settings() -> void:
 	var file := ConfigFile.new()
 	var names: Array[String] = NetSync.BOT_NAMES
 	player_name = names[randi() % names.size()]
-	skin = Penguin.SKIN_ORDER[randi() % Penguin.SKIN_ORDER.size()]
+	var saved := ""
 	if file.load(SETTINGS) == OK:
 		player_name = str(file.get_value("player", "name", player_name))
-		skin = str(file.get_value("player", "skin", skin))
+		saved = str(file.get_value("player", "skin", ""))
 		course_id = str(file.get_value("race", "course", course_id))
 		level = str(file.get_value("race", "level", level))
 		best_times = file.get_value("race", "best", {})
 	if Flags.value("name") != "":
 		player_name = Flags.value("name").substr(0, 12)
-	if not Penguin.SKIN_ORDER.has(skin):
-		skin = "classic"
+	# someone new gets a random look, and a save from before colours gets a colour: once
+	skin = Looks.random() if saved == "" else Looks.from_save(saved)
 	if not Courses.COURSES.has(course_id):
 		course_id = "bunny"
 	if not LEVELS.has(level):
 		level = "normal"
+	if skin != saved:
+		save_settings()
 
 
 func save_settings() -> void:
@@ -170,7 +171,7 @@ func set_player(new_name: String, new_skin: String) -> void:
 	player_name = new_name.strip_edges().substr(0, 12)
 	if player_name == "":
 		player_name = "Penguin"
-	skin = new_skin
+	skin = Looks.clean(new_skin)
 	save_settings()
 	if net.active():
 		net.set_room({"name": player_name, "skin": skin})
@@ -211,7 +212,7 @@ func _ensure_course(id: String) -> void:
 	world.dress(course)
 
 
-func _new_race(grid: Array, my_id: int, host: bool, alone: bool, race_level: String, shade_seed := randi()) -> void:
+func _new_race(grid: Array, my_id: int, host: bool, alone: bool, race_level: String) -> void:
 	if race != null:
 		race.free()
 	set_paused(false)
@@ -219,7 +220,7 @@ func _new_race(grid: Array, my_id: int, host: bool, alone: bool, race_level: Str
 	race.process_mode = Node.PROCESS_MODE_PAUSABLE
 	race.autopilot = autopilot
 	add_child(race)
-	race.setup(course, grid, my_id, host, alone, race_level, controls, shade_seed)
+	race.setup(course, grid, my_id, host, alone, race_level, controls)
 	race.event.connect(_on_race_event)
 	_results_in = -1.0
 	_demo_again = -1.0
@@ -235,13 +236,10 @@ func _bots(count: int, taken: Array) -> Array:
 	var names: Array = NetSync.BOT_NAMES.duplicate()
 	names.shuffle()
 	names.erase(player_name)
-	var skins: Array = Penguin.SKIN_ORDER.duplicate()
-	for used: String in taken:
-		skins.erase(used)
-	skins.shuffle()
+	var looks := Looks.for_bots(count, taken)
 	var bots: Array = []
 	for i in count:
-		bots.append({"seat": -1, "name": names[i % names.size()], "skin": skins[i % skins.size()] if not skins.is_empty() else "classic", "bot": true})
+		bots.append({"seat": -1, "name": names[i % names.size()], "skin": looks[i], "bot": true})
 	return bots
 
 
@@ -305,7 +303,7 @@ func begin_online_race(message: Dictionary) -> void:
 		if int(entry["seat"]) == net.slot and not bool(entry["bot"]):
 			my_id = int(entry["id"])
 	state = "race"
-	_new_race(grid, my_id, net.is_host, false, str(message.get("level", "normal")), int(message.get("seed", 0)))
+	_new_race(grid, my_id, net.is_host, false, str(message.get("level", "normal")))
 	online = true
 	race.event.connect(sync.on_race_event)
 	hud.visible = true

@@ -4,16 +4,8 @@ extends Node
 ## penguin is doing: face_dir, ground_normal, locked, finished, grounded, rough, steer, on_foot, braking, rev,
 ## tucked, flip_angle (radians), stunned, boosting, surge (0..1), and its skin.
 
-## What each skin id wears. The ids are saved and sent online, so they stay as they are.
-const OUTFITS := {
-	"classic": ["scarf"], "blue": ["hat"], "green": ["goggles"], "yellow": ["jumper"],
-	"pink": ["earmuffs"], "purple": ["cape"], "orange": [], "teal": ["hat", "scarf"],
-}
-## The body's shades: the model's own texture, then slightly bluer and greener charcoals.
-## Dealt at random each race (race.gd), whatever is worn.
-const SHADES: Array[String] = ["", "penguin_blue_1", "penguin_blue_2", "penguin_green_1", "penguin_teal_1"]
-const SHADE_PATH := "res://models/penguin/%s.png"
-const CLOTHES: Array[String] = ["scarf", "hat", "goggles", "jumper", "earmuffs", "cape"]
+const Looks := preload("res://scripts/looks.gd")
+const COLOUR_PATH := "res://models/penguin/%s.png"
 ## From the capsule's centre to the middle of its round end.
 const CAPSULE_HALF := 0.25
 
@@ -51,7 +43,7 @@ var _player: AnimationPlayer
 var _hidden := false
 var _clip := ""
 var _wobble_clock := 0.0
-static var _shade_made := {}
+static var _colour_made := {}
 var _label: Label3D
 var _flame: CPUParticles3D
 
@@ -80,31 +72,36 @@ static func prepare(penguin_model: Node3D) -> void:
 		player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 
 
-## One copy of the body's material for each shade, shared by every penguin of it. Called
+## One copy of the body's material for each colour, shared by every penguin of it. Called
 ## while the game loads, so nothing is read during a race.
-static func load_shades() -> void:
-	if not _shade_made.is_empty():
+static func load_colours() -> void:
+	if not _colour_made.is_empty():
 		return
 	var sample: Node = preload("res://models/penguin/penguin.glb").instantiate()
 	var base: BaseMaterial3D = sample.get_node("penguin_rig/Skeleton3D/penguin").mesh.surface_get_material(0)
-	for k in SHADES.size():
-		var path := SHADE_PATH % SHADES[k]
-		if SHADES[k] == "" or not ResourceLoader.exists(path):
-			_shade_made[k] = base
+	for k in Looks.COLOURS.size():
+		var path := COLOUR_PATH % Looks.COLOURS[k]
+		if Looks.COLOURS[k] == "" or not ResourceLoader.exists(path):
+			_colour_made[k] = base
 			continue
 		var material: BaseMaterial3D = base.duplicate()
 		material.albedo_texture = load(path)
-		_shade_made[k] = material
+		_colour_made[k] = material
 	sample.free()
 
 
-static func dress_model(penguin_model: Node3D, skin: String, shade := 0) -> void:
-	load_shades()
-	var body_mesh: MeshInstance3D = penguin_model.get_node("penguin_rig/Skeleton3D/penguin")
-	body_mesh.set_surface_override_material(0, _shade_made.get(shade, _shade_made[0]))
-	var worn: Array = OUTFITS.get(skin, OUTFITS["classic"])
-	for piece in CLOTHES:
-		penguin_model.get_node("penguin_rig/Skeleton3D/" + piece).visible = worn.has(piece)
+## Puts the colour and clothes of a look (see looks.gd) on a model.
+static func dress_model(penguin_model: Node3D, id: String) -> void:
+	load_colours()
+	var look := Looks.read(id)
+	var skeleton := penguin_model.get_node("penguin_rig/Skeleton3D")
+	skeleton.get_node("penguin").set_surface_override_material(0, _colour_made[look[0]])
+	for piece in Looks.HEADS:
+		if piece != "":
+			skeleton.get_node(piece).visible = piece == Looks.HEADS[look[1]]
+	for piece in Looks.BODIES:
+		if piece != "":
+			skeleton.get_node(piece).visible = piece == Looks.BODIES[look[2]]
 
 
 ## Out of sight, with its name and its effects: it would cover the screen (chase_cam.gd).
@@ -266,7 +263,7 @@ static func _soft_quad() -> QuadMesh:
 ## The clothes, a name over its head, a flame for the boost.
 func _dress() -> void:
 	prepare(model)
-	dress_model(model, body.skin, body.shade)
+	dress_model(model, body.skin)
 
 	_label = Label3D.new()
 	_label.text = body.display_name

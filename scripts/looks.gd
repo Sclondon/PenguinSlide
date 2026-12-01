@@ -1,0 +1,96 @@
+extends RefCounted
+## What a penguin can look like, and the short id that stands for one look. No drawing here:
+## penguin_look.gd dresses a model, wardrobe.gd is the screen.
+##
+## A look is a body colour, at most one thing on the head and at most one on the body. Its id
+## is "l_<colour>_<head>_<body>", such as l_2_1_3. Ids are saved and sent online, and the
+## server only takes up to 24 lowercase letters, numbers and underscores. So the numbers must
+## always mean the same thing: add to the ends of these lists, never reorder them.
+
+## The body's textures; "" is the model's own.
+const COLOURS: Array[String] = ["", "penguin_blue_1", "penguin_blue_2", "penguin_green_1", "penguin_teal_1"]
+## Mesh names; "" is nothing.
+const HEADS: Array[String] = ["", "hat", "goggles", "earmuffs"]
+const BODIES: Array[String] = ["", "scarf", "jumper", "cape"]
+const PLAIN := "l_0_0_0"
+## The ids used before this, as [head, body]. The server still gives "classic" to anyone
+## whose id it can't take, so every copy must read these the same way: always colour 0.
+const OLD := {
+	"classic": [0, 1], "blue": [1, 0], "green": [2, 0], "yellow": [0, 2],
+	"pink": [3, 0], "purple": [0, 3], "orange": [0, 0], "teal": [1, 1],
+}
+
+
+static func make(colour: int, head: int, body: int) -> String:
+	return "l_%d_%d_%d" % [colour, head, body]
+
+
+## [colour, head, body] for any id at all. One that can't be read is the plain penguin.
+static func read(id: String) -> Array:
+	if OLD.has(id):
+		return [0, OLD[id][0], OLD[id][1]]
+	var parts := id.split("_")
+	if parts.size() != 4 or parts[0] != "l":
+		return [0, 0, 0]
+	var out: Array = []
+	var sizes := [COLOURS.size(), HEADS.size(), BODIES.size()]
+	for k in 3:
+		var part := parts[k + 1]
+		if part.length() > 2 or not part.is_valid_int() or int(part) < 0 or int(part) >= sizes[k]:
+			return [0, 0, 0]
+		out.append(int(part))
+	return out
+
+
+## The same look as a tidy id.
+static func clean(id: String) -> String:
+	var look := read(id)
+	return make(look[0], look[1], look[2])
+
+
+static func random() -> String:
+	return make(randi() % COLOURS.size(), randi() % HEADS.size(), randi() % BODIES.size())
+
+
+## The look a save should have from now on: an old id keeps its clothes and gets a colour.
+static func from_save(id: String) -> String:
+	if OLD.has(id):
+		return make(randi() % COLOURS.size(), OLD[id][0], OLD[id][1])
+	return clean(id)
+
+
+static func with_colour(id: String, colour: int) -> String:
+	var look := read(id)
+	return make(clampi(colour, 0, COLOURS.size() - 1), look[1], look[2])
+
+
+## Puts a piece on, or takes it off if it is being worn. `group` is 1 (head) or 2 (body).
+static func toggled(id: String, group: int, piece: int) -> String:
+	var look := read(id)
+	look[group] = 0 if look[group] == piece else piece
+	return clean(make(look[0], look[1], look[2]))
+
+
+## Looks for `count` computer racers beside the players' looks in `taken`. Colours nobody has
+## come first, and none of them is the same as anyone else's. One copy picks them (the host,
+## online) and sends them with the grid, so they never differ or change.
+static func for_bots(count: int, taken: Array) -> Array:
+	var used := {}
+	var times: Array = []
+	times.resize(COLOURS.size())
+	times.fill(0)
+	for id: String in taken:
+		used[clean(id)] = true
+		times[read(id)[0]] += 1
+	var out: Array = []
+	for i in count:
+		var fewest: int = times.min()
+		var colours: Array = range(COLOURS.size()).filter(func(c: int) -> bool: return times[c] == fewest)
+		var colour: int = colours.pick_random()
+		var id := ""
+		while id == "" or used.has(id):
+			id = make(colour, randi() % HEADS.size(), randi() % BODIES.size())
+		used[id] = true
+		times[colour] += 1
+		out.append(id)
+	return out

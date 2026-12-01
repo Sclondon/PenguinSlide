@@ -30,8 +30,6 @@ extends RigidBody3D
 
 const Look := preload("res://scripts/penguin_look.gd")
 
-## What each one wears is in penguin_look.gd.
-const SKIN_ORDER: Array[String] = ["classic", "blue", "green", "yellow", "pink", "purple", "orange", "teal"]
 const MAX_SNOWBALLS := 1
 const LAYER_WORLD := 1
 const LAYER_PENGUIN := 2
@@ -175,9 +173,8 @@ const LAYER_FENCE := 4
 # --- who and where (set by race.gd) ---
 var racer_id := 0
 var display_name := ""
-var skin := "classic"
-## Which of the body shades in penguin_look.gd.
-var shade := 0
+## Its look: an id from looks.gd.
+var skin := "l_0_0_0"
 var controls: Node
 var brain: Node
 var remote := false

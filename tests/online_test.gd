@@ -64,11 +64,11 @@ func results_line(number: int) -> String:
 	return line
 
 
-## Every racer's body shade, for the script to compare between the copies.
-func shades_line() -> String:
-	var line := "SHADES 1:"
+## Every racer's look, for the script to compare between the copies.
+func looks_line() -> String:
+	var line := "LOOKS 1:"
 	for r: Dictionary in main.race.racers:
-		line += " %d=%d" % [int(r["id"]), r["node"].shade]
+		line += " %d=%s" % [int(r["id"]), r["node"].skin]
 	return line
 
 
@@ -138,7 +138,7 @@ func _host() -> void:
 				remote_players += 1
 	check("six on the grid: two players, four computer racers run here", race.racers.size() == 6 and bots_here == 4 and remote_players == 1)
 	check("the room says a race is on", net.racing)
-	print(shades_line())
+	print(looks_line())
 	await watch_start(rival["node"])
 	var seen: Dictionary = await watch(rival["node"], 6.0)
 	check("the guest's penguin moves, smoothly", float(seen["travelled"]) > 40.0 and float(seen["worst"]) < 1.5, "%d m in 6 s, worst jump %.2f m" % [int(float(seen["travelled"])), float(seen["worst"])])
@@ -203,7 +203,7 @@ func _guest() -> void:
 			host_racer = r
 	check("six on the grid, the computer's run elsewhere, mine here", race.racers.size() == 6 and remote_bots == 4 and not race.mine().is_empty() and not race.mine()["node"].remote)
 	check("same course as the host", main.course.id == "bunny")
-	print(shades_line())
+	print(looks_line())
 	await watch_start(host_racer["node"])
 	var seen: Dictionary = await watch(host_racer["node"], 5.0)
 	check("the host's penguin moves, smoothly", float(seen["travelled"]) > 40.0 and float(seen["worst"]) < 1.5, "%d m in 5 s, worst jump %.2f m" % [int(float(seen["travelled"])), float(seen["worst"])])

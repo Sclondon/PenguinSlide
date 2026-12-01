@@ -81,8 +81,8 @@ func new_race(count: int) -> void:
 	root.add_child(race)
 	var grid: Array = []
 	for i in count:
-		grid.append({"id": i, "seat": 0 if i == 0 else -1, "name": "P%d" % i, "skin": "classic", "bot": i > 0})
-	race.setup(course, grid, 0, true, true, "normal", hands, 7)
+		grid.append({"id": i, "seat": 0 if i == 0 else -1, "name": "P%d" % i, "skin": "l_0_0_1", "bot": i > 0})
+	race.setup(course, grid, 0, true, true, "normal", hands)
 	row = race.mine()
 	node = row["node"]
 	did = []
@@ -497,10 +497,3 @@ func _full_grid() -> void:
 		if ids.size() == 8:
 			break
 	check("all eight get off the platform without jamming", ids.size() == 8, "%d off, from %.1f to %.1f s" % [ids.size(), first, last])
-	var shades := {}
-	for r: Dictionary in race.racers:
-		shades[r["node"].shade] = int(shades.get(r["node"].shade, 0)) + 1
-	var most := 0
-	for shade: int in shades:
-		most = maxi(most, shades[shade])
-	check("all five shades are used before any comes up a third time", shades.size() == 5 and most == 2, str(shades))

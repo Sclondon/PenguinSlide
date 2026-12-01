@@ -876,7 +876,7 @@ func _snowman_node() -> Node3D:
 # ---------------------------------------------------------------- scenery
 
 func _build_decor() -> void:
-	_arch(start_s, "START", Color(0.15, 0.7, 0.3))
+	# (no arch at the start: it would hang behind the display at the top of the screen)
 	_arch(finish_s, "FINISH", Color(0.9, 0.15, 0.2))
 	for k in checkpoints.size():
 		_arch(checkpoints[k], str(k + 1), Color(0.95, 0.75, 0.1), 0.6)
