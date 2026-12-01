@@ -1,10 +1,14 @@
 extends Node
 ## Draws every item, a bubble at rest, wobbling, as a set spot and popping, a pufferfish's
-## burst and ring, and dressed penguins as ice and flashing, once each, behind a plain cover as the
+## burst and ring, and dressed penguins as ice and flashing, once each, behind a cover as the
 ## game opens. All of it close to the middle: what an upright phone can't see is never
 ## drawn, so it would be no use. A browser compiles a program
 ## the first time it draws with it, and that must not happen in a race. Then it removes
 ## itself.
+##
+## The cover is the title's sign on its sky, with a snowball that turns whenever a frame is
+## drawn. It has to be on screen before the browser stops to compile, so for the first few
+## frames it's all there is: the main view's 3D is off, and nothing else starts.
 
 const Items := preload("res://scripts/items.gd")
 const BubbleScene := preload("res://scenes/item_bubble.tscn")
@@ -15,12 +19,20 @@ const SharkRide := preload("res://scripts/shark_ride.gd")
 const JellyLook := preload("res://scripts/jelly_look.gd")
 const Fx := preload("res://scripts/fx.gd")
 
-const COVER := Color(0.05, 0.16, 0.24)
+const Kit := preload("res://scripts/ui/kit.gd")
+const Mats := preload("res://scripts/mats.gd")
+
+## The top of the title screen's sky (world.gd); the bottom is Mats.HORIZON.
+const SKY := Color(0.34, 0.5, 0.78)
+## Frames with only the cover.
+const COVER_FRAMES := 4
 ## Frames before the pop, and in all. The droplets need about half a second after it.
 const POP_AT := 12
 const FRAMES := 52
 
 var _cover: CanvasLayer
+var _sheet: Control
+var _waited := 0
 var _stage: Node3D
 var _bubbles: Array = []
 var _shark: Node3D
@@ -33,14 +45,41 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_cover = CanvasLayer.new()
 	_cover.layer = 100
-	var sheet := ColorRect.new()
-	sheet.color = COVER
-	sheet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_cover.add_child(sheet)
+	_sheet = Control.new()
+	_sheet.mouse_filter = Control.MOUSE_FILTER_STOP
+	_sheet.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_sheet.draw.connect(_draw_cover)
+	_cover.add_child(_sheet)
+	_sheet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_cover)
+	get_viewport().disable_3d = true
+
+
+func _exit_tree() -> void:
+	get_viewport().disable_3d = false
+
+
+func _draw_cover() -> void:
+	var size := _sheet.size
+	_sheet.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0.0), size, Vector2(0.0, size.y)]),
+			PackedColorArray([SKY, SKY, Mats.HORIZON, Mats.HORIZON]))
+	var u := Kit.unit(size)
+	var middle := Vector2(size.x * 0.5, size.y * 0.3)
+	Kit.piece(_sheet, "title", middle, u)
+	var ball := Items.icon("snowball")
+	if ball != null:
+		var wide := 72.0 * u
+		_sheet.draw_set_transform(middle + Vector2(0.0, 175.0 * u), Time.get_ticks_msec() * 0.004)
+		_sheet.draw_texture_rect(ball, Rect2(-wide * 0.5, -wide * 0.5, wide, wide), false)
+		_sheet.draw_set_transform(Vector2.ZERO)
 
 
 func _process(_delta: float) -> void:
+	_sheet.queue_redraw()
+	_waited += 1
+	if _waited <= COVER_FRAMES:
+		return
+	get_viewport().disable_3d = false
 	_frame += 1
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
