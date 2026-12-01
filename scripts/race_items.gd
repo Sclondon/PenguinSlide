@@ -178,6 +178,8 @@ func setup(the_race: Node) -> void:
 	_field = JellyField.new()
 	add_child(_field)
 	var sharks := SharkRide.make_all(self, 4)
+	for shark: Node3D in sharks:
+		shark.broke.connect(_shark_splash.bind(shark))
 	for r: Dictionary in race.racers:
 		r["node"].look.sharks = sharks
 		var guard := JellyGuard.new()
@@ -1177,6 +1179,12 @@ func _move_puffers(delta: float) -> void:
 				break
 		if puffers.has(puffer) and age >= puff_flight + puff_time:
 			_burst(str(puffer["n"]), puffer["to"])
+
+
+func _shark_splash(point: Vector3, way: Vector3, _coming_out: bool, shark: Node3D) -> void:
+	var rider: Object = shark.rider
+	var mine: bool = is_instance_valid(rider) and rider.body.controls != null
+	race.fx.burst("shark_splash", point, way, mine, "snow", Vector3.ZERO, 1.0, way, 1.0)
 
 
 func _burst(what: String, at: Vector3) -> void:

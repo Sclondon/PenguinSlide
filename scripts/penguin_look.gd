@@ -11,6 +11,7 @@ const LeanFold := preload("res://scripts/lean_fold.gd")
 const Flap := preload("res://scripts/flap.gd")
 const ZapLook := preload("res://scripts/zap_look.gd")
 const SharkRide := preload("res://scripts/shark_ride.gd")
+const Fx := preload("res://scripts/fx.gd")
 const Cloth := preload("res://scripts/cloth.gd")
 const ClothPieces := preload("res://scripts/cloth_pieces.gd")
 const CourseWind := preload("res://scripts/course_wind.gd")
@@ -120,7 +121,7 @@ const GROUND := 0.7
 @export var wobble: float = 0.22
 @export var turn_smooth: float = 12.0
 @export var spray_min_speed: float = 3.0
-@export var spray_full_speed: float = 30.0
+@export var spray_full_speed: float = 35.0
 
 var body: RigidBody3D
 var pivot: Node3D
@@ -187,6 +188,11 @@ static var _clothes: Material
 static var _flash_made := {}
 var _label: Label3D
 var _flame: CPUParticles3D
+## For the dust (fx.gd): how long it has been off the ground, whether it was boosting, and how
+## long until a tumble's next puffs.
+var _air_for := 0.0
+var _was_boosting := false
+var _tumble_puff := 0.0
 
 static var _puff_quad: QuadMesh
 
@@ -436,9 +442,6 @@ func update(delta: float) -> void:
 		_spin += delta * 14.0
 	else:
 		_spin = lerpf(wrapf(_spin, -PI, PI), 0.0, clampf(delta * 10.0, 0.0, 1.0))
-	_flame.emitting = body.boosting > 0.0
-	if _flame.emitting:
-		_flame.direction = -_face_dir
 	_move_zap()
 	_play(standing, Vector2(v.x, v.z).length(), delta)
 	anim.lean(_turn)
@@ -452,7 +455,7 @@ func update(delta: float) -> void:
 	_pose()
 	_ride_shark(v)
 	_move_cloth(v)
-	_update_spray(v)
+	_update_dust(v, delta)
 
 
 func _pose() -> void:
@@ -654,35 +657,68 @@ func _play(standing: bool, speed: float, delta: float) -> void:
 		anim.seek_zapped(body.zapped_ago * rate)
 
 
-func _update_spray(v: Vector3) -> void:
-	var flat := Vector3(v.x, 0.0, v.z)
-	var speed := flat.length()
-	var back := -flat.normalized() if speed > 0.5 else -_face_dir
-	var power := clampf((speed - spray_min_speed) / maxf(0.1, spray_full_speed - spray_min_speed), 0.0, 1.0)
-	var kick: float = (1.5 if body.rough else 0.7) + body.surge * 0.6
-	# (nor while the star is in the air)
-	var on: bool = body.grounded and not _is_zapped() and not body.riding and not body.locked and speed > (1.0 if body.on_foot else spray_min_speed)
-	if body.locked:
-		# kicked up behind while it runs on the spot
-		power = clampf(body.rev / body.start_late, 0.0, 1.0) * 0.6
-		on = body.rev > 0.0
-	elif body.on_foot:
-		power = 0.25 if body.dashing else 0.0
-		on = on and body.dashing
-	elif body.braking > 0.0:
-		# thrown up ahead, and more of it
-		back = -back
-		power = maxf(power, 0.4) * lerpf(0.6, 1.4, body.braking)
-		kick += 1.2 * body.braking
-	spray.emitting = on
-	if not on:
+## The racer's dust. It all starts from the ground, its slope and the way it's going, never from
+## the model, so it doesn't lean with it.
+func _update_dust(v: Vector3, delta: float) -> void:
+	if not is_instance_valid(Fx.shared):
 		return
-	spray.position = back * 0.35 + Vector3(0.0, -0.55, 0.0)
-	spray.direction = (back + body.ground_normal * 0.5).normalized()
-	spray.initial_velocity_min = 1.0 + 4.0 * power * kick
-	spray.initial_velocity_max = 2.5 + 8.0 * power * kick
-	spray.scale_amount_min = 0.1 + 0.12 * power
-	spray.scale_amount_max = 0.15 + 0.2 * power * kick
+	var fx: Node3D = Fx.shared
+	var mine: bool = body.controls != null
+	var up: Vector3 = body.ground_normal.normalized() if body.grounded else Vector3.UP
+	var flat := v.slide(up)
+	var speed := flat.length()
+	var ahead := (flat if speed > 0.5 else _face_dir.slide(up)).normalized()
+	var back := -ahead
+	var right := ahead.cross(up).normalized()
+	var size: float = body.size
+	var feet: Vector3 = body.global_position - up * GROUND * size
+	var kind: String = Fx.kind_of(str(body.surface.get("look", "track_ice")))
+	var air := _air_for
+	_air_for = 0.0 if body.grounded else _air_for + delta
+	var boosting: bool = body.boosting > 0.0
+	var boost_started := boosting and not _was_boosting
+	_was_boosting = boosting
+	if shark != null and is_instance_valid(shark):
+		var points: Array[Dictionary] = shark.wake_points()
+		if points.size() == 3 and float(points[2]["power"]) > 0.0:
+			fx.spray(1000 + body.racer_id, "shark", points[2]["at"], points[2]["way"], v, points[2]["power"], mine, kind,
+					(points[0]["at"] - points[1]["at"]) * 0.5, up, INF, Callable(), size)
+		return
+	if _hidden or _is_zapped() or body.riding:
+		return
+	if body.locked:
+		if body.rev > 0.0:
+			fx.spray(body.racer_id, "rev", feet + back * 0.3 * size, back + up * 0.5, Vector3.ZERO,
+					clampf(body.rev / body.start_late, 0.1, 1.0), mine, kind, right * 0.15 * size, up)
+		return
+	if body.grounded and air > 0.25:
+		fx.burst("land", feet, up, mine, kind, flat, clampf(0.6 + air * 0.4, 0.6, 1.3) * size, up)
+	_tumble_puff = maxf(0.0, _tumble_puff - delta) if body.tumbling else 0.0
+	if body.tumbling and body.grounded and _tumble_puff <= 0.0:
+		_tumble_puff = 0.25
+		fx.burst("bump", feet, up, mine, kind, flat, size, up)
+	if boosting:
+		if boost_started:
+			fx.burst("boost_on", feet + back * 0.6 * size, up, mine, kind, flat, size, up)
+		if body.grounded:
+			fx.spray(body.racer_id, "boost", feet + back * 0.6 * size, back + up * 0.3, flat, 1.0, mine, kind, right * 0.3 * size, up)
+	if not body.grounded or speed < (1.0 if body.on_foot else spray_min_speed):
+		return
+	if body.on_foot:
+		if body.dashing:
+			fx.spray(body.racer_id, "rev", feet + back * 0.3 * size, back + up * 0.5, flat, 0.5, mine, kind, right * 0.15 * size, up)
+		return
+	if not boosting:
+		fx.spray(body.racer_id, "slide", feet + back * 0.2 * size, back + up * 0.3, flat, speed / spray_full_speed, mine, kind,
+				right * 0.4 * size, up)
+	if body.braking > 0.1:
+		fx.spray(body.racer_id, "brake", feet + back * 0.2 * size, back * 0.2 + up * 0.5, flat, body.braking, mine, kind,
+				right * 0.7 * size, up)
+	elif absf(body.steer) > 0.6 and speed > 8.0:
+		# off the outside of the turn
+		var out: Vector3 = right * -signf(body.steer)
+		fx.spray(body.racer_id, "turn", feet + out * 0.6 * size + back * 0.45 * size, out + back * 0.35 + up * 0.5, flat,
+				absf(body.steer), mine, kind, Vector3.ZERO, up)
 
 
 ## What the cloth needs, every physics step (see cloth.gd's feed).

@@ -4,7 +4,7 @@ extends RefCounted
 ## anything is changed, so they can't go out of date here.
 ##
 ## A row is [tab, where, label, unit, the slider's far end (0: worked out), tooltip]. `where`
-## is <who>.<name>: pen (every penguin), look (how each is drawn), race, items, cam, ai (the
+## is <who>.<name>: pen (every penguin), look (how each is drawn), race, items, fx (the dust and clouds), cam, ai (the
 ## computer racers' levels), surf (the track's surfaces), cloth, wind, bubble, film (all the bubbles' one material).
 
 const Look := preload("res://scripts/penguin_look.gd")
@@ -12,9 +12,14 @@ const ClothPieces := preload("res://scripts/cloth_pieces.gd")
 const AiBrain := preload("res://scripts/ai_brain.gd")
 
 const TABS: Array[String] = ["Slide", "Leaning", "Flapping", "Tuck and brake", "Jump and tricks", "On foot", "Start", "Waves", "Launches",
-	"Surfaces", "Edges and bumps", "Items", "Protection and flash", "Cloth", "Camera", "Computer racers"]
+	"Surfaces", "Edges and bumps", "Items", "Protection and flash", "Cloth", "Camera", "Dust", "Computer racers"]
 
 const ROWS := [
+	["Dust", "fx.puff_amount", "Clouds: how many", "x", 3, "How many little clouds every trail, landing, boost and snowball leaves. 0: none. 1 (the default): as made. High: thick trails that take more drawing on phones. Changing it clears the dust for a moment."],
+	["Dust", "fx.puff_size", "Clouds: size", "x", 4, "How big all those clouds are. 0: none. 1 (the default): as made. High: big clouds that can cover the track and the penguin."],
+	["Dust", "fx.dust_amount", "Sparkle: how much", "x", 3, "How many icy specks there are in every effect with sparkling dust. 0: none. 1 (the default): as made. High: thick, glittery dust that takes more drawing on phones. Changing it clears the dust for a moment."],
+	["Dust", "fx.dust_size", "Sparkle: size", "x", 4, "How big the icy specks look. 0: none. 1 (the default): as made. High: big flakes that can look like bits of paper."],
+
 	["Slide", "pen.air_slow", "Air slowdown", "per second", 1, "It slows the penguin all the time, even with no hills or friction. 0 is fastest, and 0.1 is how it is now. High: everything feels like moving through water. It changes speeds on every slide, the waves, jumps, time on foot and lap times. It isn't the same as air drag, and it doesn't change the paths of launches. “Steady speed here” in the numbers on screen shows what you'd settle at on this slope."],
 	["Slide", "pen.gravity", "Gravity", "m/s²", 0, "How hard everything is pulled down. Low: floaty, slow to speed up, long jumps. High: fast down slopes, heavy, short jumps. Also changes jumps and hills. Launch arcs are set by the track and don't change."],
 	["Slide", "pen.drag", "Air drag", "", 0.03, "How much the air slows you, more the faster you go. It decides the speed each slope settles at. Low: keeps getting faster. High: everything feels slow and draggy. Computer racers use it too."],
@@ -259,6 +264,10 @@ const ROWS := [
 
 ## The only numbers that are limited, with why (lowest, highest, reason).
 const LIMITS := {
+	"fx.puff_amount": [0.0, 3.0, "room is only made for three times as many"],
+	"fx.dust_amount": [0.0, 3.0, "room is only made for three times as many"],
+	"fx.puff_size": [0.0, 4.0, "bigger would fill the screen"],
+	"fx.dust_size": [0.0, 4.0, "bigger would fill the screen"],
 	"pen.steer_ramp_speed": [0.01, INF, "the game divides by it"],
 	"pen.bank_full_bend": [0.0001, INF, "the game divides by it"],
 	"pen.max_speed": [1.0, 150.0, "faster than that, it can go through the ground"],
@@ -451,6 +460,8 @@ func _homes(key: String) -> Array:
 				homes.append([node if parts[0] == "pen" else node.look, name])
 		"race":
 			homes.append([main.race, name])
+		"fx":
+			homes.append([main.race.fx, name])
 		"items":
 			homes.append([main.race.items, name])
 		"cam":

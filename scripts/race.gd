@@ -21,6 +21,7 @@ const PenguinScene := preload("res://scenes/Penguin.tscn")
 const AiBrain := preload("res://scripts/ai_brain.gd")
 const Mats := preload("res://scripts/mats.gd")
 const RaceItems := preload("res://scripts/race_items.gd")
+const Fx := preload("res://scripts/fx.gd")
 const TrackMap := preload("res://scripts/track/track_map.gd")
 const Launch := preload("res://scripts/track/launch.gd")
 const OldMap := preload("res://scripts/old_map.gd")
@@ -81,6 +82,8 @@ var course: Node3D
 ## The new track, or null on an old course.
 var track: Node3D
 var map: RefCounted
+## The dust and puffs (fx.gd).
+var fx: Node3D
 ## Everything to do with items (race_items.gd).
 var items: Node3D
 var controls: Node
@@ -169,6 +172,10 @@ func setup(ground: Node3D, grid: Array, mine_id: int, host: bool, alone: bool, l
 			bot_index += 1
 		racers.append(row)
 		node.did.connect(_on_did.bind(row))
+	fx = Fx.new()
+	add_child(fx)
+	fx.setup(RaceItems.Items.mesh(RaceItems.Items.SPIKE))
+	Fx.shared = fx
 	items = RaceItems.new()
 	add_child(items)
 	items.setup(self)
@@ -753,9 +760,11 @@ func _roll_ball(ball: Dictionary) -> String:
 	sides = _ball_sides(at.piece, at.s)
 	if at.lat < sides.x + radius:
 		at.lat = sides.x + radius
+		ball["bounced"] = -1.0
 		side = absf(side) * ball_bounce
 	elif at.lat > sides.y - radius:
 		at.lat = sides.y - radius
+		ball["bounced"] = 1.0
 		side = -absf(side) * ball_bounce
 	ball["side"] = side
 	ball["s"] = at.s
@@ -778,6 +787,17 @@ func _show_ball(ball: Dictionary) -> void:
 	var turned := Basis.looking_at(ahead, up).rotated(ahead.cross(up).normalized(), -float(ball["turned"]))
 	var size: float = radius / maxf(0.05, node.mesh.get_aabb().size.x * 0.5)
 	node.global_transform = Transform3D(turned.scaled(Vector3.ONE * size), map.surface_point(at.piece, at.s, at.lat) + up * radius)
+	var mine := int(ball["owner"]) == my_id
+	var right := ahead.cross(up).normalized()
+	var moves := ahead * float(ball["speed"])
+	ball["up"] = up
+	fx.spray(int(ball["n"]), "ball_trail", node.global_position - up * radius, up * 0.3 - ahead, moves, 1.0, mine, "snow",
+			right * radius * 0.7, up, INF, Callable(), radius)
+	var bounced := float(ball.get("bounced", 0.0))
+	if bounced != 0.0:
+		ball["bounced"] = 0.0
+		var wall := right * -bounced
+		fx.burst("ball_bounce", node.global_position - wall * radius, wall, mine, "snow", moves, 1.0, wall, radius)
 
 
 ## A racer run here who is touching one sets it off, for everyone.
@@ -836,12 +856,12 @@ func point_ahead(from: TrackMap.State, metres: float, lift: float) -> Vector3:
 
 
 ## Falls apart, and hits nobody.
-func _crumble(ball: Dictionary) -> void:
+func _crumble(ball: Dictionary, burst := false) -> void:
 	var node: MeshInstance3D = ball["node"]
-	if course != null:
-		course.puff(node.global_position, 0.9 * float(ball["radius"]) / ball_start)
-	else:
-		add_child(RaceItems.spray(RaceItems.Items.DROP, 14, 0.5, node.global_position))
+	var radius := float(ball["radius"])
+	var up: Vector3 = ball.get("up", Vector3.UP)
+	fx.burst("ball_hit" if burst else "ball_end", node.global_position - (Vector3.ZERO if burst else up * radius), up,
+			int(ball["owner"]) == my_id, "snow", Vector3.ZERO, 1.0, up, radius)
 	node.queue_free()
 	_balls.erase(ball)
 
@@ -851,7 +871,7 @@ func _crumble(ball: Dictionary) -> void:
 func _burst(ball: Dictionary) -> void:
 	var here: Vector3 = ball["node"].global_position
 	var reach := float(ball["radius"]) + ball_touch + ball_reach
-	_crumble(ball)
+	_crumble(ball, true)
 	for r: Dictionary in racers:
 		if bool(r["finished"]) or not is_local(r) or (int(r["id"]) == int(ball["owner"]) and not bool(ball["clear"])):
 			continue

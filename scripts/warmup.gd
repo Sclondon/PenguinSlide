@@ -13,6 +13,7 @@ const Look := preload("res://scripts/penguin_look.gd")
 const ZapLook := preload("res://scripts/zap_look.gd")
 const SharkRide := preload("res://scripts/shark_ride.gd")
 const JellyLook := preload("res://scripts/jelly_look.gd")
+const Fx := preload("res://scripts/fx.gd")
 
 const COVER := Color(0.05, 0.16, 0.24)
 ## Frames before the pop, and in all. The droplets need about half a second after it.
@@ -24,6 +25,7 @@ var _stage: Node3D
 var _bubbles: Array = []
 var _shark: Node3D
 var _jelly: MeshInstance3D
+var _fx: Node3D
 var _frame := 0
 
 
@@ -49,6 +51,8 @@ func _process(_delta: float) -> void:
 	_stage.global_transform = cam.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -6.0))
 	_shark.warm(_stage.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -1.0)))
 	JellyLook.put(_jelly, _stage.global_transform * Vector3(0.3, 0.2, 0.5), Basis.IDENTITY, 0.3)
+	if _frame % 8 == 1:
+		_fx.warm(_stage.global_position)
 	if _frame == POP_AT:
 		_bubbles[1].jiggle(1.0)
 		_bubbles[2].pop(Vector3.BACK)
@@ -61,6 +65,9 @@ func _process(_delta: float) -> void:
 func _set_out() -> void:
 	_stage = Node3D.new()
 	add_child(_stage)
+	_fx = Fx.new()
+	add_child(_fx)
+	_fx.setup(Items.mesh(Items.SPIKE), 1.0)
 	for k in 4:
 		var bubble: Node3D = BubbleScene.instantiate()
 		bubble.set("set_spot", k == 3)
