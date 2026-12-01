@@ -27,6 +27,11 @@ const Items := preload("res://scripts/items.gd")
 const Warmup := preload("res://scripts/warmup.gd")
 const Flags := preload("res://scripts/flags.gd")
 
+const Track := preload("res://scripts/track/track.gd")
+## The new tracks. Off until they can replace the old courses: until then, only with `track`
+## after a `--` on the command line, and only the track core's small test course.
+const NEW_TRACKS := false
+const TEST_TRACK := ["small", "res://tests/small_course_data.json"]
 const SETTINGS := "user://penguin_slide.cfg"
 ## What someone new is called until they choose. The computer racers have their own
 ## (bot_names.gd).
@@ -53,6 +58,7 @@ var best_times := {}
 
 var world: Node3D
 var course: Node3D
+var track: Node3D
 var race: Node3D
 var cam: Camera3D
 var controls: Node
@@ -200,7 +206,19 @@ func set_level(value: String) -> void:
 
 # ---------------------------------------------------------------- building a race
 
+func on_new_track() -> bool:
+	return NEW_TRACKS or OS.get_cmdline_user_args().has("track")
+
+
 func _ensure_course(id: String) -> void:
+	if on_new_track():
+		if track == null:
+			track = Track.new()
+			track.process_mode = Node.PROCESS_MODE_PAUSABLE
+			add_child(track)
+			track.build(TEST_TRACK[0], TEST_TRACK[1])
+			world.hide_far()
+		return
 	if course != null and course.id == id:
 		for group: Array in [course.snowmen]:
 			for item: Dictionary in group:
@@ -227,7 +245,7 @@ func _new_race(grid: Array, my_id: int, host: bool, alone: bool, race_level: Str
 	race.process_mode = Node.PROCESS_MODE_PAUSABLE
 	race.autopilot = autopilot
 	add_child(race)
-	race.setup(course, grid, my_id, host, alone, race_level, controls)
+	race.setup(track if track != null else course, grid, my_id, host, alone, race_level, controls)
 	race.event.connect(_on_race_event)
 	_results_in = -1.0
 	_demo_again = -1.0
@@ -410,6 +428,8 @@ func _on_race_event(kind: String, data: Dictionary) -> void:
 
 
 func _record_best(time: float) -> void:
+	if track != null:
+		return  # the test course isn't one to keep times for
 	var key := course_id
 	if not best_times.has(key) or time < float(best_times[key]):
 		best_times[key] = snappedf(time, 0.001)

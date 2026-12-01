@@ -145,8 +145,9 @@ func _draw_board() -> void:
 
 ## How far down the course we are: a line, a bead and the finish.
 func _draw_progress(size: Vector2, mine: Dictionary) -> void:
-	var course: Node = race.course
-	var done := clampf((float(mine["s"]) - course.start_s) / maxf(1.0, course.race_length), 0.0, 1.0)
+	var done := clampf(float(mine["progress"]) / race.map.data.laps, 0.0, 1.0)
+	if race.map.data.laps > 1:
+		_text(Vector2(size.x * 0.5, 96.0), "%d/%d" % [clampi(mine["at"].lap, 1, race.map.data.laps), race.map.data.laps], 30, INK, true)
 	var from := Vector2(size.x * 0.5 - minf(size.x * 0.17, 130.0), 50.0)
 	var to := Vector2(size.x - from.x, 50.0)
 	_board.draw_line(from, to, SHADE, 12.0, true)
@@ -201,7 +202,7 @@ func _draw_pad(mine: Dictionary) -> void:
 	var held: bool = node.tucked or node.rev > 0.0 or pad.action_id != -1
 	_board.draw_circle(centre, radius, Color(WARM, 0.85) if held else SHADE)
 	_board.draw_arc(centre, radius, 0.0, TAU, 48, INK, 4.0, true)
-	if node.waving or (not node.on_foot and not race.course.waves_at(node.track_s + WAVE_SIGN).is_empty()):
+	if node.waving or (not node.on_foot and not node.course.waves_at(node.track_s + WAVE_SIGN).is_empty()):
 		if wave_pulse and not held:
 			_board.draw_circle(centre, radius, Color(WARM, 0.45 * _glow))
 		_wave_symbol(centre, radius * 0.6)

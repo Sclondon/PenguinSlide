@@ -8,6 +8,10 @@ extends Node3D
 ## player leaves and the computer takes their penguin; the host leaves and this machine
 ## takes over the computer's).
 ##
+## `map` answers everything about the track (scripts/track/README.md), on a new track or,
+## through old_map.gd, an old course. Each racer's row has its State as "at"; "s", "lat",
+## "height" and "index" are copies of that. `course` is only set on an old one.
+##
 ## Fish, snowmen and thrown snowballs live in track coordinates (metres along, metres
 ## across), which every machine works out the same way. Items are race_items.gd's. The machine that runs a racer
 ## decides what that racer picks up or is hit by, and tells the others ("take",
@@ -17,6 +21,10 @@ const PenguinScene := preload("res://scenes/Penguin.tscn")
 const AiBrain := preload("res://scripts/ai_brain.gd")
 const Mats := preload("res://scripts/mats.gd")
 const RaceItems := preload("res://scripts/race_items.gd")
+const TrackMap := preload("res://scripts/track/track_map.gd")
+const Launch := preload("res://scripts/track/launch.gd")
+const OldMap := preload("res://scripts/old_map.gd")
+const RacerGround := preload("res://scripts/racer_ground.gd")
 
 enum Phase { GRID, COUNTDOWN, RACING, OVER }
 
@@ -28,18 +36,23 @@ const OFF_COURSE_AFTER := 1.3
 const STUCK_AFTER := 2.5
 ## A computer racer on foot that gets no further for this long is put back (seconds).
 const BOT_LOST_AFTER := 6.0
+## Put back twice within this long, it goes back to its last gate (seconds).
+const AGAIN_WITHIN := 8.0
 
 ## A rival this far ahead (metres along), and this close across, gives a slipstream.
 @export var slip_near: float = 2.0
 @export var slip_far: float = 14.0
 @export var slip_lane: float = 2.2
 
-## kind: count {n}, go, checkpoint {index, time}, finish {id, time}, ball {a thrown ball},
+## kind: count {n}, go, checkpoint {index, time} (on a new track, each new lap), finish {id, time}, ball {a thrown ball},
 ## ball_gone {id, n}, take {id, kind, i}, over {rows}, and what the player's penguin did
 ## (see "did" in penguin.gd).
 signal event(kind: String, data: Dictionary)
 
 var course: Node3D
+## The new track, or null on an old course.
+var track: Node3D
+var map: RefCounted
 ## Everything to do with items (race_items.gd).
 var items: Node3D
 var controls: Node
@@ -63,11 +76,22 @@ var _balls: Array = []
 var _ball_seq := 0
 var _count_shown := 99
 var _mine_done_at := -1.0
+var _frame := TrackMap.Frame.new()
+var _flight := TrackMap.Flight.new()
+var _place := TrackMap.Place.new()
+var _slip_open := true
 
 
 ## `grid` is [{id, seat, name, skin, bot}] in start order. seat is -1 for a computer racer.
-func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bool, level: String, input: Node) -> void:
-	course = course_node
+## `ground` is a new track (track.gd) or an old course (course.gd).
+func setup(ground: Node3D, grid: Array, mine_id: int, host: bool, alone: bool, level: String, input: Node) -> void:
+	if "map" in ground:
+		track = ground
+		map = track.map
+		track.set_slip_open(true)
+	else:
+		course = ground
+		map = OldMap.new(course)
 	my_id = mine_id
 	is_host = host
 	solo = alone
@@ -86,16 +110,24 @@ func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bo
 		node.skin = str(entry["skin"])
 		if node.racer_id == my_id:
 			node.controls = controls
-		node.course = course
+		var at: TrackMap.State = map.start(slot)
+		if track != null:
+			var ground_here := RacerGround.new()
+			ground_here.map = map
+			ground_here.at = at
+			node.add_child(ground_here)
+			node.course = ground_here
+		else:
+			node.course = course
 		add_child(node)
-		node.place(course.grid_transform(slot))
+		node.place(map.grid_place(slot))
 		node.stand()
 		node.set_locked(true)
 		var row := {
 			"id": node.racer_id, "seat": int(entry.get("seat", -1)), "name": node.display_name, "skin": node.skin,
 			"bot": bool(entry.get("bot", false)), "node": node, "slot": slot,
-			"index": course.locate(node.global_position), "s": 0.0, "lat": 0.0, "height": 0.0,
-			"finished": false, "time": -1.0, "est": false, "cp": 0, "place": slot + 1, "off": 0.0, "stuck": 0.0, "pad": 0.0, "far": 0.0, "lost": 0.0,
+			"at": at, "index": at.index, "s": at.s, "lat": at.lat, "height": at.height, "progress": map.progress(at),
+			"finished": false, "time": -1.0, "est": false, "place": slot + 1, "put_back": -INF, "off": 0.0, "stuck": 0.0, "pad": 0.0, "far": 0.0, "lost": 0.0,
 			# spread the computer racers from the back marker to the one to beat
 			"skill": 0.5,
 		}
@@ -183,7 +215,7 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if course == null:
+	if map == null:
 		return
 	_track_racers(delta)
 	items.step(delta)
@@ -192,31 +224,33 @@ func _physics_process(delta: float) -> void:
 
 
 func _track_racers(delta: float) -> void:
-	var limit: float = course.half_width + course.LIP_WIDTH + course.RIM_WIDTH + 1.5
 	var best_human := -INF
+	var all_away := true
 	for r: Dictionary in racers:
 		if not bool(r["bot"]):
-			best_human = maxf(best_human, float(r["s"]))
+			best_human = maxf(best_human, float(r["progress"]))
 	for r: Dictionary in racers:
 		var node: RigidBody3D = r["node"]
-		var position := node.global_position
-		var found: Dictionary = course.where(position, int(r["index"]))
-		var index := int(found["index"])
-		var at := Vector3(float(found["s"]), float(found["lat"]), float(found["height"]))
-		r["index"] = index
-		r["s"] = at.x
-		r["lat"] = at.y
-		r["height"] = at.z
-		node.track_forward = course.tangents[index]
-		node.track_up = course.ups[index]
-		node.track_s = at.x
-		node.track_lat = at.y
-		node.track_side = at.y / course.half_width
-		node.track_bend = course.curvature[index]
-		node.track_walk = course.walkable(index)
-		node.ground_clear = at.z - course.profile(at.y, course.flatness[index]) - 0.7
-		node.edge_gap = course.platform_edge - at.x
+		var at: TrackMap.State = r["at"]
 		var local := is_local(r)
+		at.index = int(r["index"])
+		var launch := at.launch
+		var did: int = map.advance(at, node.global_position, node.velocity(), delta)
+		if local and (launch >= 0 or at.launch >= 0):
+			launch = _ride_launch(node, at, launch, did, delta)
+		_note(r)
+		all_away = all_away and at.lap > 0
+		map.frame(at.piece, at.s, _frame)
+		node.track_forward = _frame.forward
+		# (the way up of a steep arc would tip it onto its back)
+		node.track_up = Vector3.UP if at.launch >= 0 else _frame.up
+		node.track_s = at.s
+		node.track_lat = at.lat
+		node.track_rise = 0.0 if at.launch >= 0 else rad_to_deg(asin(clampf(map.normal(at.piece, at.s, at.lat).dot(_frame.right), -1.0, 1.0)))
+		node.track_bend = _frame.bend
+		node.track_walk = _frame.walkable
+		node.ground_clear = at.height - Launch.BODY
+		node.edge_gap = map.platform_gap(at)
 		if phase != Phase.RACING:
 			continue
 		if not local:
@@ -224,34 +258,23 @@ func _track_racers(delta: float) -> void:
 		node.slipstream = 0.0
 		if bool(r["finished"]):
 			continue
-		for i in course.snowmen.size():
-			var item: Dictionary = course.snowmen[i]
-			if node.safe_left <= 0.0 and float(item["back"]) <= 0.0 and absf(float(item["s"]) - at.x) < 3.0 and absf(float(item["lat"]) - at.y) < 1.7 and at.z < 4.5:
-				_take(r, "snowman", i)
-				node.spin_out()
+		if course != null:
+			_old_features(r, delta)
 		node.slipstream = _slipstream(r)
-		r["pad"] = maxf(0.0, float(r["pad"]) - delta)
-		if node.grounded and not node.on_foot and float(r["pad"]) <= 0.0:
-			for pad: Dictionary in course.pads:
-				if absf(float(pad["s"]) - at.x) < 5.0 and absf(float(pad["lat"]) - at.y) < 2.5:
-					node.start_boost(node.pad_time)
-					r["pad"] = 1.5
-		if int(r["cp"]) < course.checkpoints.size() and at.x >= float(course.checkpoints[int(r["cp"])]):
-			r["cp"] = int(r["cp"]) + 1
-			if int(r["id"]) == my_id:
-				event.emit("checkpoint", {"index": int(r["cp"]), "time": clock})
-		if at.x >= course.finish_s:
-			var speed := maxf(node.get_speed(), 1.0)
-			_finish(r, maxf(0.0, clock - (at.x - course.finish_s) / speed))
+		if int(r["id"]) == my_id and did & (TrackMap.GATE if course != null else TrackMap.LAP) and at.lap + (1 if course != null else 0) > 1:
+			event.emit("checkpoint", {"index": at.gate if course != null else at.lap, "time": clock})
+		if did & TrackMap.FINISH:
+			var past: float = at.s - course.finish_s if course != null else clampf(at.s, 0.0, 1.0)
+			_finish(r, maxf(0.0, clock - past / maxf(node.get_speed(), 1.0)))
 			continue
-		# off the course, or going nowhere: back onto the ice where it left it
-		var lost: bool = absf(at.y) > limit or at.z < -6.0 or at.z > 40.0 or position.y < course.SEA_LEVEL + 0.5
+		# off the course, past a gate it missed, or going nowhere: back to where it was all right
+		var lost := at.launch < 0 and (at.off or at.missed)
 		r["off"] = float(r["off"]) + delta if lost else 0.0
-		r["stuck"] = float(r["stuck"]) + delta if node.get_speed() < 1.5 and not node.on_foot and node.braking <= 0.0 and node.stunned <= 0.0 else 0.0
+		r["stuck"] = float(r["stuck"]) + delta if at.launch < 0 and node.get_speed() < 1.5 and not node.on_foot and node.braking <= 0.0 and node.stunned <= 0.0 else 0.0
 		if bool(r["bot"]):
-			r["lost"] = 0.0 if absf(at.x - float(r["far"])) > 1.0 else float(r["lost"]) + delta
+			r["lost"] = 0.0 if absf(at.s - float(r["far"])) > 1.0 or at.launch >= 0 else float(r["lost"]) + delta
 			if float(r["lost"]) == 0.0:
-				r["far"] = at.x
+				r["far"] = at.s
 			if float(r["lost"]) > BOT_LOST_AFTER:
 				r["lost"] = 0.0
 				r["stuck"] = STUCK_AFTER + 1.0
@@ -259,8 +282,56 @@ func _track_racers(delta: float) -> void:
 			respawn(r)
 		# computer racers ease off out in front of the players and dig in behind them
 		if bool(r["bot"]) and node.brain != null and best_human > -INF:
-			var gap := at.x - best_human
-			node.drag_scale = node.brain.pace() * (1.0 + clampf(gap / 220.0, -0.25, 1.0) * node.brain.catch_up())
+			var lead: float = (float(r["progress"]) - best_human) * map.data.lap_time
+			node.drag_scale = node.brain.pace() * (1.0 + clampf(lead / 10.0, -0.25, 1.0) * node.brain.catch_up())
+	# nobody needs the slip road once everyone is over the lap line
+	if track != null and _slip_open and all_away and phase == Phase.RACING:
+		_slip_open = false
+		track.set_slip_open(false)
+
+
+## Copies where a racer is into its row.
+func _note(r: Dictionary) -> void:
+	var at: TrackMap.State = r["at"]
+	r["index"] = at.index
+	r["s"] = at.s
+	r["lat"] = at.lat
+	r["height"] = at.height
+	r["progress"] = map.progress(at)
+
+
+## Puts a racer on its launch's arc, along it, or down at the end of it. `was` is the
+## launch it was in before this step (-1 if it wasn't).
+func _ride_launch(node: RigidBody3D, at: TrackMap.State, was: int, did: int, delta: float) -> int:
+	if did & TrackMap.LANDED:
+		map.flight(was, at.lat, 99.0, _flight)
+		node.end_arc(_flight.position, _flight.velocity, _flight.up)
+		return -1
+	if did & TrackMap.LAUNCH:
+		map.flight(at.launch, at.side, 0.0, _flight)
+		node.begin_arc(_flight.position)
+	else:
+		at.side = clampf(at.side + node.steer * node.arc_steer_speed * delta, -Launch.MOST_SIDE, Launch.MOST_SIDE)
+	map.flight(at.launch, at.side, at.flight_time, _flight)
+	node.follow_arc(_flight.position, _flight.velocity, map.data.launches[at.launch].time - at.flight_time, delta)
+	return at.launch
+
+
+## The old courses' snowmen and boost pads.
+func _old_features(r: Dictionary, delta: float) -> void:
+	var node: RigidBody3D = r["node"]
+	var at: TrackMap.State = r["at"]
+	for i in course.snowmen.size():
+		var item: Dictionary = course.snowmen[i]
+		if node.safe_left <= 0.0 and float(item["back"]) <= 0.0 and absf(float(item["s"]) - at.s) < 3.0 and absf(float(item["lat"]) - at.lat) < 1.7 and at.height < 4.5:
+			_take(r, "snowman", i)
+			node.spin_out()
+	r["pad"] = maxf(0.0, float(r["pad"]) - delta)
+	if node.grounded and not node.on_foot and float(r["pad"]) <= 0.0:
+		for pad: Dictionary in course.pads:
+			if absf(float(pad["s"]) - at.s) < 5.0 and absf(float(pad["lat"]) - at.lat) < 2.5:
+				node.start_boost(node.pad_time)
+				r["pad"] = 1.5
 
 
 func _take(r: Dictionary, kind: String, i: int) -> void:
@@ -272,25 +343,35 @@ func _take(r: Dictionary, kind: String, i: int) -> void:
 func _slipstream(r: Dictionary) -> float:
 	var best := 0.0
 	for other: Dictionary in racers:
-		var gap := float(other["s"]) - float(r["s"])
-		if gap < slip_near or gap > slip_far or bool(other["finished"]) or absf(float(other["height"]) - float(r["height"])) > 4.0:
+		if other == r or bool(other["finished"]) or other["node"].arc or r["node"].arc:
 			continue
-		var across := 1.0 - absf(float(other["lat"]) - float(r["lat"])) / slip_lane
+		var gap: float = map.gap(r["at"], other["at"], slip_far)
+		if gap < slip_near or gap > slip_far or absf(float(other["height"]) - float(r["height"])) > 4.0:
+			continue
+		var across := 1.0 - absf(side_gap(r, other)) / slip_lane
 		best = maxf(best, clampf(across * 2.0, 0.0, 1.0) * clampf((slip_far - gap) / 4.0, 0.0, 1.0))
 	return best
 
 
+## How far `b` is to the right of `a`'s line (metres). Two ways that share a floor each have
+## a middle of their own, so there it's the real distance.
+func side_gap(a: Dictionary, b: Dictionary) -> float:
+	var from: TrackMap.State = a["at"]
+	var to: TrackMap.State = b["at"]
+	if from.piece == to.piece or (from.apron < 0 and to.apron < 0):
+		return to.lat - from.lat
+	var ahead: Vector3 = a["node"].track_forward
+	return (b["node"].global_position - a["node"].global_position).dot(ahead.cross(Vector3.UP).normalized())
+
+
 func respawn(r: Dictionary) -> void:
 	var node: RigidBody3D = r["node"]
-	var s := clampf(float(r["s"]), course.grid_s, course.finish_s + 20.0)
-	var standing: bool = course.walkable(course.index_at(s))
-	var lat := clampf(float(r["lat"]), -course.half_width * 0.5, course.half_width * 0.5)
-	var forward: Vector3 = course.forward_at(s)
-	node.place(Transform3D(Basis.looking_at(forward, Vector3.UP), course.surface_point(s, lat, 1.0)), 0.0 if standing else 9.0)
-	if standing:
+	map.safe_place(r["at"], clock - float(r["put_back"]) < AGAIN_WITHIN, _place)
+	r["put_back"] = clock
+	node.place(_place.transform, _place.speed)
+	if _place.standing:
 		node.stand()
-	node.boosting = 0.0
-	r["index"] = course.index_at(s)
+	_note(r)
 	r["off"] = 0.0
 	r["stuck"] = 0.0
 	if int(r["id"]) == my_id:
@@ -344,6 +425,7 @@ func remote_finish(id: int, time: float) -> void:
 func hold_now(node: Node3D, ahead := 0.0) -> bool:
 	if not node.waving:
 		return false
+	var course: Node3D = node.course
 	var s: float = node.track_s + ahead * node.get_speed()
 	# a skip too short to steer is as good as the ground
 	if not node._flying or (node.air_time < 0.1 and node.time_to_land() < node.wave_min_air):
@@ -356,6 +438,7 @@ func hold_now(node: Node3D, ahead := 0.0) -> bool:
 ## How badly a flight at this weight would line up where it comes down (radians; a lot worse
 ## on anything but a downhill side). Worked out along the middle of the stretch.
 func _meets(node: Node3D, from: float, weight: float) -> float:
+	var course: Node3D = node.course
 	var v: Vector3 = node.velocity()
 	var along := v.dot(node.track_forward)
 	var up := v.dot(node.track_up)
@@ -407,8 +490,10 @@ func end_race() -> void:
 	for r: Dictionary in racers:
 		if bool(r["finished"]) or not bool(r["bot"]):
 			continue
-		var speed := maxf((r["node"] as RigidBody3D).get_speed(), 16.0)
-		r["time"] = clock + maxf(0.0, course.finish_s - float(r["s"])) / speed
+		# at the pace it has kept so far
+		var done := maxf(0.05, float(r["progress"]))
+		var pace := clampf(clock / (done * map.data.lap_time), 0.6, 2.0)
+		r["time"] = clock + maxf(0.0, map.data.laps - done) * map.data.lap_time * pace
 		r["est"] = true
 	var order := racers.duplicate()
 	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -418,7 +503,7 @@ func end_race() -> void:
 			return ta >= 0.0
 		if ta >= 0.0:
 			return ta < tb
-		return float(a["s"]) > float(b["s"]))
+		return float(a["progress"]) > float(b["progress"]))
 	var rows: Array = []
 	for r: Dictionary in order:
 		rows.append({"id": int(r["id"]), "name": str(r["name"]), "skin": str(r["skin"]), "time": snappedf(float(r["time"]), 0.001), "bot": bool(r["bot"])})
@@ -444,7 +529,7 @@ func _rank() -> void:
 			return bool(a["finished"])
 		if bool(a["finished"]):
 			return float(a["time"]) < float(b["time"])
-		return float(a["s"]) > float(b["s"]))
+		return float(a["progress"]) > float(b["progress"]))
 	for i in order.size():
 		order[i]["place"] = i + 1
 
@@ -462,8 +547,10 @@ func racer_ahead(id: int, reach: float, lane: float) -> Dictionary:
 	var found := {}
 	var nearest := reach
 	for r: Dictionary in racers:
-		var gap := float(r["s"]) - float(me["s"])
-		if int(r["id"]) != id and not bool(r["finished"]) and gap > 5.0 and gap < nearest and absf(float(r["lat"]) - float(me["lat"])) < lane:
+		if int(r["id"]) == id or bool(r["finished"]):
+			continue
+		var gap: float = map.gap(me["at"], r["at"], reach)
+		if gap > 5.0 and gap < nearest and absf(side_gap(me, r)) < lane:
 			nearest = gap
 			found = r
 	return found

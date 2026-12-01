@@ -10,6 +10,7 @@ extends Camera3D
 ## It eases between the two. An upright screen looks further down, so the course fills it and not the sky.
 ## A rival behind you that comes near the camera, or between it and you, is hidden; nothing
 ## level with you or ahead ever is. Of names that overlap, only the nearest shows.
+## On a launch it keeps fairly level, whatever the arc does, so the landing can be seen.
 ## `orbit` circles the penguin instead (after the finish).
 
 const LAYER_WORLD := 1
@@ -27,6 +28,9 @@ const LAYER_WORLD := 1
 ## turns on foot (degrees a second).
 @export var foot_ease: float = 0.9
 @export var foot_turn_deg: float = 60.0
+## The most it looks up and down on a launch (degrees).
+@export var arc_up_deg: float = 12.0
+@export var arc_down_deg: float = 38.0
 ## Extra distance at full speed.
 @export var fast_distance: float = 1.2
 @export var look_ahead: float = 7.0
@@ -118,6 +122,10 @@ func _process(delta: float) -> void:
 	# close enough to see a penguin that has been shrunk
 	if not demo:
 		reach *= lerpf(0.72, 1.0, clampf((target.size - 0.5) * 2.0, 0.0, 1.0))
+	if target.arc:
+		var level := Vector3(v.x, 0.0, v.z).normalized()
+		var lean := clampf(asin(clampf(v.y / maxf(speed, 0.1), -1.0, 1.0)), -deg_to_rad(arc_down_deg), deg_to_rad(arc_up_deg))
+		want = level * cos(lean) + Vector3.UP * sin(lean)
 	if _fresh:
 		_dir = want
 		_dist = reach + height
@@ -162,7 +170,7 @@ func _tidy_rivals(pivot: Vector3) -> void:
 			var slack: float = hide_margin if rival.look.in_the_way() else 0.0
 			var out := at - eye
 			var along := out.dot(sight)
-			var behind: bool = target.track_s - rival.track_s > hide_behind - slack * 0.5
+			var behind: bool = (target.global_position - rival.global_position).dot(target.track_forward) > hide_behind - slack * 0.5
 			var across := (out - sight * along).length()
 			hide = behind and (out.length() < hide_near + slack or (along > 0.0 and across < hide_line + slack))
 		rival.look.set_in_the_way(hide)

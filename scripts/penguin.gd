@@ -208,8 +208,10 @@ const LAYER_FENCE := 4
 ## Riding high on the outside of a bend: acceleration at the best height on the tightest
 ## bend. Heights are fractions of the trough's half width.
 @export var bank_accel: float = 5.0
-@export var bank_low: float = 0.5
-@export var bank_high: float = 0.72
+## How steeply the ground must rise toward the outside of the bend (degrees): where the
+## boost starts, and where it is full.
+@export var bank_low_deg: float = 19.0
+@export var bank_high_deg: float = 31.0
 @export var bank_min_bend: float = 0.003
 @export var bank_full_bend: float = 0.012
 @export var bank_min_speed: float = 10.0
@@ -235,6 +237,12 @@ const LAYER_FENCE := 4
 ## It flickers for this long before it ends.
 @export var ice_warning: float = 1.2
 
+@export_group("Launches")
+## A launch is a set arc. It eases onto it over this long (seconds), and the stick moves it
+## sideways this fast (m/s).
+@export var arc_blend_time: float = 0.15
+@export var arc_steer_speed: float = 4.0
+
 @export_group("Boost pads")
 @export var boost_accel: float = 20.0
 @export var boost_max_speed: float = 64.0
@@ -259,12 +267,15 @@ var remote := false
 var locked := false
 var finished := false
 ## The course's direction of travel here, its surface normal, its bend (1/m, + to the
-## right), and where we are on it (lat as metres, and as a share of the half width).
+## right), where we are on it, and how steeply the ground under us rises to the left
+## (degrees, below 0 to the right).
 var track_forward := Vector3.FORWARD
 var track_up := Vector3.UP
 var track_bend := 0.0
 var track_s := 0.0
 var track_lat := 0.0
+var track_rise := 0.0
+## Not used any more: track_test.gd still sets it.
 var track_side := 0.0
 ## Whether the ground here is a kind that can be walked on, and how far off the edge of the
 ## start platform is (metres, less than 0 past it).
@@ -308,6 +319,11 @@ var cheer_left := 0.0
 ## Protected for this long (seconds): the one thing that decides it, and what the flash
 ## shows.
 var safe_left := 0.0
+## Riding a launch's set arc, and how long is left of it (seconds).
+var arc := false
+var arc_left := 0.0
+var _arc_time := 0.0
+var _arc_off := Vector3.ZERO
 ## How high the body is above the ground here (set by race.gd).
 var ground_clear := 0.0
 ## 0..1, sliding only.
@@ -415,9 +431,10 @@ func set_locked(on: bool) -> void:
 
 
 func _refresh_body() -> void:
+	var ghost := remote or arc
 	freeze = remote or locked or _slip_left > 0.0
-	collision_layer = 0 if remote else LAYER_PENGUIN
-	collision_mask = 0 if remote else (LAYER_WORLD | LAYER_PENGUIN | LAYER_FENCE)
+	collision_layer = 0 if ghost else LAYER_PENGUIN
+	collision_mask = 0 if ghost else (LAYER_WORLD | LAYER_PENGUIN | LAYER_FENCE)
 
 
 ## Put the penguin down on the track, facing along it.
@@ -435,6 +452,7 @@ func place(at: Transform3D, speed := 0.0) -> void:
 	_kick = 0.0
 	_slip_left = 0.0
 	_dash_left = 0.0
+	arc = false
 	on_foot = false
 	on_butt = false
 	cheer_left = 0.0
@@ -462,6 +480,69 @@ func _end_move() -> void:
 	_edge_share = 0.0
 	_net_flip = false
 	_hold = "spent" if _was_held else ""
+
+
+## Launched. race.gd says where it is every step with follow_arc(), until end_arc(). It
+## can't be pushed on the way, and it's on its butt if it was on foot.
+func begin_arc(at: Vector3) -> void:
+	_arc_off = global_position - at
+	_arc_time = 0.0
+	arc = true
+	if on_foot:
+		on_foot = false
+		on_butt = true
+		_mode_clock = 0.0
+	tucked = false
+	flip_angle = 0.0
+	flips = 0
+	_flying = false
+	_on_waves = false
+	waving = false
+	_jumped = true
+	_edge_share = 0.0
+	_jump_lock = 0.0
+	_hold = "spent" if _was_held else ""
+	_refresh_body()
+	did.emit("launched")
+
+
+func follow_arc(at: Vector3, speed: Vector3, left: float, delta: float) -> void:
+	_arc_time += delta
+	arc_left = left
+	global_position = at + _arc_off * (1.0 - smoothstep(0.0, 1.0, _arc_time / maxf(0.01, arc_blend_time)))
+	linear_velocity = speed
+
+
+## Down: it carries on along the ground, and an unfinished trick is judged as usual.
+func end_arc(at: Vector3, speed: Vector3, up: Vector3) -> void:
+	arc = false
+	arc_left = 0.0
+	global_position = at
+	linear_velocity = speed
+	ground_normal = up
+	_prev_intended_h = Vector3(speed.x, 0.0, speed.z)
+	_last_v = speed
+	_refresh_body()
+	ground_cast.force_raycast_update()
+
+
+func _ride_arc(delta: float) -> void:
+	grounded = false
+	air_time += delta
+	_dash_left = 0.0
+	dashing = false
+	_end_tumble(false)
+	var cmd := _poll(delta)
+	var able := stunned <= 0.0 and not finished
+	_use_button(bool(cmd.get("action", false)), bool(cmd.get("cancel", false)), false, able, delta)
+	steer = clampf(_read_stick(cmd).x, -1.0, 1.0) if able else 0.0
+	braking = 0.0
+	if able and bool(cmd.get("throw", false)) and item != "":
+		did.emit("use")
+	_turn_flip(_hold == "flip", delta)
+	surge = move_toward(surge, 0.0, delta * 4.0)
+	_kick = 0.0
+	_face(delta)
 
 
 ## On its feet at once (the start, or put back on the track somewhere flat).
@@ -614,6 +695,8 @@ func cheer() -> void:
 
 ## Seconds until it comes down, if it is in the air.
 func time_to_land() -> float:
+	if arc:
+		return arc_left
 	var up := velocity().dot(track_up)
 	var pull := maxf(gravity * track_up.y, 1.0)
 	return (up + sqrt(maxf(0.0, up * up + 2.0 * pull * maxf(ground_clear, 0.0)))) / pull
@@ -643,6 +726,9 @@ func _physics_process(delta: float) -> void:
 		_apply_net(delta)
 		return
 	_update_ground()
+	if arc:
+		_ride_arc(delta)
+		return
 	if locked or _slip_left > 0.0:
 		_wait(delta)
 		return
@@ -1156,8 +1242,7 @@ func _slide(delta: float, v: Vector3) -> Vector3:
 func _bank_share(speed: float) -> float:
 	if rough or on_foot or stunned > 0.0 or finished or speed < bank_min_speed or absf(track_bend) < bank_min_bend:
 		return 0.0
-	var up_the_wall := -signf(track_bend) * track_side
-	return smoothstep(bank_low, bank_high, up_the_wall) * clampf(absf(track_bend) / bank_full_bend, 0.0, 1.0)
+	return smoothstep(bank_low_deg, bank_high_deg, signf(track_bend) * track_rise) * clampf(absf(track_bend) / bank_full_bend, 0.0, 1.0)
 
 
 ## The steering actually applied, -1..1. The stick can swing the heading up to

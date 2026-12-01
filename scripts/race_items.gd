@@ -103,7 +103,8 @@ var _effects: Array = []
 func setup(the_race: Node) -> void:
 	race = the_race
 	course = race.course
-	for spot: Dictionary in course.bubbles:
+	# (a new track has none yet)
+	for spot: Dictionary in (course.bubbles if course != null else []):
 		var bubble := spot.duplicate()
 		bubble["back_at"] = -1.0
 		bubble["shown"] = ""

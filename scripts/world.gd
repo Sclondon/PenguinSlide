@@ -8,6 +8,7 @@ const CloudScript := preload("res://scripts/cloud_field.gd")
 const BergField := preload("res://scripts/iceberg_field.gd")
 const Berg := preload("res://scripts/iceberg.gd")
 
+var _ocean: MeshInstance3D
 var _bergs: Node3D
 var _clouds: MultiMeshInstance3D
 
@@ -53,6 +54,7 @@ func _ready() -> void:
 	plane.subdivide_depth = 100
 	plane.material = Mats.ocean()
 	var ocean := MeshInstance3D.new()
+	_ocean = ocean
 	ocean.mesh = plane
 	ocean.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ocean.extra_cull_margin = 15.0
@@ -62,6 +64,11 @@ func _ready() -> void:
 
 
 ## Sets the far scenery round a course: clouds above its top, icebergs clear of its mountain.
+## The plain new tracks have only their own sea.
+func hide_far() -> void:
+	_ocean.visible = false
+
+
 func dress(course: Node3D) -> void:
 	var low := Vector3(INF, INF, INF)
 	var high := Vector3(-INF, -INF, -INF)

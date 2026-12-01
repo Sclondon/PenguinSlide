@@ -200,9 +200,9 @@ func _wants_to_use(penguin: Node3D, delta: float, bend: float) -> bool:
 	var behind := 0
 	var close := 0
 	for other: Dictionary in race.racers:
-		var gap: float = float(other["s"]) - float(me["s"])
 		if int(other["id"]) == penguin.racer_id or bool(other["finished"]):
 			continue
+		var gap: float = race.map.gap(me["at"], other["at"])
 		if gap < 0.0 and gap > -16.0:
 			behind += 1
 		if absf(gap) < 7.0:
@@ -218,7 +218,7 @@ func _wants_to_use(penguin: Node3D, delta: float, bend: float) -> bool:
 			# at someone far enough ahead not to be caught in it
 			var reach: float = race.items.puff_throw + penguin.get_speed() * race.items.puff_flight
 			var target: Dictionary = race.racer_ahead(penguin.racer_id, reach + 8.0, 5.0)
-			return not target.is_empty() and float(target["s"]) - float(me["s"]) > 8.0
+			return not target.is_empty() and race.map.gap(me["at"], target["at"]) > 8.0
 		"shrimp":
 			return int(me["place"]) > 2 and race.items.shrink_wait() <= 0.0
 		"crystal":
