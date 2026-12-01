@@ -14,7 +14,7 @@ const STRAIGHT := 2.5
 const COLUMN := 1.15
 const FINE := 0.5
 ## How far a flat triangle may be from the curve it stands for, each way (metres).
-const CLOSE := 0.008
+const CLOSE := 0.004
 const THICK := 1.2
 const LIP := 0.6
 const LEAN := 1.2
@@ -129,7 +129,9 @@ func _count_columns() -> void:
 			for side in 2:
 				var wide := 0.0
 				var most := 0.0
+				var fan := 0.0
 				for i in p.n:
+					fan = maxf(fan, absf(p.grade[i] * p.bend[i]) * p.step)
 					var half := p.half_right[i] if side == 1 else p.half_left[i]
 					var high := absf(p.rise_right[i] if side == 1 else p.rise_left[i])
 					wide = maxf(wide, p.floor_right[i] if side == 1 else p.floor_left[i])
@@ -137,6 +139,10 @@ func _count_columns() -> void:
 				for lump in p.relief:
 					most = maxf(most, 0.5 * PI * PI * absf(lump[4]) / (lump[3] * lump[3]))
 				var gap := STRAIGHT if most < 0.0005 else clampf(sqrt(8.0 * CLOSE / most), 0.35, COLUMN)
+				# the rows of a steep bend fan out, so its flat triangles need to be narrower too
+				gap = minf(gap, maxf(0.8, 2.0 * CLOSE / maxf(fan, 0.0001)))
+				if p.follows >= 0:
+					gap = minf(gap, COLUMN)
 				sides[side] = maxi(4, int(ceil(wide / gap)))
 		_counts.append(sides)
 	for again in 4:
@@ -176,7 +182,7 @@ func _rows(p: Piece) -> Array[Row]:
 	var at := {}
 	for i in p.n:
 		at[snappedf(i * p.step, 0.0001)] = true
-	if p.wave_count > 0 or not p.relief.is_empty():
+	if p.wave_count > 0 or not p.relief.is_empty() or p.follows >= 0:
 		for k in int(p.length / FINE):
 			at[snappedf(k * FINE, 0.0001)] = true
 	else:
@@ -186,6 +192,7 @@ func _rows(p: Piece) -> Array[Row]:
 			for side in 2:
 				var values := p.rise_right if side == 1 else p.rise_left
 				var half := p.half_right[i] if side == 1 else p.half_left[i]
+				twist = maxf(twist, absf(p.tilt[i + 1] - p.tilt[i]) * half / _counts[p.index][side] * 0.25)
 				twist = maxf(twist, absf(values[i + 1] - values[i]) * p.curve[i] / half * half / _counts[p.index][side] * 0.25)
 			for k in range(1, mini(4, int(ceil(twist / CLOSE)))):
 				at[snappedf((i + float(k) / mini(4, int(ceil(twist / CLOSE)))) * p.step, 0.0001)] = true
@@ -658,10 +665,16 @@ func _cap(row: Row, deep: float, at_start: bool) -> void:
 ## Across the slip road, just before it reaches the loop.
 func _make_gate(p: Piece) -> void:
 	var s := map.slip_gate_s
-	var left := map.surface_point(p.index, s, -map._read(p, p.floor_left, s) - LIP)
-	var right := map.surface_point(p.index, s, map._read(p, p.floor_right, s) + LIP)
-	var tall := Vector3.UP * 9.0
-	var body := _body("SlipGate", [PackedVector3Array([left, right, left + tall, left + tall, right, right + tall])], "edge", LAYER_FENCE)
+	# it follows the floor and goes on below it: a straight one leaves a gap under its middle
+	var from := -map._read(p, p.floor_left, s) - LIP
+	var to := map._read(p, p.floor_right, s) + LIP
+	var faces := PackedVector3Array()
+	for k in 12:
+		var low_a := map.surface_point(p.index, s, lerpf(from, to, k / 12.0), -1.0)
+		var low_b := map.surface_point(p.index, s, lerpf(from, to, (k + 1) / 12.0), -1.0)
+		var tall := Vector3.UP * 10.0
+		faces.append_array([low_a, low_b, low_a + tall, low_a + tall, low_b, low_b + tall])
+	var body := _body("SlipGate", [faces], "edge", LAYER_FENCE)
 	slip_gate = body.get_child(0)
 	slip_gate.disabled = true
 

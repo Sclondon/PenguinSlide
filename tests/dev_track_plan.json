@@ -14,7 +14,8 @@
     "good": [
      6.12,
      4.98
-    ]
+    ],
+    "linear_damp": 0.1
    },
    "from": "the coordinator, from the game's own wave test (six hills over 135 m on a 13 degree slope): seconds at each speed going in. Between and beyond those speeds, and for other lengths, it's worked out in proportion. Average timing is halfway between nothing held and good"
   }
@@ -11943,7 +11944,7 @@
      "at": 0.333,
      "lat": 0,
      "speed": 0,
-     "steady": 13.9,
+     "steady": 13.8,
      "features": [
       "start platform",
       "slip road",
@@ -11976,7 +11977,7 @@
      "at": 0.7,
      "lat": 0,
      "speed": 12,
-     "steady": 13.9,
+     "steady": 13.8,
      "features": [
       "every surface in strips",
       "wall",
@@ -11993,7 +11994,7 @@
      "at": 0.1,
      "lat": 0,
      "speed": 20,
-     "steady": 22.9,
+     "steady": 22.8,
      "features": [
       "friction 0.8 (left), 1.0 (middle) and 1.6 (right)",
       "sliding in fast, then standing up"
@@ -12032,7 +12033,7 @@
      "at": 0.1,
      "lat": 0,
      "speed": 30,
-     "steady": 30.1,
+     "steady": 30,
      "features": [
       "top speed",
       "tuck",
@@ -12046,7 +12047,7 @@
      "at": 0.7,
      "lat": 0,
      "speed": 8,
-     "steady": 13.9,
+     "steady": 13.8,
      "features": [
       "a gap and the bridge beside it",
       "a step and its ramp",
@@ -12073,7 +12074,7 @@
      "at": 0.7,
      "lat": 0,
      "speed": 12,
-     "steady": 13.9,
+     "steady": 13.8,
      "features": [
       "small (or slide round)",
       "normal (the huge one is at the top split)"
@@ -12141,7 +12142,7 @@
      "at": 0.7,
      "lat": 0,
      "speed": 5,
-     "steady": 7.9,
+     "steady": 9.7,
      "features": [
       "5 degrees for 100 m",
       "comparing damping"

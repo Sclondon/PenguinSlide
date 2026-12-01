@@ -416,25 +416,68 @@ func _add_splits(list_of: Array) -> void:
 		usual.append(best)
 
 
-## Where the data doesn't say: the middle of the widest clear gap past whatever stands there.
+## Where the data doesn't say: down the middle, and through a clear gap in each row of things
+## in the way. It stays in a gap until it's past the row, then eases across to the next.
 func _find_best(p: Piece) -> void:
 	if not p.best.is_empty():
 		return
+	# [from, to (metres along), side] of each row: things less than 5 m apart along the way
+	var rows: Array[Vector3] = []
+	var order := p.blocks.duplicate()
+	order.sort_custom(func(a: Block, b: Block) -> bool: return a.s < b.s)
+	var last := (p.half_right[0] - p.half_left[0]) * 0.5
+	var k := 0
+	while k < order.size():
+		var row: Array[Block] = [order[k]]
+		k += 1
+		while k < order.size() and order[k].s - row[row.size() - 1].s < 5.0:
+			row.append(order[k])
+			k += 1
+		last = _gap_in(p, row, last)
+		rows.append(Vector3(row[0].s - row[0].radius - 2.0, row[row.size() - 1].s + row[row.size() - 1].radius + 1.5, last))
 	for i in p.n:
 		var s := i * p.step
-		var from := -p.half_left[i] + 1.0
-		var to := p.half_right[i] - 1.0
-		var edges: Array[Vector2] = []
-		for b in p.blocks:
-			if s > b.s - 20.0 and s < b.s + b.radius + 2.0:
-				edges.append(Vector2(b.lat - b.radius - 0.6, b.lat + b.radius + 0.6))
-		edges.sort()
-		var widest := 0.0
-		var middle := (from + to) * 0.5
-		var at := from
-		for e: Vector2 in edges + [Vector2(to, to)]:
-			if minf(e.x, to) - at > widest:
-				widest = minf(e.x, to) - at
-				middle = at + widest * 0.5
-			at = maxf(at, e.y)
-		p.best.append(middle)
+		var middle := (p.half_right[i] - p.half_left[i]) * 0.5
+		var from := Vector2(0.0, (p.half_right[0] - p.half_left[0]) * 0.5)
+		var to := Vector2(p.length, (p.half_right[p.n - 1] - p.half_left[p.n - 1]) * 0.5)
+		var at := INF
+		for row in rows:
+			if s >= row.x and s <= row.y:
+				at = row.z
+			elif s > row.y:
+				from = Vector2(row.y, row.z)
+			elif s < row.x:
+				to = Vector2(row.x, row.z)
+				break
+		if rows.is_empty():
+			at = middle
+		p.best.append(at if at < INF else lerpf(from.y, to.y, smoothstep(from.x, maxf(to.x, from.x + 0.1), s)))
+
+
+## A place in the middle half of a gap in a row, as near to `near` as there is. Only gaps at
+## least three quarters as wide as the widest count.
+func _gap_in(p: Piece, row: Array[Block], near: float) -> float:
+	var at := clampi(int(row[0].s / p.step), 0, p.n - 1)
+	var from := -p.half_left[at] + 0.6
+	var to := p.half_right[at] - 0.6
+	var edges: Array[Vector2] = []
+	for b in row:
+		edges.append(Vector2(b.lat - b.radius - 0.6, b.lat + b.radius + 0.6))
+	edges.sort()
+	edges.append(Vector2(to, to))
+	var gaps: Array[Vector2] = []
+	var widest := 0.0
+	for e in edges:
+		var wide := minf(e.x, to) - from
+		if wide > 0.0:
+			gaps.append(Vector2(from + wide * 0.5, wide))
+			widest = maxf(widest, wide)
+		from = maxf(from, e.y)
+	var best := near
+	var least := INF
+	for gap in gaps:
+		var place := clampf(near, gap.x - gap.y * 0.25, gap.x + gap.y * 0.25)
+		if gap.y >= widest * 0.75 and absf(place - near) < least:
+			least = absf(place - near)
+			best = place
+	return best

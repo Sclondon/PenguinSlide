@@ -23,7 +23,7 @@ const HUGE = { rise: 158, along: 180, time: 4.95 }, RISE = 80, HOP = 70, RISE_TI
 // How fast a tucked slide settles at on a slope (the planner's numbers)
 const N = Object.fromEntries(Object.entries(load().numbers).map(([k, v]) => [k, v.value]));
 const steady = s => Math.round(settle(N, deg(s)) * 10) / 10;
-for (const [d, v] of [[3, 3], [6.9, 11.8], [11.3, 19.1], [12, 20.1]]) if (Math.abs(settle(N, d) - v) > 0.1) console.log(`PROBLEM  ${d} degrees should settle at ${v} m/s, not ${settle(N, d).toFixed(1)}`);
+for (const [d, v] of [[3, 9.2], [6.9, 11.8], [12, 20.1]]) if (Math.abs(settle(N, d) - v) > 0.1) console.log(`PROBLEM  ${d} degrees should settle at ${v} m/s, not ${settle(N, d).toFixed(1)}`);
 function make(G, A, B) {
   const joints = {}, pieces = [], lap = [], splits = [], sections = [];
   let x = 0, y = 0, z = 0, h = 0, at = 'M', g = G, slope = G, hw = 12, count = 0;

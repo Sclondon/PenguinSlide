@@ -809,12 +809,12 @@ func _kinks() -> void:
 				var a := map.surface_point(p.index, p.length - 0.06, other) - map.surface_point(p.index, p.length - 0.01, other)
 				var b := map.surface_point(q.index, 0.01, lat) - map.surface_point(q.index, 0.06, lat)
 				var turn := absf(rad_to_deg(atan2(a.y, Vector2(a.x, a.z).length()) - atan2(b.y, Vector2(b.x, b.z).length())))
-				if share != 0.0:
+				if share != 0.0 or p.to_offset != q.from_offset:
 					# (to the side it does where a bend starts all at once, as its inside is steeper)
 					if turn > aside:
 						aside = turn
 						aside_at = "%s to %s, side %.1f, where the bend goes from %.3f to %.3f" % [p.id, q.id, lat, p.bend[p.n - 1], q.bend[0]]
-				elif turn > jump:
+				elif p.to_offset == q.from_offset and turn > jump:
 					jump = turn
 					jump_at = "%s to %s, side %.1f" % [p.id, q.id, lat]
 	print("NOTE  %s: the biggest jump in slope at a join, away from the middle, is %.1f degrees, %s" % [now_testing, aside, aside_at])
@@ -870,14 +870,23 @@ func _winding() -> void:
 	check("no inside-out faces", wrong == 0, "%d of %d, the biggest %.4f m2; %s" % [wrong, count, biggest_wrong, where_wrong])
 
 
-## Bubbles, boost pads, and where each section starts.
+## Bubbles, boost pads, the line to aim for, and where each section starts.
 func _objects() -> void:
 	var bad := ""
+	var steepest := 0.0
+	for p: TrackData.Piece in _track_pieces():
+		for i in p.n:
+			if _near_block(p, i * p.step, p.best[i]):
+				bad += "%s %.0f m, side %.1f; " % [p.id, i * p.step, p.best[i]]
+			if i > 0:
+				steepest = maxf(steepest, absf(p.best[i] - p.best[i - 1]) / p.step)
+	check("best_line keeps clear, without jumps", bad == "" and steepest < 1.5, "at most %.2f m aside a metre; %s" % [steepest, bad.left(300)])
+	bad = ""
 	for group: Array in [track.bubbles, track.pads]:
 		for k in group.size():
 			var one: Dictionary = group[k]
 			var p := data.pieces[one["piece"]]
-			if one["id"] != k or not map._clear(p, one["s"], one["lat"]) or map.is_off(one["piece"], one["s"], one["lat"], 0.5):
+			if one["id"] != k or _near_block(p, one["s"], one["lat"]) or absf(map.step_height(p, one["s"], one["lat"])) > 0.01 or map.is_off(one["piece"], one["s"], one["lat"], 0.5):
 				bad += "%s %.0f m, side %.1f; " % [p.id, one["s"], one["lat"]]
 			if one.has("order") and (one["order"] as Array).is_empty() == (one["set"] == ""):
 				bad += "an order for %s; " % one["set"]
@@ -966,7 +975,12 @@ func _drive(ball: Ball) -> int:
 	if (ball.off > 30 or ball.stuck > 120 or st.missed) and ball.trouble == "":
 		ball.trouble = "%s on %s at %.1f m, side %.1f, height %.1f" % ["off" if ball.off > 30 else "stuck" if ball.stuck > 120 else "missed a gate", data.pieces[st.piece].id, st.s, st.lat, st.height]
 	var want: float = ball.want if ball.want > 0.0 else float(_fastest().get(st.piece, 12.0))
-	map.ahead(st.piece, st.s, ball.route, 2.0 + want * 0.35, ball.aim)
+	# (not so far ahead near things in the way, or it cuts the corner into them)
+	var look := 2.0 + want * 0.35
+	for b in data.pieces[st.piece].blocks:
+		if b.s > st.s - 3.0 and b.s < st.s + look + 3.0:
+			look = minf(look, 2.5 + want * 0.1)
+	map.ahead(st.piece, st.s, ball.route, look, ball.aim)
 	var target := map.surface_point(ball.aim.piece, ball.aim.s, 0.0)
 	if data.pieces[ball.aim.piece].launch < 0:
 		var p := data.pieces[ball.aim.piece]
@@ -1051,6 +1065,7 @@ func _roll_all() -> void:
 		lines += bad
 	await _land_eight()
 	await _gate()
+	await _over_hills()
 	if now_testing == "small":
 		await _slopes()
 
@@ -1094,6 +1109,85 @@ func _land_eight() -> void:
 		check("eight land side by side from %s" % data.pieces[L.piece].id, landed == 8 and again == 0 and bad == "", "%d landed, %d set off again, up to %.1f m to the side; %s" % [landed, again, worst, bad])
 
 
+## Off the hills at the fastest anyone could reach them (no damping), not steered and not
+## holding the button: where each body comes down, and whether that's still on the track.
+func _over_hills() -> void:
+	for p: TrackData.Piece in _track_pieces():
+		if p.wave_count == 0:
+			continue
+		var speed := 0.0
+		for b in p.prev:
+			speed = maxf(speed, float(_fastest().get(b, 0.0)))
+		var said := ""
+		var bad := ""
+		for share: float in [-0.6, 0.0, 0.6]:
+			var ball := _ball(0, PackedInt32Array(), speed, 0.0)
+			var lat := share * map._half(p, 0.5, 1 if share > 0.0 else -1)
+			ball.st.piece = p.index
+			ball.st.s = 0.5
+			ball.st.index = 0
+			ball.global_position = map.surface_point(p.index, 0.5, lat, 0.47)
+			ball.linear_velocity = map.frame(p.index, 0.5, TrackMap.Frame.new()).forward * speed
+			var in_air := 0
+			var landings := 0
+			var first_past := -1.0
+			var longest := 0.0
+			var left_at := 0.0
+			var was := ball.linear_velocity
+			for frame in 600:
+				await physics_frame
+				map.advance(ball.st, ball.global_position, ball.linear_velocity, 1.0 / 60.0)
+				var on := _metres_past(p, ball.st)
+				var v := ball.linear_velocity
+				if on < 0.0 or ball.st.launch >= 0 or ball.st.off:
+					bad += "from side %.1f, %s at %s %.0f m, side %.1f; " % [lat, "off" if ball.st.off else "reached a launch", data.pieces[ball.st.piece].id, ball.st.s, ball.st.lat]
+					break
+				var lost := Vector2(v.x - was.x, v.z - was.z).length()
+				if lost > 6.0:
+					bad += "from side %.1f, lost %.1f m/s at once at %s %.0f m, side %.1f; " % [lat, lost, data.pieces[ball.st.piece].id, ball.st.s, ball.st.lat]
+				if ball.st.height > 1.0:
+					if in_air == 0:
+						left_at = on
+					in_air += 1
+				else:
+					if in_air > 6:
+						landings += 1
+						longest = maxf(longest, on - left_at)
+						if on > p.length:
+							first_past = on - p.length
+					in_air = 0
+					# steers along the track, as fast as a racer can
+					var along := map._heading(data.pieces[ball.st.piece], ball.st.s)
+					var turn := Vector2(v.x, v.z).angle_to(along)
+					ball.linear_velocity = v.rotated(Vector3.UP, -clampf(turn, -0.03, 0.03))
+				was = ball.linear_velocity
+				if on > p.length + 3.0 and in_air == 0:
+					break
+			var run_out := 0.0
+			var k := map.next_piece(p.index, PackedInt32Array())
+			if data.pieces[k].launch < 0:
+				run_out = data.pieces[k].length
+			if first_past > run_out:
+				bad += "from side %.1f, came down past the %.0f m run-out; " % [lat, run_out]
+			said += "from side %.1f: %d landings, the longest jump %.0f m, then %s; " % [lat, landings, longest, "down %.0f m into the %.0f m run-out" % [first_past, run_out] if first_past >= 0.0 else "still on the ground at the end"]
+			ball.queue_free()
+		check("hills %s at %.0f m/s" % [p.id, speed], bad == "", "%.0f m long; %s%s" % [p.length, said, bad])
+
+
+## Metres from the start of a piece to a state on it or one of the next few, or -1.
+func _metres_past(p: TrackData.Piece, st: TrackMap.State) -> float:
+	var metres := 0.0
+	var k := p.index
+	for hop in 6:
+		if st.piece == k:
+			return metres + st.s
+		metres += data.pieces[k].length
+		k = map.next_piece(k, st.route)
+		if data.pieces[k].launch >= 0:
+			return -1.0
+	return -1.0
+
+
 ## The slip road's fence: open, closed, and closed with someone still behind it.
 func _gate() -> void:
 	if map.slip_piece < 0:
@@ -1110,7 +1204,7 @@ func _gate() -> void:
 		await physics_frame
 		var ball := _ball(3, route, 12.0, 0.0)
 		ball.st.piece = p.index
-		ball.st.s = map.slip_gate_s - 5.0
+		ball.st.s = maxf(0.6, map.slip_gate_s - 5.0)
 		ball.st.index = map._index_at(p, ball.st.s)
 		if test == "closed from the loop":
 			# already past the fence: it mustn't hold anyone

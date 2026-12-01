@@ -176,12 +176,12 @@ export function shape({ c, pieces, names, lapJoint, lack, bad }) {
         if (d < 4) floor[i] = r3((sgn > 0 ? p.half_right : p.half_left)[i] + wide * (1 - smooth(d / 4)));
         const e = p.E[key][i], q = p.at(i), other = p === A ? B : A, s = i * p.step, edge = sgn * floor[i];
         const m = project(other, q.x - q.fz * edge, q.z + q.fx * edge, clamp(end === 'from' ? s : other.length - (p.length - s), 0, other.length));
-        const gap = -sgn * m.lat - half(other, -sgn, m.s), room = Math.max(0.1, gap / 2);
-        if (gap < 0.1 && d < 14) floor[i] = r3(floor[i] - (0.1 - gap) / 2);
+        const gap = -sgn * m.lat - half(other, -sgn, m.s), room = Math.max(0.02, gap / 2);
+        if (gap < 0.04 && d < 14) floor[i] = r3(floor[i] - (0.04 - gap) / 2);
         if (rocky && d > 14 && (m.s < 0 || m.s > other.length)) continue;
         const now = { soft: Math.min(p.own[key].soft * smooth(d / 14), room * 0.5) };
         now.rim = rocky ? Math.min(ROCK_REACH, room - now.soft) : Math.min(p.own[key].rim, room);
-        now.lip = Math.max(rocky ? ROCK_HIGH : p.own[key].lip, 1.3 * (1 - smooth((d - 6) / 8))) * smooth(d / 4);
+        now.lip = Math.max(rocky ? ROCK_HIGH : p.own[key].lip, 1.3 * (1 - smooth((d - 6) / 8))) * smooth((d - 0.6) / 4);
         // (from whichever end's wedge is nearer)
         for (const k of ['soft', 'rim', 'lip']) e[k] = e.past ? Math.min(e[k], now[k]) : now[k];
         e.past = 1;
