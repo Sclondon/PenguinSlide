@@ -103,6 +103,7 @@ func _course(id: String, path: String, shots: String, bodies: bool, penguin: boo
 	_rays()
 	_winding()
 	_objects()
+	_minimap()
 	if bodies:
 		await _roll_all()
 	if penguin:
@@ -870,6 +871,33 @@ func _winding() -> void:
 	check("no inside-out faces", wrong == 0, "%d of %d, the biggest %.4f m2; %s" % [wrong, count, biggest_wrong, where_wrong])
 
 
+## Every way and flight: each point on the minimap's line, inside its box, and the line whole
+## except for its gaps.
+func _minimap() -> void:
+	var furthest := 0.0
+	var out := 0
+	var st := map.start(0)
+	var box := Rect2(0, 0, float(data.mini["width"]), float(data.mini["height"]))
+	var loose := ""
+	for p in data.pieces:
+		for k in 21:
+			st.piece = p.index
+			st.s = p.length * k / 20.0
+			var at := map.mini_point(st)
+			if not box.has_point(at) and p.launch < 0:
+				out += 1
+			var near := INF
+			for i in p.n - 1:
+				near = minf(near, at.distance_to(Geometry2D.get_closest_point_to_segment(at, p.mini[i], p.mini[i + 1])))
+			if p.lap:
+				furthest = maxf(furthest, near)
+		for k in p.next:
+			if p.lap and p.mini[p.n - 1].distance_to(data.pieces[k].mini[0]) > 1.0:
+				loose += "%s to %s %.1f; " % [p.id, data.pieces[k].id, p.mini[p.n - 1].distance_to(data.pieces[k].mini[0])]
+	check("the minimap", furthest < 0.05 and out == 0 and loose == "", "%d x %d, %d lines, %d gaps, %d launches; at most %.3f px off the line; %d outside; not joined: %s" % [
+			box.size.x, box.size.y, track.mini_lines().size(), data.mini["gaps"].size(), data.mini["launches"].size(), furthest, out, loose])
+
+
 ## Bubbles, boost pads, the line to aim for, and where each section starts.
 func _objects() -> void:
 	var bad := ""
@@ -1317,7 +1345,7 @@ func _penguin() -> void:
 	var spent := {}
 	var tap := 0
 	var number := -1
-	for step in 60 * 260:
+	for step in int(60.0 * (60.0 + data.lap_time * 2.6)):
 		await physics_frame
 		seconds += 1.0 / 60.0
 		if st.launch >= 0:

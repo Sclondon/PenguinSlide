@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shape } from './course_shape.mjs';
+import { minimap } from './course_mini.mjs';
 import { load, build, laps, rideLap, ride, arc, end, RAD, angle } from '../art/courses/course_lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -113,6 +114,8 @@ function convert(id) {
 
   const aprons = shape({ c, pieces, joints: c.joints, names: joints, lapJoint, lack, bad });
 
+  const mini = minimap(c, pieces, order);
+
   // where one start piece stands above the next, racers jump down
   const drops = [];
   for (let i = 0; i + 1 < start.length; i++) {
@@ -136,7 +139,7 @@ function convert(id) {
     joints: joints.map(j => ({ id: j, pos: c.joints[j].pos, heading: r5(c.joints[j].heading * RAD), grade: r5(-Math.tan(c.joints[j].slope * RAD)), half_width: c.joints[j].half_width, progress: c.joints[j].progress ?? 0 })),
     lap_joint: lapJoint ? jointAt[lapJoint] : 0, lap: rounds[0].pieces.map(p => order[p]), start: start.map(p => order[p]), drops,
     splits: (c.splits || []).map(s => ({ id: s.id, from: jointAt[s.from], to: jointAt[s.to], ways: s.ways.map(w => ({ id: w.id, risk: w.risk || '', pieces: w.pieces.map(p => order[p]) })) })),
-    chick: c.chick || null, sections: c.sections ? c.sections.map(s => ({ ...s, piece: order[s.piece] ?? bad(`section ${s.number}: no piece called ${s.piece}`) ?? 0 })) : [], aprons, pieces, missing, problems,
+    chick: c.chick || null, mini, sections: c.sections ? c.sections.map(s => ({ ...s, piece: order[s.piece] ?? bad(`section ${s.number}: no piece called ${s.piece}`) ?? 0 })) : [], aprons, pieces, missing, problems,
   };
   made.fingerprint = crypto.createHash('sha256').update(JSON.stringify(made)).digest('hex').slice(0, 12);
   return made;

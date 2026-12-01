@@ -80,6 +80,28 @@ func sections() -> Array:
 	return out
 
 
+## The minimap's lines, lowest first, with the gaps where one passes under another:
+## [{piece, points}], in pixels (data.mini has its size and marks). Made when it's asked for.
+func mini_lines() -> Array:
+	var out: Array = []
+	for p in data.pieces:
+		if p.launch >= 0 or not p.lap:
+			continue
+		var points := PackedVector2Array()
+		for i in p.n:
+			var cut := false
+			for gap: Array in data.mini["gaps"]:
+				cut = cut or (int(gap[0]) == p.index and i * p.step > float(gap[1]) and i * p.step < float(gap[2]))
+			if not cut:
+				points.append(p.mini[i])
+			if (cut or i == p.n - 1) and points.size() > 1:
+				out.append({"piece": p.index, "points": points})
+			if cut:
+				points = PackedVector2Array()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return data.pieces[a["piece"]].pos[0].y < data.pieces[b["piece"]].pos[0].y)
+	return out
+
+
 ## Lines for a tool to draw. Each is worked out when it's asked for and not kept:
 ##   "centre", "best", "flights"   [{id, points}]
 ##   "gates"                       [{id, points}], each straight across from edge to edge

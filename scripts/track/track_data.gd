@@ -145,6 +145,8 @@ class Piece extends RefCounted:
 	## The piece of the loop a slip road runs onto (or -1), and about where they meet.
 	var follows := -1
 	var follow_full := 0.0
+	## Its line on the minimap, one point for each sample (pixels from the top left).
+	var mini := PackedVector2Array()
 	## Where to aim for at each sample (metres to the side).
 	var best := PackedFloat32Array()
 
@@ -174,6 +176,9 @@ var blocks: Array[Block] = []
 var aprons: Array[Apron] = []
 ## As the planner wrote it ({} if there isn't one yet).
 var chick := {}
+## The minimap: {width, height, line, edge (pixels), gaps: [[piece, from, to (metres)]],
+## launches: [[x, y]], lap: [x, y, dx, dy]}.
+var mini := {}
 ## A tuning course's sections, as its data has them (none on the others).
 var sections: Array = []
 var missing := PackedStringArray()
@@ -236,6 +241,7 @@ func _fill(c: Dictionary) -> void:
 	start = PackedInt32Array(c["start"])
 	for d: Dictionary in c["drops"]:
 		drops.append({"piece": int(d["piece"]), "next": int(d["next"]), "height": float(d["height"])})
+	mini = c["mini"]
 	sections = c.get("sections", [])
 	chick = c["chick"] if c["chick"] is Dictionary else {}
 	missing = PackedStringArray(c["missing"])
@@ -276,6 +282,8 @@ func _add_piece(d: Dictionary) -> void:
 	pieces.append(p)
 	p.n = p.clock.size()
 	p.step = p.length / float(p.n - 1)
+	for i in p.n:
+		p.mini.append(Vector2(d["mini"][i * 2], d["mini"][i * 2 + 1]))
 	if p.type == "launch":
 		p.launch = launches.size()
 		var L := Launch.new()

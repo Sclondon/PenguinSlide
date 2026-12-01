@@ -1010,6 +1010,19 @@ func flight(launch: int, side: float, time: float, out: Flight) -> Flight:
 	return Launch.at(self, launch, side, time, out)
 
 
+## Where a state is on the minimap (pixels from its top left), always exactly on the line.
+## On the way to the lap line for the first time, it waits just before it.
+func mini_point(state: State) -> Vector2:
+	var p := data.pieces[state.piece]
+	var s := state.s
+	if not p.lap:
+		p = data.pieces[data.lap[data.lap.size() - 1]]
+		s = p.length - 3.0
+	var f := clampf(s / p.step, 0.0, float(p.n - 1))
+	var i := mini(int(f), p.n - 2)
+	return p.mini[i].lerp(p.mini[i + 1], f - float(i))
+
+
 # ---------------------------------------------------------------- looking ahead
 
 ## The piece after this one, on a route (an empty one, or -1, is each split's usual way).

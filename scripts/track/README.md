@@ -46,7 +46,9 @@ Make each racer's `State`, `Frame`, `Flight` and `Place` once and pass them in: 
 | | `track.lines(kind)` | For a tool to draw, worked out only when asked for: `centre`, `best`, `flights`, `gates` -> `[{id, points}]`; `edges` -> `[{id, kind, points}]` |
 | | `map.behind_gate(state)` | Still behind the slip road's fence, or too near it. After closing it, call `safe_place()` for anyone it's true for: it puts them just before the lap line, so they still cross it |
 
-**16 (the minimap) isn't built yet.** To load the dev course, call `track.build("dev_track")`: it has its own file, and is never in a list.
+| 16 | `map.mini_point(state)`, `track.mini_lines()`, `data.mini` | `mini_point` is in pixels from the top left, always exactly on the line, in flights too. `mini_lines()` is `[{piece, points}]`, lowest first, with real gaps where one line passes under another: call it once and keep the result. `data.mini` has `width height line edge launches [[x, y]] lap [x, y, dx, dy]`. `tools/course_mini.mjs` makes these with the planner's recipe |
+
+To load the dev course, call `track.build("dev_track")`: it has its own file, and is never in a list.
 
 **A launch:** `advance()` returns `LAUNCH` and sets `state.launch`, `flight_time` and `side` (limited to `KEEP_SIDE`). From
 then on it ignores the position and counts `flight_time` up by itself, so touching the pad again does nothing. Each step,
@@ -110,6 +112,6 @@ The dev course: `node tools/make_dev_track.mjs && node tools/make_courses.mjs te
 ## Changes to calls since they were reported
 
 - No call has been renamed or removed. New: `track.bubbles`, `track.pads`, `track.sections()`, `track.lines()`,
-  `track.triangles()`, `map.behind_gate()`.
+  `track.triangles()`, `track.mini_lines()`, `map.behind_gate()`, `map.mini_point()`.
 - `Track.courses()` now only returns courses that are ready. At first it returned every course, with a `ready` field.
 - `safe_place()` puts anyone shut in behind the closed slip road just before the lap line.

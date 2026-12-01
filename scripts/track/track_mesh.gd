@@ -319,6 +319,10 @@ func _side(p: Piece, row: Row, side: int, edge: Vector3, foot: float) -> PackedV
 	var out := Vector3(-ahead.y, 0.0, ahead.x) * float(side)
 	var rim := map._read(p, p.rim_right if side > 0 else p.rim_left, row.s)
 	var lip := map._read(p, p.lip_right if side > 0 else p.lip_left, row.s)
+	# a shared floor has no edge, right up to the wedge's tip (which is between two samples)
+	if row.seam_right if side > 0 else row.seam_left:
+		rim = 0.0
+		lip = 0.0
 	var top := edge + out * minf(LIP, rim * 0.5) + Vector3.UP * lip
 	var rim_at := edge + out * rim + Vector3.UP * lip
 	return PackedVector3Array([edge, top, rim_at, Vector3(rim_at.x, foot, rim_at.z)])
