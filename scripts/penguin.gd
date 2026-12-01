@@ -253,6 +253,12 @@ const LAYER_FENCE := 4
 ## The share of the landing's set speed it lands with.
 @export var arc_land_share: float = 1.0
 
+@export_group("Timed jumps")
+## On the new tracks, letting go on the slide jumps only this long before a small jump's edge
+## to this long after it (seconds). Too early within that, and it waits for the edge.
+@export var jump_early: float = 0.15
+@export var jump_late: float = 0.08
+
 @export_group("Boost pads")
 @export var boost_accel: float = 20.0
 @export var boost_max_speed: float = 64.0
@@ -1248,6 +1254,27 @@ func _walk(delta: float, v: Vector3, stick: Vector2, view: Vector3, riding: bool
 	return v
 
 
+## Seconds until a jump let go of a little early takes off at the edge (below 0: none).
+var _edge_wait := -1.0
+
+
+## Letting go of a tuck: is that a jump? Always on an old course. On a new track, only at a
+## small jump, with good timing.
+func _timed_jump() -> bool:
+	if course == null or not course.has_method("next_jump"):
+		return true
+	var found: Vector2 = course.next_jump()
+	if found.x < 0.0:
+		return false
+	var seconds := found.y / maxf(linear_velocity.length(), 1.0)
+	if seconds > jump_early or seconds < -jump_late:
+		return false
+	if seconds > 0.0:
+		_edge_wait = seconds
+		return false
+	return true
+
+
 ## Works out what the button is doing. "jump" or "dive" when the penguin should.
 func _use_button(held: bool, cancelled: bool, riding: bool, able: bool, delta: float) -> String:
 	var pressed := held and not _was_held
@@ -1255,7 +1282,12 @@ func _use_button(held: bool, cancelled: bool, riding: bool, able: bool, delta: f
 	_was_held = held
 	if cancelled or not able:
 		_hold = "spent" if held else ""
+		_edge_wait = -1.0
 		return ""
+	if _edge_wait >= 0.0:
+		_edge_wait -= delta
+		if _edge_wait < 0.0 and not on_foot and not on_butt and not waving and not _jumped and (riding or air_time < coyote_time):
+			return "jump"
 	_hold_time += delta
 	if pressed:
 		_hold_time = 0.0
@@ -1282,7 +1314,7 @@ func _use_button(held: bool, cancelled: bool, riding: bool, able: bool, delta: f
 			return ""
 		if was == "foot" and on_foot:
 			return "dive" if riding and _hold_time > tap_time and linear_velocity.length() > dive_min_speed else "jump"
-		if was == "tuck" and not on_foot and not on_butt:
+		if was == "tuck" and not on_foot and not on_butt and _timed_jump():
 			return "jump"
 	return ""
 

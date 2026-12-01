@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shape } from './course_shape.mjs';
+import { jumps } from './course_jumps.mjs';
 import { minimap } from './course_mini.mjs';
 import { load, build, laps, rideLap, ride, arc, end, RAD, angle } from '../art/courses/course_lib.mjs';
 
@@ -109,11 +110,12 @@ function convert(id) {
       profile: p.profile || null, profile_numbers: p.profile_numbers || null, bank_side: p.bank_side || '', edge_left: p.edge_left || null, edge_right: p.edge_right || null,
       half_left: line.map(q => r3(q.hw_left ?? q.hw)), half_right: line.map(q => r3(q.hw_right ?? q.hw)),
       relief: p.relief || [], best_line: p.best_line || null,
-      waves: p.waves || null, bubbles: p.bubbles || [], pads: p.pads || [] };
+      waves: p.waves || null, bubbles: p.bubbles || [], pads: p.pads || [], jumps: p.jumps || [] };
   });
 
   const aprons = shape({ c, pieces, joints: c.joints, names: joints, lapJoint, lack, bad });
 
+  jumps(pieces, lack);
   const mini = minimap(c, pieces, order);
 
   // where one start piece stands above the next, racers jump down

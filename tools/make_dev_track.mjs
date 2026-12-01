@@ -174,9 +174,13 @@ function make(G, A, B) {
   go('long_out', 70, { to: Math.tan(1.5 * RAD), down: (Math.tan(12 * RAD) + Math.tan(1.5 * RAD)) * 10 + Math.tan(1.5 * RAD) * 50 });
   even('gentle_slope', 12, 'Gentle slope', 5, 100, 5);
   go('gentle_out', 40, { to: Math.tan(1.5 * RAD), down: (Math.tan(5 * RAD) + Math.tan(1.5 * RAD)) * 10 + Math.tan(1.5 * RAD) * 20 });
+  // ---- 13. small jumps: small, normal (with room both sides) and wide
+  steep();
+  pad(13, 'Jumps', 15, ['timing a jump', 'small, normal and wide', 'going round one']);
+  go('jumps', 170, { jumps: [{ at: 0.28, lat: 0, width: 18, length: 5, height: 0.4 }, { at: 0.55, lat: 0, width: 7, length: 6, height: 0.5 }, { at: 0.82, lat: 0, width: 20, length: 8, height: 0.6 }] });
   plain();
   lift(2);
-  go('u_turn_2', 126, { turn: 180, wide: 12 });
+  go('u_turn_2', 157, { turn: 180, wide: 12 });
   plain();
   // ---- 8. launches: small (with a way round), normal, then huge or three normal ones
   pad(8, 'Launches', 12, ['small (or slide round)', 'normal (the huge one is at the top split)']);

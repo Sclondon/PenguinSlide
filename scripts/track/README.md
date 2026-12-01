@@ -48,6 +48,11 @@ Make each racer's `State`, `Frame`, `Flight` and `Place` once and pass them in: 
 
 | 16 | `map.mini_point(state)`, `track.mini_lines()`, `data.mini` | `mini_point` is in pixels from the top left, always exactly on the line, in flights too. `mini_lines()` is `[{piece, points}]`, lowest first, with real gaps where one line passes under another: call it once and keep the result. `data.mini` has `width height line edge launches [[x, y]] lap [x, y, dx, dy]`. `tools/course_mini.mjs` makes these with the planner's recipe |
 
+**Small jumps:** `map.next_jump(state)` -> Vector2 [number in `data.jumps`, metres to its edge], or [-1, 0] (also if you'd go
+round its side). Just past an edge the metres are below 0. A plan can place them (`jumps` on a piece); where it has none,
+`tools/course_jumps.mjs` picks up to three. On the new tracks, `penguin.gd` only jumps for a let-go from `jump_early`
+before an edge to `jump_late` after it.
+
 To load the dev course, call `track.build("dev_track")`: it has its own file, and is never in a list.
 
 **A launch:** `advance()` returns `LAUNCH` and sets `state.launch`, `flight_time` and `side` (limited to `KEEP_SIDE`). From
