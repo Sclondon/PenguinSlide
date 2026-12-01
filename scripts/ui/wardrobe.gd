@@ -95,7 +95,7 @@ func _mark(at_once: bool) -> void:
 func _paint(on: UiButton, part: String, value: Variant) -> void:
 	var side := minf(on.size.x, on.size.y)
 	if part == "kind":
-		Kit.face(on, {"kind": value, "colour": look["colour"]}, Vector2(0.0, 4.0 * u), side * 0.56)
+		Kit.face(on, {"kind": value, "colour": look["colour"]}, Vector2(0.0, 5.0 * u), side * 0.60)
 	elif part == "colour":
 		Kit.fit(on, "coat_%d" % int(value), Rect2(-side * 0.6, -side * 0.6, side * 1.2, side * 1.2))
 	else:
@@ -125,14 +125,15 @@ func arrange() -> void:
 	if wide:
 		box.position.y = area.position.y + (area.size.y - all) * 0.5
 		feet = Vector2((area.position.x + box.position.x) * 0.5, area.end.y - 10.0)
-		metre = minf((feet.y - area.position.y) / 2.06, (box.position.x - area.position.x) / 1.6)
+		metre = minf((feet.y - 3.0) / 2.36, (box.position.x - area.position.x) / 1.6)
 		_turn_spot = Vector2(box.position.x - 32.0, area.end.y - 30.0)
 	else:
 		feet = Vector2(whole.x * 0.5, box.position.y - (34.0 if whole.y < 720.0 else 44.0))
-		metre = minf((feet.y - area.position.y + 4.0) / 2.06, whole.x / 2.08)
+		# clear of a notch, except for the emperor's hat
+		metre = minf(minf((feet.y - area.position.y + 4.0) / 2.06, (feet.y - 3.0) / 2.36), whole.x / 2.08)
 		_turn_spot = Vector2(area.end.x - 30.0, feet.y - 18.0)
 	# always the hut's own frame (STAGE_HALF and STAGE_LOW in tools/build_ui.py)
-	place(stage, feet.x - metre, feet.y - metre * 2.06, metre * 2.0, metre * 2.16)
+	place(stage, feet.x - metre, feet.y - metre * 2.42, metre * 2.0, metre * 2.52)
 	place(leave, area.position.x, area.position.y, 72, 60)
 	var y := box.position.y
 	for row: Dictionary in _rows:

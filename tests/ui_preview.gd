@@ -20,10 +20,10 @@ const LOOKS: Array = [
 	{"kind": "ours", "colour": 1, "head": "", "body": "scarf"},
 	{"kind": "ours", "colour": 0, "head": "hat", "body": ""},
 	{"kind": "ours", "colour": 3, "head": "", "body": "cape"},
-	{"kind": "ours", "colour": 4, "head": "goggles", "body": "jumper"},
-	{"kind": "ours", "colour": 2, "head": "earmuffs", "body": ""},
-	{"kind": "ours", "colour": 0, "head": "goggles", "body": "cape"},
-	{"kind": "ours", "colour": 3, "head": "hat", "body": "scarf"},
+	{"kind": "emperor", "colour": 4, "head": "goggles", "body": "jumper"},
+	{"kind": "chinstrap", "colour": 2, "head": "earmuffs", "body": ""},
+	{"kind": "macaroni", "colour": 0, "head": "", "body": "cape"},
+	{"kind": "magellanic", "colour": 3, "head": "", "body": "scarf"},
 	{"kind": "ours", "colour": 1, "head": "earmuffs", "body": "jumper"},
 ]
 const NAMES: Array[String] = ["Waddlesworth", "Kipper", "Zoë Müller-Ø", "Pebble", "Łukasz Żółć", "Пингвин", "WWWWWWWWWWWW", "Flops"]
@@ -128,21 +128,48 @@ static func jelly() -> Texture2D:
 	return icon("jelly" if ResourceLoader.exists("res://models/items/icon_jelly.png") else "mackerel")
 
 
+static func shark() -> Texture2D:
+	return icon("shark" if ResourceLoader.exists("res://models/items/icon_shark.png") else "mackerel")
+
+
+## What a penguin of one kind is made from. Kinds that aren't in models/penguin yet show as ours.
+static func model_path(look: Dictionary) -> String:
+	var path := "res://models/penguin/penguin_%s.glb" % look.get("kind", "ours")
+	return path if ResourceLoader.exists(path) else MODEL
+
+
 static func dress(model: Node3D, look: Dictionary) -> void:
 	var bones := model.get_node("penguin_rig/Skeleton3D")
+	var kind: String = model.get_meta("kind", "ours")
+	var clothes: Material = null
+	if kind != "ours":
+		var sample: Node = (load(MODEL) as PackedScene).instantiate()
+		clothes = sample.get_node("penguin_rig/Skeleton3D/hat").mesh.surface_get_material(0)
+		sample.free()
 	for part: Node3D in bones.get_children():
 		if part.name != &"penguin":
 			part.visible = str(part.name) in [look["head"], look["body"]]
+			if clothes != null and part is MeshInstance3D:
+				part.set_surface_override_material(0, clothes)
 	var body: MeshInstance3D = bones.get_node("penguin")
 	var skin: BaseMaterial3D = body.mesh.surface_get_material(0)
-	if int(look["colour"]) > 0:
+	if kind != "ours":
+		skin = skin.duplicate()
+		skin.albedo_texture = load("res://models/penguin/%s.png" % (COLOURS[look["colour"]].replace("penguin_", "penguin_%s_" % kind) if int(look["colour"]) > 0 else "penguin_" + kind))
+		var crest := "crest_tucked_hat" if look["head"] == "hat" else ("crest" if look["head"] == "" else "crest_tucked_band")
+		for name: String in ["crest", "crest_tucked_hat", "crest_tucked_band"]:
+			if bones.has_node(name):
+				bones.get_node(name).visible = name == crest
+				bones.get_node(name).set_surface_override_material(0, skin)
+	elif int(look["colour"]) > 0:
 		skin = skin.duplicate()
 		skin.albedo_texture = load("res://models/penguin/%s.png" % COLOURS[look["colour"]])
 	body.set_surface_override_material(0, skin)
 
 
 static func penguin(look: Dictionary, clip: String) -> Node3D:
-	var model: Node3D = (load(MODEL) as PackedScene).instantiate()
+	var model: Node3D = (load(model_path(look)) as PackedScene).instantiate()
+	model.set_meta("kind", look.get("kind", "ours") if model_path(look) != MODEL else "ours")
 	dress(model, look)
 	var player: AnimationPlayer = model.get_node("AnimationPlayer")
 	if player.has_animation(clip):
@@ -181,6 +208,30 @@ static func racers(count := 8) -> Array:
 	return out
 
 
+## The eight place signs in a row, over whatever is behind.
+static func places() -> Control:
+	var out := Control.new()
+	out.set_anchors_preset(Control.PRESET_FULL_RECT)
+	out.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	out.resized.connect(func() -> void:
+		if out.get_child_count() > 0:
+			return
+		var u := out.size.x / 480.0
+		for k in 8:
+			var one: Control = load(FOLDER % "plate").new()
+			one.u = u
+			one.long = false
+			one.number_size = 0.74
+			one.number_move = Vector2(0, 1)
+			one.snowy = true
+			one.snow_at = Vector3(0.5, 0.10, 0.84)
+			one.size = Vector2(109, 94) * u
+			one.position = Vector2(8 + (k % 4) * 118, 12 + (k / 4) * 106) * u
+			out.add_child(one)
+			one.set_place(k + 1))
+	return out
+
+
 ## Every action button and item button in two rows, for the pictures.
 static func gallery() -> Control:
 	var out := Control.new()
@@ -189,13 +240,13 @@ static func gallery() -> Control:
 	out.resized.connect(func() -> void:
 		if out.get_child_count() > 0:
 			return
-		var actions := ["tuck", "jump", "dive", "trick", "wave"]
+		var actions := ["tuck", "jump", "dive", "trick"]
 		var u := out.size.x / 700.0
-		for k in 5:
+		for k in 4:
 			var one: Control = load(FOLDER % "action_button").new()
 			one.u = u
 			one.size = Vector2(124, 124) * u
-			one.position = Vector2(10 + k * 139, 8) * u
+			one.position = Vector2(58 + k * 153, 8) * u
 			out.add_child(one)
 			one.set_state(actions[k])
 		for k in ITEMS.size():
@@ -209,6 +260,8 @@ static func gallery() -> Control:
 
 
 static func make(what: String) -> Control:
+	if what == "places":
+		return places()
 	if what == "gallery":
 		return gallery()
 	var bits := what.split(":")
@@ -226,12 +279,19 @@ static func fill(screen: Control, what: String, n: int) -> void:
 				{"place": 1, "lap": 1, "laps": 3, "action": "jump", "on_foot": true, "item": icon("sardines"), "count": 3},
 				{"place": 8, "lap": 3, "laps": 3, "action": "dive", "on_foot": true, "item": icon("shrimp"), "ready": 0.55, "link": "lost"},
 				{"place": 5, "lap": 2, "laps": 3, "action": "trick", "item": icon("squid"), "link": "back"},
-				{"place": 2, "lap": 2, "laps": 3, "action": "wave", "item": icon("pufferfish"), "hold_now": true, "link": "wait"},
+				{"place": 2, "lap": 2, "laps": 3, "action": "tuck", "item": icon("pufferfish"), "link": "wait"},
 				{"place": 4, "lap": 1, "laps": 1, "action": "tuck", "held": true, "item": null},
-				{"place": 12, "lap": 10, "laps": 10, "action": "jump", "item": icon("ice_crystal")},
+				{"place": 7, "lap": 10, "laps": 10, "action": "jump", "item": icon("ice_crystal")},
 				{"place": 6, "lap": 3, "laps": 3, "action": "jump", "item": icon("snowball")},
 				{"place": 2, "lap": 2, "laps": 3, "action": "tuck", "item": jelly(), "count": 3, "out": true, "can_throw_ahead": true},
 				{"place": 2, "lap": 2, "laps": 3, "action": "jump", "item": jelly(), "count": 1, "out": true, "can_throw_ahead": true},
+				{"place": 8, "lap": 1, "laps": 3, "action": "tuck", "item": shark(), "hold": true},
+				{"place": 6, "lap": 1, "laps": 3, "action": "tuck", "item": shark(), "hold": true, "riding": true, "ride_left": 0.72},
+				{"place": 5, "lap": 1, "laps": 3, "action": "jump", "item": shark(), "hold": true, "riding": true, "ride_left": 0.21},
+				{"place": 4, "lap": 2, "laps": 3, "action": "tuck", "item": jelly()},
+				{"place": 1, "lap": 3, "laps": 3, "action": "tuck", "item": icon("ice_crystal")},
+				{"place": 3, "lap": 1, "laps": 3, "action": "jump", "item": icon("snowball")},
+				{"place": 2, "lap": 1, "laps": 1, "action": "tuck", "item": null},
 			]
 			screen.show_race(sets[n % sets.size()])
 			screen.map.set_course(course())
@@ -240,10 +300,12 @@ static func fill(screen: Control, what: String, n: int) -> void:
 				screen.big.show_text("3")
 			elif n == 2:
 				screen.big.show_text("GO")
-			elif n == 3 or n == 9:
+			elif n in [3, 9, 12]:
 				screen.set_swapped(true)
 			elif n == 5:
 				screen.finish(4)
+			elif n == 16:
+				screen.finish(2)
 			if n in [7, 8, 9]:
 				# as if a thumb were steering down and to the left
 				var at: Vector2 = screen.steering.home + Vector2(20, -10) * screen.u
@@ -254,12 +316,17 @@ static func fill(screen: Control, what: String, n: int) -> void:
 			screen.set_player_name(["Pebble", "", "Zoë Müller-Ø", "WWWWWWWWWWWWWWWWWWWWWWWW", "Пингвин"][n % 5])
 			screen.show_grand_prix(n == 1)
 		"wardrobe":
-			var now: Dictionary = {"kind": "ours", "colour": 1, "head": "hat", "body": "scarf"} if n == 0 else {"kind": "ours", "colour": 4, "head": "", "body": "cape"}
+			var now: Dictionary = [{"kind": "ours", "colour": 1, "head": "hat", "body": "scarf"}, {"kind": "ours", "colour": 1, "head": "hat", "body": "scarf"},
+				{"kind": "macaroni", "colour": 0, "head": "", "body": "cape"}, {"kind": "emperor", "colour": 2, "head": "goggles", "body": ""}, {"kind": "emperor", "colour": 3, "head": "hat", "body": "scarf"}][n % 5]
 			screen.stage.set_model(penguin(now, "stand"))
-			if n == 1:
+			if n >= 1:
 				screen.set_kinds(["ours", "emperor", "magellanic", "macaroni", "chinstrap"])
 			screen.set_look(now)
-			screen.changed.connect(func(look: Dictionary) -> void: dress(screen.stage.model, look))
+			screen.changed.connect(func(look: Dictionary) -> void:
+				if screen.stage.model.get_meta("kind", "ours") != look["kind"]:
+					screen.stage.set_model(penguin(look, "stand"))
+				else:
+					dress(screen.stage.model, look))
 		"course":
 			screen.set_course({"name": ["Shiverstone Peak", "Glacial Pass", "", "Aurora Highway"][n % 4], "picture": null, "map": course(), "best": 83.42 if n != 1 else -1.0})
 			screen.set_level(2)

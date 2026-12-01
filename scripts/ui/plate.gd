@@ -15,6 +15,8 @@ var text_pad := Vector2(14.0, 18.0)
 var number := ""
 var number_size := 0.6
 var number_move := Vector2(0.0, -2.0)
+## A finishing place to show instead of a number (0 shows none). Its board changes with it.
+var place := 0
 var icon := ""
 ## Where the symbol's middle is across the board, and its size as part of the height.
 var icon_x := 0.5
@@ -46,6 +48,19 @@ func set_number(now: String) -> void:
 	queue_redraw()
 
 
+## Changes the place and its gilding together, with one small bump of the whole sign. More
+## changes during a bump only change the sign.
+func set_place(now: int) -> void:
+	if now == place:
+		return
+	if place != 0 and _bump <= 0.0:
+		_bump = 1.0
+		set_process(true)
+	place = now
+	board = Kit.place_board(now)
+	queue_redraw()
+
+
 func set_text(now: String) -> void:
 	if now != text:
 		text = now
@@ -53,14 +68,15 @@ func set_text(now: String) -> void:
 
 
 func _process(delta: float) -> void:
-	_bump = move_toward(_bump, 0.0, delta / 0.22)
+	_bump = move_toward(_bump, 0.0, delta / 0.2)
 	if _bump <= 0.0:
 		set_process(false)
 	queue_redraw()
 
 
 func _draw() -> void:
-	draw_set_transform(size * 0.5, tilt)
+	var grow := 1.0 + 0.12 * sin(_bump * PI) if place > 0 else 1.0
+	draw_set_transform(size * 0.5, tilt, Vector2.ONE * grow)
 	var box := Rect2(-size * 0.5, size)
 	if board != "" and long:
 		Kit.board(self, board, box)
@@ -74,7 +90,9 @@ func _draw() -> void:
 	if text != "":
 		Kit.write(self, text, Rect2(box.position + Vector2(text_pad.x * u, -2.0 * u), size - Vector2((text_pad.x + text_pad.y) * u, 0.0)),
 				text_size * u, text_color, text_side, text_edge)
-	if number != "":
+	if place > 0:
+		Kit.place(self, place, number_move * u, size.y * number_size)
+	elif number != "":
 		var tall := size.y * number_size
 		tall *= minf(1.0, size.x * 0.8 / Kit.number_width(number, tall))
 		Kit.number(self, number, number_move * u, tall * (1.0 + 0.22 * sin(_bump * PI)))

@@ -42,7 +42,6 @@ func build() -> void:
 		_rows.append(row)
 	for n in 3:
 		var stage := Stage.new()
-		stage.top = 1.36
 		add_child(stage)
 		_stages.append(stage)
 		var plate := Plate.new()
@@ -178,6 +177,6 @@ func _draw() -> void:
 			var each := box.size.y / layers
 			draw_texture_rect_region(Kit.PAGES[p[0]], Rect2(box.position.x, box.position.y + each * k, box.size.x, each),
 					Rect2(p[1], p[2], p[3], p[4]))
-		Kit.number(self, str(n + 1), Vector2(box.get_center().x, box.position.y + 30.0 * u), 40.0 * u)
+		Kit.place(self, n + 1, Vector2(box.get_center().x, box.position.y + 32.0 * u), 48.0 * u)
 		Kit.snow_on(self, box.position.x + box.size.x * 0.5, box.position.y + 4.0 * u, box.size.x * 0.86, u)
 	Kit.fit(self, "trophy", Rect2(_trophy.position * u, _trophy.size * u))

@@ -119,7 +119,9 @@ func buttons() -> Array:
 
 func _run() -> void:
 	await resize(SIZES[0])
+	await _test_places()
 	await _test_race()
+	await _test_holding()
 	for what in MENUS:
 		if ResourceLoader.exists("res://scripts/ui/%s.gd" % what.split(":")[0]):
 			await _test_menu(what)
@@ -127,6 +129,48 @@ func _run() -> void:
 	await _test_layouts()
 	print("RESULT  %s" % ("all passed" if failed == 0 else "%d failed" % failed))
 	quit(failed)
+
+
+# ---------------------------------------------------------------- places
+
+func _test_places() -> void:
+	await open("race")
+	var boards := ["place_gold", "place_silver", "place_bronze", "place", "place", "place", "place", "place"]
+	var sign: Control = screen.place_sign
+	var bad: Array = []
+	for size in SIZES:
+		await resize(size)
+		var first_size := sign.size
+		for n in range(1, 9):
+			screen.show_race({"place": n})
+			await frames(1)
+			if sign.place != n or sign.board != boards[n - 1] or sign.size != first_size:
+				bad.append([size, n, sign.board, sign.size])
+			var art: Vector2 = Kit.size_of("p_%d" % n) * (sign.size.y * sign.number_size / 72.0)
+			if art.x > sign.size.x or art.y / sign.u < 66.0 or Kit.size_of(sign.board) != Kit.size_of("place"):
+				bad.append([size, n, art / sign.u])
+	check("places: all eight have their own letters and gilding, on a sign that's always the same size", bad.is_empty(), str(bad.slice(0, 3)))
+	await resize(SIZES[0])
+	# the middle of a bump: another change mustn't start it again
+	sign.set_place(4)
+	sign._bump = 0.0
+	screen.show_race({"place": 3})
+	sign._bump = 0.4
+	screen.show_race({"place": 2})
+	screen.show_race({"place": 1})
+	check("places: quick changes show the latest, and share one bump", sign.place == 1 and sign.board == "place_gold" and is_equal_approx(sign._bump, 0.4))
+	sign._process(0.2)
+	check("places: the bump is over in 0.2 s", sign._bump <= 0.0)
+	screen.finish(3)
+	check("places: the finish shows a place, and clears", screen.big.place == 3)
+	screen.countdown(3)
+	check("places: the countdown is still a plain number", screen.big.place == 0 and screen.big.text == "3")
+	screen.clear_finish()
+	check("places: the lap is still a plain number", screen.lap_sign.place == 0 and screen.lap_sign.number == "2/3")
+	for what: String in ["results", "grand_prix"]:
+		await open(what)
+		var leads: Array = screen._rows.map(func(row: Control) -> int: return row.lead)
+		check("places: %s lists 1st to 8th" % what, leads == [1, 2, 3, 4, 5, 6, 7, 8], str(leads))
 
 
 # ---------------------------------------------------------------- the race
@@ -218,6 +262,12 @@ func _test_race() -> void:
 	await touch(0, middle(screen.pause), false)
 	check("race: pause, once", names() == ["pause_pressed"], str(heard))
 
+	for state: String in ["jump", "dive", "trick", "wave", ""]:
+		screen.show_race({"action": state, "hold_now": true})
+		check("race: \"%s\" shows %s" % [state, screen.action.state], screen.action.state == (state if state in ["jump", "dive", "trick"] else "tuck")
+				and Kit.Atlas.PIECES.has("i_" + screen.action.state))
+	check("race: the wave picture is gone", not Kit.Atlas.PIECES.has("i_wave"))
+
 	heard = []
 	screen.show_race({"item": Preview.icon("shrimp"), "ready": 0.5})
 	await frames()
@@ -277,6 +327,167 @@ func _test_race() -> void:
 			screen.set_swapped(swapped)
 			await frames()
 			_check_race_gaps("race %s%s" % [size, " swapped" if swapped else ""])
+	screen.set_swapped(false)
+	await resize(SIZES[0])
+
+
+## The shark: held, not tapped.
+func _test_holding() -> void:
+	await open("race")
+	var u: float = screen.u
+	var start := {"item": Preview.shark(), "hold": true}
+	var ride := {"item": Preview.shark(), "hold": true, "riding": true, "ride_left": 0.8}
+	screen.show_race(start)
+	await frames()
+	var item := middle(screen.item)
+	var action := middle(screen.action)
+	var steer: Vector2 = Vector2(90, 560) * u
+	var pair := ["item_hold_started", "item_hold_ended"]
+
+	await touch(0, steer, true)
+	await move(0, steer + Vector2(40, 0) * u)
+	await touch(1, item, true)
+	heard = heard.filter(func(e: Array) -> bool: return e[0] != "steered")
+	check("holding: one start, and it isn't a tap", names() == ["item_hold_started"], str(heard))
+	heard = []
+	screen.show_race(ride)
+	await frames()
+	check("holding: the ride lets go of the steering", names() == ["steered"] and heard[0][1] == Vector2.ZERO and not screen.steering.busy(), str(heard))
+	heard = []
+	await move(0, steer + Vector2(-20, 0) * u)
+	await touch(2, action, true)
+	await touch(2, action, false)
+	await touch(2, item, true)
+	await touch(2, item, false)
+	await move(1, item + Vector2(-200, 150) * u)
+	for part: float in [0.6, 0.4, 0.2]:
+		ride["ride_left"] = part
+		screen.show_race(ride)
+		await frames()
+	check("holding: the other controls and a second finger do nothing, and a thumb can slide off", heard.is_empty() and screen.item.holding(), str(heard))
+	check("holding: the others look switched off", screen.steering.modulate.v < 0.7 and screen.action.modulate.v < 0.7 and screen.pause.modulate == Color.WHITE)
+	await touch(1, item, false)
+	check("holding: lifting says so once", names() == ["item_hold_ended"], str(heard))
+	heard = []
+	screen.show_race({"item": null})
+	await frames()
+	check("holding: afterwards a resting thumb steers again, from no push", screen.steering.busy() and names() == ["steered"] and heard[0][1] == Vector2.ZERO, str(heard))
+	heard = []
+	await move(0, steer + Vector2(20, 0) * u)
+	check("holding: and it works at once", names() == ["steered"] and (heard[0][1] as Vector2).x > 0.9, str(heard))
+	await touch(0, steer, false)
+
+	# every other way it can end
+	for way: String in ["time", "item gone", "taken away", "paused", "focus", "turned", "hidden", "lost lift"]:
+		screen.show_race({"item": null})
+		screen.show_race(start)
+		await frames()
+		item = middle(screen.item)
+		heard = []
+		await touch(1, item, true)
+		ride["ride_left"] = 0.5
+		screen.show_race(ride)
+		match way:
+			"time": screen.show_race({"item": Preview.icon("squid")})
+			"item gone": screen.show_race({"item": null})
+			"taken away": await touch(1, item, false, true)
+			"paused":
+				screen.set_live(false)
+				screen.set_live(true)
+			"focus": screen.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+			"turned":
+				await resize(SIZES[2])
+				await resize(SIZES[0])
+			"hidden":
+				screen.visible = false
+				await frames()
+				screen.visible = true
+			"lost lift":
+				# the same finger comes down somewhere else
+				await touch(1, Vector2(300, 300) * u, true)
+		await frames()
+		await touch(1, item, false)
+		check("holding: %s ends it, once" % way, names() == pair and not screen.item.holding(), str(heard))
+	heard = []
+	screen.show_race(start)
+	await touch(1, item, true)
+	screen.show_race(ride)
+	await touch(2, middle(screen.pause), true)
+	await touch(2, middle(screen.pause), false)
+	check("holding: pause still works", names() == ["item_hold_started", "pause_pressed"], str(heard))
+	await touch(1, item, false)
+	screen.show_race({"item": null})
+
+	# keys and the gamepad come from the game, and work like a finger
+	screen.show_race(start)
+	heard = []
+	screen.item_key(true)
+	screen.show_race(ride)
+	await touch(1, item, true)
+	await touch(1, item, false)
+	check("holding: a key holds it, and a finger doesn't end that", names() == ["item_hold_started"], str(heard))
+	screen.item_key(false)
+	check("holding: letting the key go ends it", names() == pair, str(heard))
+	screen.show_race({"item": null})
+	screen.show_race(start)
+	heard = []
+	screen.item_key(true)
+	screen.set_live(false)
+	screen.item_key(false)
+	screen.item_key(true)
+	check("holding: pausing ends a key's hold, and keys do nothing while paused", names() == pair, str(heard))
+	screen.set_live(true)
+	screen.show_race({"item": Preview.icon("squid")})
+	heard = []
+	screen.item_key(true)
+	screen.item_key(false)
+	check("holding: a key uses any other item once", names() == ["item_used"], str(heard))
+
+	# tap to start and tap to stop
+	check("holding: tapping to hold is off at first", not screen.item.tap_to_hold)
+	screen.set_tap_to_hold(true)
+	for way: String in ["finger", "key"]:
+		screen.show_race({"item": null})
+		screen.show_race(start)
+		heard = []
+		for step in 2:
+			if way == "finger":
+				await touch(0, item, true)
+				await touch(0, item, false)
+			else:
+				screen.item_key(true)
+				screen.item_key(false)
+			if step == 0:
+				check("holding: a %s's first tap keeps it going" % way, names() == ["item_hold_started"] and screen.item.holding(), str(heard))
+				screen.show_race(ride)
+		check("holding: a %s's second tap stops it" % way, names() == pair, str(heard))
+	screen.show_race({"item": null})
+	screen.show_race(start)
+	heard = []
+	await touch(0, item, true)
+	await touch(0, item, false)
+	screen.show_race(ride)
+	screen.show_race({"item": null})
+	screen.show_race(start)
+	await touch(0, item, true)
+	await touch(0, item, false)
+	check("holding: after a ride runs out, the next tap starts a new one", names() == pair + ["item_hold_started"], str(heard))
+	screen.let_go()
+	screen.set_tap_to_hold(false)
+
+	for size in SIZES:
+		for swapped: bool in [false, true]:
+			await resize(size)
+			screen.set_swapped(swapped)
+			screen.show_race(ride)
+			await frames()
+			# the ring reaches 58 points from the middle
+			var at: Vector2 = screen.item.position + screen.item.size * 0.5
+			var ring := Rect2(at - Vector2(58, 58) * screen.u, Vector2(116, 116) * screen.u)
+			var over := not Rect2(screen.area.position * screen.u, screen.area.size * screen.u).grow(1.0).encloses(ring)
+			over = over or at.distance_to(screen.action.position + screen.action.size * 0.5) < 114.0 * screen.u
+			over = over or ring.intersects(Rect2(screen.map.position, screen.map.size)) or ring.intersects(Rect2(screen.lap_sign.position, screen.lap_sign.size))
+			check("holding %s%s: the ring is on the screen and clear of the rest" % [size, " swapped" if swapped else ""], not over, str(ring))
 	screen.set_swapped(false)
 	await resize(SIZES[0])
 

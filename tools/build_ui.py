@@ -2,7 +2,7 @@
 with one soft light, and packs them into textures/ui/atlas_*.png, with scripts/ui/atlas.gd
 saying where each one is.
 
-    blender -b --factory-startup --python tools/build_ui.py -- [--only=a,b] [--penguin=x.glb] [--colours=folder]
+    blender -b --factory-startup --python tools/build_ui.py -- [--only=a,b] [--penguin=x.glb] [--colours=folder] [--kinds=folder]
 
 --only renders just those names again and keeps the other pictures from last time (in
 <temp>/fish_ui_pieces). Saves tools/ui.blend
@@ -315,9 +315,40 @@ def full(P, colour):
     return np.broadcast_to(colour, P[0].shape + (3,)).copy()
 
 
+# ---------------------------------------------------------------- metal leaf
+
+# darkest to brightest
+METALS = {
+    "gold": ("8f5208", "e0a014", "ffe04c", "fffbdc"),
+    "silver": ("46525f", "8fa1b2", "d9e5ee", "ffffff"),
+    "bronze": ("3f1a0e", "96491f", "cf7a45", "ffcda6"),
+}
+
+
+def leaf(P, z, metal, seed=1):
+    """Hand-laid leaf over a shape: bright where its edges catch the light, with brush marks and
+    the odd crease. The shine is painted on, so it never moves."""
+    X, Y = P
+    step = X[0, 1] - X[0, 0]
+    gy, gx = np.gradient(z, step)
+    brush = noise(X * .10 + Y * .04, Y * 1.25 - X * .25, seed) - .5
+    cloud = fbm(X * .07, Y * .10, seed + 3) - .5
+    tilt = (gx * .55 - gy * .85) / np.sqrt(1 + gx * gx + gy * gy)
+    # two bands of light on the flat parts, as on real metal
+    band = np.sin((X * .62 + Y) * .115 + 3.2 * cloud + seed)
+    tone = np.clip({"gold": .60, "silver": .52}.get(metal, .47) + .62 * tilt + .20 * band + .30 * brush + .28 * cloud, 0, 1)
+    stops = [rgb(c) for c in METALS[metal]]
+    out = full(P, stops[0])
+    for k, (a, b) in enumerate(((.0, .38), (.38, .74), (.74, .97))):
+        t = np.clip((tone - a) / (b - a), 0, 1)[..., None]
+        out = np.where((tone > a)[..., None], stops[k] * (1 - t) + stops[k + 1] * t, out)
+    crease = smooth(.93, .97, 1 - np.abs(2 * noise(X * .075 + .4 * cloud, Y * .06, seed + 8) - 1))
+    return out * (1 - .38 * crease)[..., None]
+
+
 # ---------------------------------------------------------------- wood
 
-def wood(P, boards, thick=6.0, bevel=4.2, side=5.0, seed=1, wear=1.0, knots=()):
+def wood(P, boards, thick=6.0, bevel=4.2, side=5.0, seed=1, wear=1.0, knots=(), trim=None):
     """Carved and painted boards. boards is [(distance, paint or None)]; later ones are on top.
     Along the bottom you can see how thick the wood is."""
     X, Y = P
@@ -355,6 +386,11 @@ def wood(P, boards, thick=6.0, bevel=4.2, side=5.0, seed=1, wear=1.0, knots=()):
             colour = bare * (1 - on_primer)[..., None] + primer * on_primer[..., None]
             colour = colour * (1 - on_paint)[..., None] + coat * on_paint[..., None]
             z = z + on_paint * .35
+        if trim:
+            # leaf on the carved edge, worn through in places
+            rubbed_off = smooth(.60, .68, noise(X * .10, Y * .24, sd + 15) + .22 * noise(X * .5, Y * .9, sd + 16))
+            on_edge = smooth(-.2, .5, d) * (1 - smooth(.75, 1.15, d / edge)) * (1 - rubbed_off)
+            colour = colour * (1 - on_edge)[..., None] + leaf(P, z * 1.2, trim, seed) * on_edge[..., None]
         lift = n * 2.5
         relief(P, d, z + lift + 3, colour)
         if side:
@@ -386,7 +422,7 @@ def jag(x0, x1, y0, y1, seed, rough=3.0, notches=3):
 
 # ---------------------------------------------------------------- small carved things
 
-def carve(P, layers, thick=3.4, bevel=2.4, rim=1.15, seed=3, catch=True, grain=True):
+def carve(P, layers, thick=3.4, bevel=2.4, rim=1.15, seed=3, catch=True, grain=True, metal=None):
     """Raised, painted shapes with a dark edge. layers is [(distance, paint, lift)]."""
     X, Y = P
     d, z = np.full(X.shape, -99.0), np.zeros(X.shape)
@@ -402,7 +438,12 @@ def carve(P, layers, thick=3.4, bevel=2.4, rim=1.15, seed=3, catch=True, grain=T
         colour = colour * (1 - here) + paint * shade[..., None] * here
         z = np.where(dist > 0, top, z)
         d = np.maximum(d, dist)
-    relief(P, d, z + 1.5, colour, painted("icon", .62))
+    if metal:
+        # small chips, mostly along the edges, show the wood
+        chips = smooth(.86, .90, noise(X * .30, Y * .48, seed + 70) + .12 * (1 - smooth(.5, 3.5, d)))
+        colour = leaf(P, z, metal, seed) * (1 - chips)[..., None] + WOOD * .82 * chips[..., None]
+        z = z - .5 * chips
+    relief(P, d, z + 1.5, colour, painted("leaf", .34) if metal else painted("icon", .62))
     if rim:
         relief(P, d + rim, np.clip(d + rim, 0, 1.2) + .1, full(P, DARK), painted("rim", .8))
     if catch:
@@ -436,13 +477,17 @@ def glyph(P, c):
     if c == "s": return K((56, 53), (38, 59), (20, 55), (17, 43), (34, 34), (52, 27), (50, 14), (34, 10), (8, 15), w=22)
     if c == "h": return join(L((15, 99), (14, 2), w=25), K((16, 40), (30, 54), (47, 51), (53, 38), (54, 20), (54, 2), w=24))
     if c == "S": return K((68, 80), (48, 89), (25, 84), (19, 69), (33, 56), (54, 46), (66, 32), (59, 16), (38, 10), (8, 18), w=25)
+    if c == "t": return join(L((21, 90), (20, 26), w=25), K((20, 34), (24, 15), (43, 13), w=23), L((2, 61), (45, 64), w=20))
+    if c == "n": return join(L((15, 64), (14, 2), w=25), K((16, 40), (30, 54), (47, 51), (53, 38), (54, 20), (54, 2), w=24))
+    if c == "r": return join(L((15, 64), (14, 2), w=25), K((17, 38), (27, 52), (46, 53), w=24))
+    if c == "d": return join(L((56, 99), (56, 2), w=24), R(33, 31, 21, 20, 22))
     if c == "l": return L((15, 99), (16, 2), w=26)
     if c == "p": return join(L((14, 64), (12, -28), w=23), R(36, 31, 23, 21, 21))
     raise KeyError(c)
 
 
 WIDE = {"0": 72, "1": 50, "2": 72, "3": 74, "4": 78, "5": 73, "6": 74, "7": 72, "8": 74, "9": 73, "/": 44, "G": 80, "O": 84,
-        "F": 62, "i": 30, "s": 66, "h": 66, "S": 78, "l": 31, "p": 70}
+        "F": 62, "i": 30, "s": 66, "h": 66, "S": 78, "l": 31, "p": 70, "t": 48, "n": 67, "r": 50, "d": 70}
 
 
 def ampersand(P):
@@ -460,6 +505,9 @@ def ampersand(P):
 # ---------------------------------------------------------------- the pieces
 
 PIECES = {}
+# kept here but not drawn or packed: the wave button went on 2026-12-01 (the user's call), and
+# the igloo took the crown's place so it isn't confused with the ice crown item
+RETIRED = ("i_wave", "i_crown")
 CAMERAS = {}         # pieces that need their own camera
 
 
@@ -479,7 +527,10 @@ def boards(name, w, h, parts, **kw):
 
 
 # Race
-boards("place", 96, 100, [([(5, 22), (12, 93), (44, 96), (90, 88), (92, 30), (58, 8), (18, 11)], TEAL)], seed=4, knots=[(76, 24, 7)])
+PLACE = [(5, 22), (12, 93), (50, 96), (108, 89), (111, 28), (70, 8), (20, 11)]
+boards("place", 116, 100, [(PLACE, TEAL)], seed=4, knots=[(92, 22, 7)])
+for metal_name in METALS:
+    boards("place_" + metal_name, 116, 100, [(PLACE, TEAL)], seed=4, knots=[(92, 22, 7)], trim=metal_name, bevel=5.6)
 boards("lap", 96, 44, [([(3, 9), (6, 39), (80, 41), (93, 38), (83, 25), (94, 9), (78, 7)], DEEP)], seed=9, thick=4.5, side=4, bevel=3.2)
 boards("pause", 60, 60, [([(9, 9), (4, 49), (22, 56), (54, 53), (56, 17), (40, 8)], MUSTARD)], seed=12, thick=5, side=4.5)
 boards("action", 124, 124, [([(20, 14), (6, 40), (5, 82), (24, 114), (74, 119), (112, 104), (119, 58), (104, 19), (60, 9)], CORAL)],
@@ -550,6 +601,16 @@ def mark_throw():
     P = grid(48, 42, .3)
     bend = curve([(7, 8), (9, 22), (19, 31), (30, 28)], 5)
     carve(P, [(join(line(P, bend, 6, 7.5), poly(P, [(24, 39), (43, 23), (25, 15)])), PALE, 0)], rim=1.5)
+
+
+@piece("mark_grip", 50, 44)
+def mark_grip():
+    """A flipper holding on over the edge: hold this one, don't tap it."""
+    P = grid(50, 44, .3)
+    arm = line(P, curve([(-4, 6), (8, 10), (20, 18), (31, 26)], 5), 19, 15)
+    tip = poly(P, curve([(22, 34), (34, 37), (43, 31), (42, 22), (35, 15), (26, 16)], 4, True))
+    carve(P, [(blend(arm, tip, 4), rgb("55637f"), 0), (join(line(P, [(33, 29.5), (41, 30.5)], 1.6), line(P, [(33, 23), (40, 21)], 1.6)), DARK, .4)],
+          thick=4, bevel=4, rim=1.8)
 
 
 @piece("mark_jelly", 34, 36)
@@ -777,6 +838,31 @@ for letter in "123GO":
     PIECES["b_" + letter] = (WIDE[letter] * .95 + 8, 103, 2.4, make_big)
 
 
+# The places: a big number with small raised letters after it, all as one picture
+ORDER = {1: ("st", "gold"), 2: ("nd", "silver"), 3: ("rd", "bronze")}
+
+
+def make_place(n):
+    def make():
+        P = grid(104, 72, .34)
+        after, metal = ORDER.get(n, ("th", None))
+        big, small, gap = .62, .31, 3.0
+        # the letters share strokes' edges, so they can sit close
+        wide = WIDE[str(n)] * big + gap + sum(WIDE[c] for c in after) * small + 1.0
+        x = (104 - wide) / 2
+        d = glyph(((P[0] - x) / big, (P[1] - 5) / big), str(n)) * big
+        x += WIDE[str(n)] * big + gap
+        for c in after:
+            d = join(d, glyph(((P[0] - x) / small, (P[1] - 35.5) / small), c) * small)
+            x += WIDE[c] * small + 1.0
+        carve(P, [(d, PALE, 0)], thick=5, bevel=3.6, rim=1.9, seed=40 + n, metal=metal)
+    return make
+
+
+for place_now in range(1, 9):
+    PIECES["p_%d" % place_now] = (104, 72, S, make_place(place_now))
+
+
 @piece("title", 340, 206, 2.9)
 def title():
     P = grid(340, 206, .5)
@@ -1002,7 +1088,12 @@ def trophy():
 
 COLOURS = ["", "penguin_blue_1", "penguin_blue_2", "penguin_green_1", "penguin_teal_1"]
 HEADS, BODIES = ["hat", "goggles", "earmuffs"], ["scarf", "jumper", "cape"]
-KINDS = {"ours": PENGUIN}       # add the other kinds' models here when they are ready
+# the other kinds' models and pictures are in --kinds, or with our own
+KIND_PATH = next((a[8:] for a in ARGS if a.startswith("--kinds=")), os.path.dirname(PENGUIN))
+KINDS = {"ours": PENGUIN}
+for other in ("emperor", "magellanic", "macaroni", "chinstrap"):
+    if os.path.exists(os.path.join(KIND_PATH, "penguin_%s.glb" % other)):
+        KINDS[other] = os.path.join(KIND_PATH, "penguin_%s.glb" % other)
 HEAD_SIZE, COAT_SIZE, CLOTHES_SIZE = 44, 64, 96
 COLOUR_PATH = next((a[10:] for a in ARGS if a.startswith("--colours=")), os.path.join(ROOT, "models", "penguin"))
 loaded = {}
@@ -1011,7 +1102,7 @@ loaded = {}
 def penguin(kind, clip="stand", part=0.0):
     """The penguin's meshes, posed by one of its own clips, `part` of the way through."""
     if kind not in loaded:
-        before = set(bpy.data.objects)
+        before, moves = set(bpy.data.objects), set(bpy.data.actions)
         bpy.ops.import_scene.gltf(filepath=KINDS[kind])
         new = set(bpy.data.objects) - before
         rig = next(o for o in new if o.type == "ARMATURE")
@@ -1020,12 +1111,21 @@ def penguin(kind, clip="stand", part=0.0):
         things = {o.name.split(".")[0]: o for o in new if o.type == "MESH" and o.parent == rig}
         for o in new:
             o.hide_render = True
-        loaded[kind] = {"rig": rig, "things": things}
-        print("penguin parts:", list(things), "clips:", sorted(a.name for a in bpy.data.actions))
+        loaded[kind] = {"rig": rig, "things": things, "moves": set(bpy.data.actions) - moves}
+        if kind != "ours":
+            # their models leave the pictures out: the skin has its own, and the clothes share ours
+            wool_ = penguin("ours")["hat"].data.materials[0]
+            for name, thing in things.items():
+                thing.data.materials.clear()
+                thing.data.materials.append(wool_)
+            for name in things:
+                if name == "penguin" or name.startswith("crest"):
+                    things[name].data.materials[0] = skin_of(kind)
+        print("penguin parts:", kind, sorted(things))
     poses = loaded[kind]
     key = (clip, part)
     if key not in poses:
-        poses["rig"].animation_data.action = next(a for a in bpy.data.actions if a.name == clip or a.name.startswith(clip + "_penguin"))
+        poses["rig"].animation_data.action = next(a for a in poses["moves"] if a.name.startswith(clip + "_penguin"))
         first, last = poses["rig"].animation_data.action.frame_range
         frame = first + (last - first) * part
         scene.frame_set(int(frame), subframe=frame - int(frame))
@@ -1087,7 +1187,15 @@ def facing(points_to_scene, *things):
     return out
 
 
-def colour_of(body, index):
+def skin_of(kind):
+    m = penguin("ours")["penguin"].data.materials[0].copy()
+    m.name = "skin_" + kind
+    next(n for n in m.node_tree.nodes if n.type == "TEX_IMAGE").image = bpy.data.images.load(
+        os.path.join(KIND_PATH, "penguin_%s.png" % kind), check_existing=True)
+    return m
+
+
+def colour_of(body, index, kind="ours"):
     if not COLOURS[index]:
         return
     mesh = body.data.copy()
@@ -1095,15 +1203,18 @@ def colour_of(body, index):
     material = mesh.materials[0].copy()
     mesh.materials[0] = material
     picture = next(n for n in material.node_tree.nodes if n.type == "TEX_IMAGE")
-    picture.image = bpy.data.images.load(os.path.join(COLOUR_PATH, COLOURS[index] + ".png"), check_existing=True)
+    path = os.path.join(COLOUR_PATH, COLOURS[index] + ".png")
+    if kind != "ours":
+        path = os.path.join(KIND_PATH, COLOURS[index].replace("penguin_", "penguin_%s_" % kind) + ".png")
+    picture.image = bpy.data.images.load(path, check_existing=True)
 
 
 def head_view(kind):
-    body = penguin(kind)["penguin"].data
-    zs = [v.co.z for v in body.vertices]
-    top, bottom = max(zs), min(zs)
-    tall = top - bottom
-    return HEAD_SIZE / (tall * .86), (0, 0, top - tall * .13), .0
+    """Every kind's head comes out the same width. The goggles show how wide that is."""
+    reach = lambda k: max(v.co.x for v in penguin(k)["goggles"].data.vertices)
+    part = reach(kind) / reach("ours")
+    top = max(v.co.z for v in penguin(kind)["penguin"].data.vertices)
+    return HEAD_SIZE / (1.64 * .86 * part), (0, 0, top - 1.64 * .13 * part), .0
 
 
 def put(things, w, h):
@@ -1115,15 +1226,22 @@ def make_head(kind, index):
     def make():
         parts = penguin(kind)
         body = facing(head_view(kind), parts["penguin"])
-        colour_of(body[0], index)
+        colour_of(body[0], index, kind)
         put(body, HEAD_SIZE, HEAD_SIZE)
     return make
+
+
+def crest_for(kind, part):
+    """The macaroni's crest is tucked under what's on its head, as it is in the game."""
+    name = {"hat": "crest_tucked_hat", "goggles": "crest_tucked_band", "earmuffs": "crest_tucked_band", "bare": "crest"}.get(part)
+    return name if name in penguin(kind) else None
 
 
 def make_worn(kind, part):
     def make():
         parts = penguin(kind)
-        things = facing(head_view(kind), parts["penguin"], parts[part])
+        shown = [parts[name] for name in (part, crest_for(kind, part)) if name in parts]
+        things = facing(head_view(kind), parts["penguin"], *shown)
         things[0].is_holdout = True
         put(things, HEAD_SIZE, HEAD_SIZE)
     return make
@@ -1155,27 +1273,18 @@ def daub():
 
 
 def make_coat(index):
-    """A thick daub of one body colour."""
+    """A thick daub of paint. Only its colour changes."""
     def make():
         size = COAT_SIZE
         P = grid(size, size, .28)
         X, Y = P
         q = size / 60
-        shapes = [
-            [(27, 33, 20, 16, .3), (41, 25, 13, 11, -.5), (16, 21, 9, 8, 0)],
-            [(31, 28, 23, 13, -.25), (22, 40, 12, 10, .4), (46, 36, 9, 10, .2)],
-            [(29, 30, 15, 22, .35), (41, 38, 13, 10, .6), (18, 17, 9, 9, 0)],
-            [(24, 36, 17, 14, -.5), (37, 25, 17, 12, .5), (48, 40, 7, 8, 0)],
-            [(34, 34, 19, 15, .6), (20, 26, 14, 12, -.3), (38, 14, 8, 7, .2)]]
-        d = np.full(X.shape, -99.0)
-        for cx, cy, rx, ry, turn in shapes[index]:
-            d = blend(d, ell(P, cx * q, cy * q, rx * q, ry * q, turn), 5)
-        d = d + 1.6 * (noise(X * .12, Y * .12, 90 + index) - .5)
-        # brush marks, going round a little
-        way = [.5, -.4, 1.1, .2, -.8][index]
-        along, across = X * math.cos(way) + Y * math.sin(way), -X * math.sin(way) + Y * math.cos(way)
-        across = across + 3 * np.sin(along * .07 + index)
-        marks = noise(along * .035, across * .42, 95 + index)
+        d = blend(ell(P, 29 * q, 31 * q, 21 * q, 18 * q, .25), ell(P, 36 * q, 27 * q, 16 * q, 15 * q, -.4), 6)
+        d = d + 2.0 * (noise(X * .09, Y * .09, 90) - .5)
+        # brush marks, going round a little. Every colour is this same daub
+        along, across = X * math.cos(.5) + Y * math.sin(.5), -X * math.sin(.5) + Y * math.cos(.5)
+        across = across + 3 * np.sin(along * .07)
+        marks = noise(along * .035, across * .42, 95)
         puff = np.sqrt(np.clip(1 - (1 - np.clip(d / 11, 0, 1)) ** 2, 0, 1))
         for _ in range(90):
             # the shapes meet in creases
@@ -1284,7 +1393,7 @@ pose_symbol("quick", 72, speed_lines((0, 18, 74), (0, 12, 54), (0, 16, 34)), ("w
 for kind_name in KINDS:
     for number in range(len(COLOURS)):
         PIECES["head_%s_%d" % (kind_name, number)] = (HEAD_SIZE, HEAD_SIZE, S, make_head(kind_name, number))
-    for part_name in HEADS + BODIES:
+    for part_name in HEADS + BODIES + (["bare"] if kind_name == "macaroni" else []):
         PIECES["on_%s_%s" % (kind_name, part_name)] = (HEAD_SIZE, HEAD_SIZE, S, make_worn(kind_name, part_name))
 for number in range(len(COLOURS)):
     PIECES["coat_%d" % number] = (COAT_SIZE, COAT_SIZE, S, make_coat(number))
@@ -1298,7 +1407,7 @@ for part_name in HEADS + BODIES:
 # the same as stage.gd's, so the game's penguin stands in the picture.
 
 FEET = -.7                  # the model's own height for the ground
-STAGE_HALF = 1.08           # half of what stage.gd fits in (its top and feet)
+STAGE_HALF = 1.26           # half of what stage.gd fits in (its top and feet)
 STAGE_LOW = -.10            # the bottom of that, under the feet
 STAGE_TURN = .32
 EYE = STAGE_LOW + STAGE_HALF
@@ -1426,7 +1535,7 @@ def beam(a, b, wide, deep, seed=0, material=None, rough=.05):
 def white():
     m = plain("deep_snow", rgb("f3f7ff"), .8)
     shade = next(k for k in m.node_tree.nodes if k.type == "BSDF_PRINCIPLED")
-    shade.inputs["Subsurface Weight"].default_value = .12
+    shade.inputs["Subsurface Weight"].default_value = .0
     # bluer than it is red, or shadows on it look pink
     shade.inputs["Subsurface Radius"].default_value = (.35, .6, 1.0)
     shade.inputs["Subsurface Scale"].default_value = .03
@@ -1497,7 +1606,7 @@ def shadow_penguin():
     thing = bpy.data.objects.new("shadow_penguin", penguin("ours")["penguin"].data)
     scene.collection.objects.link(thing)
     # the model faces +y, and here we're on the -y side
-    thing.matrix_world = Matrix.Translation((0, 0, .05 - FEET)) @ Matrix.Rotation(math.pi + STAGE_TURN, 4, "Z")
+    thing.matrix_world = Matrix.Translation((0, 0, .10 - FEET)) @ Matrix.Rotation(math.pi + STAGE_TURN, 4, "Z")
     thing.visible_camera = False
     return thing
 
@@ -1877,11 +1986,15 @@ def render(name, shelf_x):
 
 
 def pack():
-    """Trims each picture, then puts them on shelves, tallest first."""
+    """Trims each picture, then packs them, tallest first."""
     found = []
     for name, (w, h, scale, _) in PIECES.items():
         pixels = tidy(name, read_png(os.path.join(CACHE, name + ".png")), scale)
         solid = pixels[..., 3] > .012
+        if not solid.any():
+            # such as the emperor's cape, which is too low to show with its head
+            print("nothing to see:", name)
+            continue
         rows, cols = np.nonzero(solid.any(1))[0], np.nonzero(solid.any(0))[0]
         y0, y1, x0, x1 = rows[0], rows[-1] + 1, cols[0], cols[-1] + 1
         if name.startswith("cord_") or name.startswith("wall_"):
@@ -1889,29 +2002,26 @@ def pack():
         if name.startswith("wall_"):
             y0, y1 = 0, pixels.shape[0]
         found.append((name, pixels[y0:y1, x0:x1], x0 / scale, y0 / scale, w, h, scale))
-    found.sort(key=lambda f: -f[1].shape[0])
-    pages, table, shelves = [], {}, []
+    # the race's own pieces first, so they share one atlas
+    first_ = ("place", "p_", "lap", "pause", "action", "item", "dish", "knob", "mark_", "n_", "b_", "cord_", "head_", "on_", "dot", "snow_", "key", "block_d",
+              "i_pause", "i_tuck", "i_jump", "i_dive", "i_trick", "i_lost", "i_link", "i_bubble", "i_flag")
+    found.sort(key=lambda f: (not f[0].startswith(first_), -f[1].shape[0]))
+    pages, table = [], {}
     for name, pic, ox, oy, w, h, scale in found:
         ph, pw = pic.shape[0] + PAD * 2, pic.shape[1] + PAD * 2
         spot = None
-        for shelf in shelves:
-            if shelf["h"] >= ph and shelf["x"] + pw <= ATLAS and ph > shelf["h"] * .55:
-                spot = shelf
+        # as high up as it fits, on the first picture with room. "tops" is how far down each
+        # column is filled
+        for page in range(len(pages) + 1):
+            if page == len(pages):
+                pages.append({"tops": np.zeros(ATLAS, int), "pixels": np.zeros((ATLAS, ATLAS, 4), np.float32)})
+            tops = pages[page]["tops"]
+            best = min(((int(tops[x0:x0 + pw].max()), x0) for x0 in range(0, ATLAS - pw + 1, 4)))
+            if best[0] + ph <= ATLAS:
+                spot = {"page": page, "y": best[0], "x": best[1]}
+                tops[best[1]:best[1] + pw] = best[0] + ph
                 break
-        if spot is None:
-            for shelf in shelves:
-                if shelf["h"] >= ph and shelf["x"] + pw <= ATLAS:
-                    spot = shelf
-        if spot is None:
-            page = next((n for n, p in enumerate(pages) if p["y"] + ph <= ATLAS), None)
-            if page is None:
-                pages.append({"y": 0, "pixels": np.zeros((ATLAS, ATLAS, 4), np.float32)})
-                page = len(pages) - 1
-            spot = {"page": page, "y": pages[page]["y"], "h": ph, "x": 0}
-            pages[page]["y"] += ph
-            shelves.append(spot)
         x, y = spot["x"] + PAD, spot["y"] + PAD
-        spot["x"] += pw
         sheet = pages[spot["page"]]["pixels"]
         sheet[y:y + pic.shape[0], x:x + pic.shape[1]] = pic
         if name.startswith("cord_") or name.startswith("wall_"):
@@ -1922,7 +2032,7 @@ def pack():
         table[name] = (spot["page"], x, y, pic.shape[1], pic.shape[0], round(ox, 3), round(oy, 3), round(w, 3), round(h, 3), scale)
     tall = []
     for n, page in enumerate(pages):
-        height = min(ATLAS, int(math.ceil(page["y"] / 256) * 256))
+        height = min(ATLAS, int(math.ceil(page["tops"].max() / 128) * 128))
         tall.append(height)
         write_png(os.path.join(OUT, "atlas_%d.png" % n), page["pixels"][:height])
         print("atlas_%d: %d x %d, %.1f MB, %.0f%% full" % (n, ATLAS, height, ATLAS * height * 4 / 1048576,
@@ -1941,6 +2051,8 @@ def pack():
         f.write("\n".join(lines))
 
 
+for old_name in RETIRED:
+    PIECES.pop(old_name, None)
 shelf = 0.0
 drawn = 0
 for piece_name in list(PIECES):

@@ -11,7 +11,8 @@ const Kit := preload("res://scripts/ui/kit.gd")
 @export var start_turn := PI + 0.32
 ## The lowest and highest things to fit in: its feet, and its hat if it has one (metres).
 @export var feet := -0.80
-@export var top := 1.36
+## (the emperor is the tallest: 1.62 with its hat on)
+@export var top := 1.72
 ## Fits the model as it's dressed, instead of leaving room for a hat.
 @export var snug := false
 

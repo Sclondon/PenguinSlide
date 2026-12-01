@@ -2,7 +2,7 @@ extends "res://scripts/ui/button.gd"
 ## A row in a list: a place, a head, a name, then a time, points or symbols. Call still()
 ## if it isn't for pressing.
 
-var lead := ""
+var lead := 0
 var look := {}
 ## A smaller second line, under the name.
 var note := ""
@@ -28,7 +28,7 @@ func still() -> void:
 
 
 func fill(data: Dictionary) -> void:
-	lead = str(data.get("lead", ""))
+	lead = int(data.get("lead", 0))
 	look = data.get("look", {})
 	text = ""
 	_name = str(data.get("name", ""))
@@ -50,9 +50,9 @@ func _paint_row(_on: Control) -> void:
 	var left := -size.x * 0.5 + 12.0 * u
 	var right := size.x * 0.5 - 17.0 * u
 	var ink := Kit.PALE if board == "row_a" else Kit.DARK
-	if lead != "":
-		Kit.number(self, lead, Vector2(left + 14.0 * u, -2.0 * u), tall * 0.60)
-		left += 32.0 * u
+	if lead > 0:
+		Kit.place(self, lead, Vector2(left + tall * 0.42, -2.0 * u), tall * 0.64)
+		left += tall * 0.92
 	if not look.is_empty():
 		Kit.face(self, look, Vector2(left + tall * 0.30, tall * 0.02), tall * 0.50)
 		left += tall * 0.68

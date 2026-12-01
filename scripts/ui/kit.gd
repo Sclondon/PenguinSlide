@@ -139,6 +139,19 @@ static func number(on: CanvasItem, text: String, middle: Vector2, tall: float, t
 		x += across - lap
 
 
+## A finishing place, such as 1st, `tall` high. 1st, 2nd and 3rd are gilded.
+static func place(on: CanvasItem, number_now: int, middle: Vector2, tall: float, tint := Color.WHITE) -> void:
+	if Atlas.PIECES.has("p_%d" % number_now):
+		piece(on, "p_%d" % number_now, middle, tall / 72.0, tint)
+	else:
+		number(on, str(number_now), middle, tall * 0.94, tint)
+
+
+## The place sign's board for a place.
+static func place_board(number_now: int) -> String:
+	return {1: "place_gold", 2: "place_silver", 3: "place_bronze"}.get(number_now, "place")
+
+
 static func number_width(text: String, tall: float) -> float:
 	var wide := 5.0
 	for letter in text:
@@ -191,10 +204,14 @@ static func face(on: CanvasItem, look: Dictionary, middle: Vector2, wide: float,
 		piece(on, "dot", middle + Vector2(0.0, 0.5 * scale), (wide + 9.0 * scale) / 20.3, rim)
 	piece(on, "head_%s_%d" % [kind, clampi(int(look.get("colour", 0)), 0, 4)], at, scale)
 	if plain:
+		if Atlas.PIECES.has("on_%s_bare" % kind):
+			piece(on, "on_%s_bare" % kind, at, scale)
 		return
-	for part: String in [look.get("body", ""), look.get("head", "")]:
+	# "bare" is what shows with nothing on the head: the macaroni's crest
+	var on_head: String = look.get("head", "")
+	for part: String in [look.get("body", ""), on_head if on_head != "" else "bare"]:
 		var name := "on_%s_%s" % [kind, part]
-		if part != "" and Atlas.PIECES.has(name):
+		if Atlas.PIECES.has(name):
 			piece(on, name, at, scale)
 
 
@@ -255,7 +272,19 @@ static func _sides(points: PackedVector2Array) -> PackedVector2Array:
 ## wrapping it round something.
 static func cord(on: CanvasItem, name: String, path: PackedVector2Array, across: float, part := 1.0) -> void:
 	var p: Array = Atlas.PIECES[name]
-	var points := walk(path, across * float(p[3]) / float(p[4]) / 8.0, part)
+	var gap := across * float(p[3]) / float(p[4]) / 8.0
+	var all := walk(path, gap)
+	if all.size() < 2 or part <= 0.0:
+		return
+	# whole stitches, then a part of one, so it changes length smoothly
+	var long := (all.size() - 1) * clampf(part, 0.0, 1.0)
+	var whole_ones := int(long)
+	var last := long - whole_ones
+	var points := all.slice(0, whole_ones + 1)
+	if last > 0.01 and whole_ones + 1 < all.size():
+		points.append(all[whole_ones].lerp(all[whole_ones + 1], last))
+	else:
+		last = 1.0
 	if points.size() < 2:
 		return
 	var page := PAGES[p[0]]
@@ -269,7 +298,8 @@ static func cord(on: CanvasItem, name: String, path: PackedVector2Array, across:
 	for k in points.size() - 1:
 		# 8 stitches for each repeat of the picture, so it never runs off its end
 		var u0 := (float(p[1]) + float(p[3]) * float(k % 8) / 8.0) / whole.x
-		var u1 := (float(p[1]) + float(p[3]) * float(k % 8 + 1) / 8.0) / whole.x
+		var much := last if k == points.size() - 2 else 1.0
+		var u1 := (float(p[1]) + float(p[3]) * (float(k % 8) + much) / 8.0) / whole.x
 		var n := corners.size()
 		corners.append_array([points[k] + side[k] * across * 0.5, points[k + 1] + side[k + 1] * across * 0.5,
 				points[k + 1] - side[k + 1] * across * 0.5, points[k] - side[k] * across * 0.5])
