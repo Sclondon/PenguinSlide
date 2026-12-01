@@ -125,7 +125,7 @@ Everything is built in code; `scenes/main.tscn` is just `scripts/main.gd`, and
   new press earns the landing bonus: before that, tiny skips gave half the advantage.
   `hold_now` in `race.gd` is when to hold; the computer racers and the button's glow use it.
 - `scripts/bot_names.gd`: the computer racers' names, only ever for show.
-- `scripts/looks.gd`: what a penguin can look like, and the short look ids. `scripts/wardrobe.gd`: the wardrobe screen.
+- `scripts/looks.gd`: what a penguin can look like, and the short look ids. The wardrobe screen is `scripts/ui/wardrobe.gd`.
 - `shaders/flash.gdshader`: the flash. A penguin only wears it while it is protected, so the normal materials have no discard. One program for the body and all the clothes; each penguin has its own amount (an instance uniform). `safe_left` in `penguin.gd` is the only thing that decides who is protected, and `penguin_look.gd` draws from it. Keep it at 3 flashes a second or fewer: `flash_test` measures it.
 - `scripts/warmup.gd`: draws everything once behind a plain cover as the game opens, so a browser compiles nothing in a race. What it draws must be in view on an upright phone, or it isn't drawn at all.
 - `scripts/penguin.gd`: the slide physics, the button and the speed rules.
@@ -166,7 +166,7 @@ Everything is built in code; `scenes/main.tscn` is just `scripts/main.gd`, and
   also makes `ice_skin.png`, which isn't used. `scenes/retired/` holds the first
   placeholder penguin: kept, unused, not exported.
 - `scripts/net.gd`, `scripts/netsync.gd`: the room connection, and what the copies send each other.
-- `scripts/touch_pad.gd`: where the on-screen controls are and the fingers on them; it draws nothing. `scripts/hud.gd`: draws the race display and those controls (plain placeholders). `scripts/menus.gd`: every other screen.
+- `scripts/ui/`: every screen, and how to rebuild its pieces (see its README). `scripts/hud.gd` connects the race screen and `scripts/menus.gd` the rest. `scripts/features.gd` switches on what isn't ready yet. Nobody can choose their name: the site calls `main.set_account_name()`, and until then they're "Guest". `touch_pad.gd` and `wardrobe.gd` are retired.
 - `scripts/chase_cam.gd`, `scripts/world.gd`, `scripts/sfx.gd`, `scripts/mats.gd`: camera; sky, sea, clouds, icebergs; sound (synthesised, no audio files); materials.
 - `scripts/ocean.gd`, `cloud_field.gd`, `iceberg*.gd`, `shaders/`: the prototype's sea, clouds and icebergs, and the ice and snow shaders (one each, shared by every material in `mats.gd`, reading one small noise texture).
 
@@ -187,6 +187,8 @@ Everything is built in code; `scenes/main.tscn` is just `scripts/main.gd`, and
     "$G" --headless --path . -s res://tests/looks_test.gd                    # all 80 looks, old and bad ids
     "$G" --headless --fixed-fps 60 --path . -s res://tests/hands_off_test.gd # no steering, stick held left, button mashing
     "$G" --path . -s res://tests/shots.gd -- <out dir> [390x844] [--touch] [course]   # screenshots (needs a window)
+    "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tests/ui_game_test.gd   # a trip through the real screens (needs a window)
+    "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tests/ui_test.gd   # every UI screen on its own (needs a window)
 
 Online needs a rooms server. To test without the live one, run the site's route locally (a
 checkout of scareathon-v3 with `npm ci` done in `server/`), then the two-copy test:
@@ -201,7 +203,7 @@ Web build (GitHub Pages would serve `build/`):
     node tools/serve.mjs 8795        # http://127.0.0.1:8795/ (add ?server=http://127.0.0.1:3112 for a local relay)
 
 A test that hits a script error never quits, so run them with a timeout and read the log.
-Other flags: `--touch` (or `?touch`) shows the touch pad, `?name=...` sets the player's name.
+Other flags: `--touch` (or `?touch`) uses phone sizes on a wide screen.
 If the packets in `netsync.gd`, the courses or the race rules change, bump its `PROTOCOL` (5 for version 5, not published yet; the live version 4 is 4).
 
 ## The dev page
@@ -220,7 +222,7 @@ update it: `godot --headless --export-pack "Dev" dev/dev.pck && node tools/make_
   `flip_rate` and `land_tolerance` set how hard a flip is; `land_kick`, `flip_kick`,
   `bank_accel`, `slipstream_accel` and `fish_kick` are what each trick pays. Slipstream
   distances and pickup reach are at the top of `race.gd`, the camera's in `chase_cam.gd`, the
-  on-screen controls' sizes in `touch_pad.gd`, the computer racers' levels in `ai_brain.gd`.
+  on-screen controls' sizes in `scripts/ui/`, the computer racers' levels in `ai_brain.gd`.
 - Getting up and going down have gaps between them (the "Getting up and down" exports in
   `penguin.gd`), so a penguin can't flicker at the edges. Ground that can be walked on but
   is too steep to get up on always slides (see `_slide`): its full friction used to hold a
