@@ -186,7 +186,7 @@ func set_level(value: String) -> void:
 
 func _ensure_course(id: String) -> void:
 	if course != null and course.id == id:
-		for group: Array in [course.fish, course.snowmen]:
+		for group: Array in [course.fish, course.snowballs, course.snowmen]:
 			for item: Dictionary in group:
 				item["back"] = 0.0
 				(item["node"] as Node3D).visible = true
@@ -247,8 +247,7 @@ func _start_demo() -> void:
 	_new_race(grid, -1, true, true, "normal")
 	race.start_countdown(1.2)
 	hud.visible = false
-	cam.distance = 15.0
-	cam.height = 6.5
+	cam.demo = true
 
 
 func show_title() -> void:
@@ -280,8 +279,7 @@ func start_solo() -> void:
 	_new_race(grid, int(me["id"]), true, true, level)
 	race.start_countdown(3.9)
 	hud.visible = true
-	cam.distance = 7.2
-	cam.height = 2.3
+	cam.demo = false
 	menus.show_screen("")
 
 
@@ -303,8 +301,7 @@ func begin_online_race(message: Dictionary) -> void:
 	online = true
 	race.event.connect(sync.on_race_event)
 	hud.visible = true
-	cam.distance = 7.2
-	cam.height = 2.3
+	cam.demo = false
 	menus.show_screen("")
 
 
@@ -340,11 +337,19 @@ func notice(text: String) -> void:
 
 func set_paused(on: bool) -> void:
 	paused = on
+	hud.pad.clear()
 	controls.enabled = not on
 	# a room's race doesn't stop for anyone; alone, the world does
 	get_tree().paused = on and not online and not net.active()
 	if menus:
 		menus.show_screen("pause" if on else ("" if state == "race" else menus.screen))
+
+
+## Back onto the middle of the track, from the pause menu.
+func reset_racer() -> void:
+	set_paused(false)
+	if race != null:
+		race.reset_mine()
 
 
 func restart_race() -> void:
@@ -371,17 +376,13 @@ func _on_race_event(kind: String, data: Dictionary) -> void:
 	sfx.play_event(kind)
 	match kind:
 		"count":
-			hud.flash(str(int(data["n"])), 0.8, Color(1, 0.9, 0.3))
+			hud.flash(str(int(data["n"])), 0.8, Color.WHITE)
 		"go":
-			hud.flash("GO!", 1.0, Color(0.4, 1.0, 0.5))
-		"checkpoint":
-			hud.flash("CHECKPOINT %d/3" % int(data["index"]), 1.2, Color(1, 0.85, 0.3), true)
-		"respawn":
-			hud.flash("BACK ON TRACK", 1.0, Color(0.8, 0.9, 1.0), true)
+			hud.flash("GO", 0.8, Color.WHITE)
 		"finish":
 			if int(data["id"]) == race.my_id:
 				var place := int(data["place"])
-				hud.flash("FINISH!  %s" % Hud.ordinal(place), 3.0, Color(1, 0.9, 0.3))
+				hud.flash(Hud.ordinal(place), 3.0, Color.WHITE)
 				cam.follow(race.mine()["node"], true)
 				_record_best(float(data["time"]))
 		"over":

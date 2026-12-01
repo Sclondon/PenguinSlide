@@ -28,9 +28,9 @@ func _initialize() -> void:
 		var ok := closest > 70.0
 		if not ok:
 			bad += 1
-		print("%s  %s: %d m, drop %d m, %d fish, %d pads, %d snowmen, %d ramps, built in %d ms; closest pass %d m (%s)" % [
+		print("%s  %s: %d m, drop %d m, %d fish, %d snowballs, %d pads, %d snowmen, %d ramps, built in %d ms; closest pass %d m (%s)" % [
 			"PASS" if ok else "FAIL", id, int(course.race_length), int(course.centers[0].y - course.centers[course.count - 1].y),
-			course.fish.size(), course.pads.size(), course.snowmen.size(), course.ramps.size(), took, int(closest), where])
+			course.fish.size(), course.snowballs.size(), course.pads.size(), course.snowmen.size(), course.ramps.size(), took, int(closest), where])
 		course.free()
 	print("COURSES: ", "ALL PASS" if bad == 0 else "%d FAILED" % bad)
 	quit(bad)

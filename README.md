@@ -6,18 +6,23 @@ GDScript, Compatibility renderer (it is played as a web build), Jolt physics.
 
 ## The race
 
-- Slide down the trough; the first over the FINISH line wins. Three checkpoints on the way.
-- The penguin paddles by itself, so the only thing you must do is steer. Walls bank you
-  round the bends; a fence you can't see keeps you on the course.
-- Fish float in rows. You can hold three. Spend one on a **boost**, or on a **snowball**
-  that runs down the track ahead of you and spins out whoever it hits.
-- Orange chevrons are boost pads. Ramps throw you into the air. Snowmen spin you out.
-- Once the first racer is home the rest have 40 seconds. Whoever is still out did not finish.
+- First over the FINISH line wins. You always move forward; you steer, and use one button:
+  - **hold on the ice**: tuck (faster, less grip); **let go**: jump
+  - **hold in the air**: flip; let go before landing
+- Speed comes from riding high on the outside wall of a bend, from close behind a rival, and
+  from clean landings (more with flips; a short hop pays little). A flip still turning at the
+  landing costs speed. Streaks at the edge of the screen show when you are gaining.
+- A fish is a small boost straight away. Snowballs are picked up from the ice, one at a time,
+  and thrown down the track: they spin out whoever they hit. Snowmen spin you out too.
+- Orange chevrons are boost pads. Ramps give the longest jumps.
+- A paddle gets a slow penguin moving again, and a fence you can't see keeps everyone on the
+  course. A penguin that is off the course or stuck is put back.
+- Once the first racer is home the rest have 40 seconds.
 
-Three courses: **Bunny Hill** (1.1 km, wide and gentle), **Glacier Gulch** (1.5 km,
-switchbacks), **Summit Plunge** (1.9 km, steep and narrow). Three levels of rival: easy,
-normal, hard. Computer racers ease off when they are well ahead of the players and dig in
-when behind, more so on easy.
+Three courses: **Bunny Hill** (1.6 km, wide and gentle), **Glacier Gulch** (1.5 km,
+switchbacks), **Summit Plunge** (1.9 km, steep and narrow). A race takes 60 to 90 seconds.
+Three levels of rival. Computer racers use the same button and the same rules; they ease off
+when well ahead of the players and dig in when behind, more so on easy.
 
 ## Online
 
@@ -33,9 +38,11 @@ How it works: every copy of the game runs its own penguin and tells the others w
 15 times a second; the others draw it carrying on at its last speed, eased, so it moves
 smoothly. The host's copy also runs the computer racers, calls the start and collects the
 results, so everyone sees the same table. Race time is each copy's own, counted from its own
-GO, so a slow connection costs nobody time. Fish, snowmen and snowballs live in track
-coordinates (metres along, metres across), which every copy works out the same way, so only
-"a snowball was thrown" has to be sent.
+GO, so a slow connection costs nobody time. Fish, snowballs and snowmen live in track
+coordinates (metres along, metres across), which every copy works out the same way. The copy
+that runs a racer decides what that racer picks up or is hit by and tells the others, so a
+thing goes away for everyone or for no one (two racers reaching one thing within the network
+delay can both get it). Tucks, flips, speed and a held snowball travel in the state packets.
 
 The Scareathon server only keeps the room and passes packets along
 (`server/routes/penguins.js` and `server/penguins/rooms.js` in scareathon-v3). WebSocket
@@ -49,19 +56,16 @@ only, so it is the same in a browser.
 
 ## Controls
 
-| | keyboard | gamepad | touch |
+| | on screen (touch or mouse) | keyboard | gamepad |
 |---|---|---|---|
-| steer | A/D or arrows | left stick | drag on the left half |
-| brake | S or down | stick back | pull the drag down |
-| jump | Space | A | JUMP |
-| boost (a fish) | Shift or Enter | X or right trigger | BOOST |
-| snowball (a fish) | E, F or Ctrl | B or right bumper | THROW |
-| back on track | R | Back | |
-| pause / menu | Esc or P | Start | the pause button |
-| look sideways | | right stick | |
+| steer | drag sideways, starting anywhere on the left half | A/D or arrows | left stick |
+| tuck, jump, flip | the big button | Space | A |
+| throw a snowball | the snowball, only while you hold one | E, F or Ctrl | B or right bumper |
+| pause | the pause button | Esc or P | Start |
 
-Menus work with a mouse, touch, or the arrows / d-pad and Enter / A. Upright phones get a
-tall canvas so text stays readable; the touch pad appears at the first touch.
+Putting yourself back on the track is in the pause menu. A finger that slides off the big
+button, a pause, or the window losing focus lets go of everything without a jump. Menus work
+with a mouse, touch, or the arrows / d-pad and Enter / A. Upright phones get a tall canvas.
 
 ## Layout
 
@@ -70,19 +74,21 @@ Everything is built in code; `scenes/main.tscn` is just `scripts/main.gd`, and
 
 - `scripts/main.gd`: the screens and the loop (title, online, lobby, race, results).
 - `scripts/courses.gd`: **the courses as tables**: segments of [length, turn, slope], ramps. Start here to add one.
-- `scripts/course.gd`: builds a course from its table: the trough, banks, fences, the mountain, gates, flags, fish, pads, snowmen. Answers "where on the track is this point?".
+- `scripts/course.gd`: builds a course from its table: the trough, banks, fences, the mountain, gates, flags, fish, snowballs, pads, snowmen. Answers "where on the track is this point?".
 - `scripts/race.gd`: one race: racers, places, countdown, checkpoints, finish, respawns, snowballs, results.
-- `scripts/penguin.gd`: the slide physics and the penguin's looks. Driven by `controls.gd` (the player), `ai_brain.gd` (the computer) or reports from another machine.
+- `scripts/penguin.gd`: the slide physics, the button and the speed rules.
+- `scripts/penguin_look.gd`: how a penguin looks, with `scenes/Penguin.tscn`; nothing else touches its meshes, so a new model only changes these two. The physics is driven by `controls.gd` (the player), `ai_brain.gd` (the computer) or reports from another machine.
 - `scripts/net.gd`, `scripts/netsync.gd`: the room connection, and what the copies send each other.
-- `scripts/hud.gd`: place, clock, minimap, fish, and the touch pad. `scripts/menus.gd`: every other screen.
+- `scripts/touch_pad.gd`: where the on-screen controls are and the fingers on them; it draws nothing. `scripts/hud.gd`: draws the race display and those controls (plain placeholders). `scripts/menus.gd`: every other screen.
 - `scripts/chase_cam.gd`, `scripts/world.gd`, `scripts/sfx.gd`, `scripts/mats.gd`: camera; sky, sea, clouds, icebergs; sound (synthesised, no audio files); materials.
-- `scripts/ocean.gd`, `cloud_field.gd`, `iceberg*.gd`, `shaders/`: the prototype's sea, clouds, icebergs and ice/snow shaders, unchanged.
+- `scripts/ocean.gd`, `cloud_field.gd`, `iceberg*.gd`, `shaders/`: the prototype's sea, clouds and icebergs, and the ice and snow shaders (one each, shared by every material in `mats.gd`, reading one small noise texture).
 
 ## Commands
 
     G="C:/Program Files (x86)/Steam/steamapps/common/Godot Engine/godot.windows.opt.tools.64.exe"
 
     "$G" --path .                                                           # play
+    # add --audio-driver Dummy to every check
     "$G" --headless --path . -s res://tests/parse_check.gd                   # every script loads
     "$G" --headless --path . -s res://tests/course_check.gd                  # every course builds and never crosses itself
     "$G" --headless --fixed-fps 60 --path . -s res://tests/solo_test.gd -- glacier hard    # a whole race alone (course, level)
@@ -103,14 +109,17 @@ Web build (GitHub Pages would serve `build/`):
 
 A test that hits a script error never quits, so run them with a timeout and read the log.
 Other flags: `--touch` (or `?touch`) shows the touch pad, `?name=...` sets the player's name.
-If the packets in `netsync.gd` change, bump its `PROTOCOL`.
+If the packets in `netsync.gd`, the courses or the race rules change, bump its `PROTOCOL` (now 2).
 
 ## Notes for whoever tunes it
 
-- The feel is in the `@export`s at the top of `penguin.gd`: `gravity`, `ice_friction` (a
-  coefficient: slide deceleration is mu * g * cos slope), `drag` (sets the top speed a slope
-  gives), `turn_rate`, `steer_limit_deg` (how far the stick can point you off the track's
-  direction; it is why holding the stick over never turns you round), boost and jump.
+- The feel is in the `@export`s at the top of `penguin.gd`: `drag` sets the top speed a
+  slope gives; `tuck_drag` and `tuck_turn` are what a tuck gives and costs; `jump_height`,
+  `flip_rate` and `land_tolerance` set how hard a flip is; `land_kick`, `flip_kick`,
+  `bank_accel`, `slipstream_accel` and `fish_kick` are what each trick pays. Slipstream
+  distances and pickup reach are at the top of `race.gd`, the camera's in `chase_cam.gd`, the
+  on-screen controls' sizes in `touch_pad.gd`, the computer racers' levels in `ai_brain.gd`.
+- Letting go of a tuck always jumps. Sliding the finger off the button ends it without one.
 - A course must not pass within 70 m of itself seen from above: the mountain under the
   higher stretch would bury the lower. `course_check.gd` checks. Put ramps on straights.
 - Penguins are on physics layer 2, the world on 1, the unseen fences on 3 (value 4). Only
@@ -122,11 +131,14 @@ If the packets in `netsync.gd` change, bump its `PROTOCOL`.
 ## Not there yet
 
 - No music; sounds are synthesised beeps and hisses.
+- The penguins, the race display and the menus are placeholders, to be replaced from the
+  concept pictures. The three courses look alike, with no shortcuts.
 - The penguin has poses, not animation.
 - Online: no rejoining after a page reload (a new page is a new player), no chat, no
   spectator camera for someone who joins mid-race (they wait in the lobby).
 - Nothing is sent to the arcade (no scores, no username from the site).
-- Balance is tuned against the computer driving, not against people.
+- Balance is tuned against the computer driving, not against people, and no real phone has
+  been tried.
 
 The first commit in this repository is the sandbox prototype this was built from (an island
 playground with walk/slide/dive, growing snowballs and an ENet lobby).

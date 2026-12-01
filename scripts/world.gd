@@ -14,10 +14,10 @@ var _clouds: MultiMeshInstance3D
 
 func _ready() -> void:
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.3, 0.55, 0.88)
-	sky_material.sky_horizon_color = Color(0.75, 0.85, 0.95)
-	sky_material.ground_bottom_color = Color(0.75, 0.89, 0.99)
-	sky_material.ground_horizon_color = Color(0.84, 0.95, 0.98)
+	sky_material.sky_top_color = Color(0.34, 0.5, 0.78)
+	sky_material.sky_horizon_color = Mats.HORIZON
+	sky_material.ground_bottom_color = Color(0.72, 0.72, 0.86)
+	sky_material.ground_horizon_color = Mats.HORIZON
 	var sky := Sky.new()
 	sky.sky_material = sky_material
 	var environment := Environment.new()
@@ -27,7 +27,7 @@ func _ready() -> void:
 	environment.ambient_light_energy = 0.5
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_light_color = Color(0.75, 0.85, 0.95)
+	environment.fog_light_color = Mats.HORIZON
 	environment.fog_density = 1.0
 	environment.fog_sky_affect = 0.0
 	environment.fog_depth_begin = 500.0
@@ -37,8 +37,11 @@ func _ready() -> void:
 	add_child(holder)
 
 	var sun := DirectionalLight3D.new()
-	sun.transform = Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, -0.834, -0.551), Vector3(0, 0.551, -0.834)), Vector3.ZERO)
-	sun.light_energy = 0.85
+	sun.basis = Basis.looking_at(-Mats.TO_SUN, Vector3.UP)
+	sun.light_color = Color(1.0, 0.82, 0.6)
+	sun.light_energy = 1.1
+	# a low sun ahead would white out the ice
+	sun.light_specular = 0.15
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 140.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL

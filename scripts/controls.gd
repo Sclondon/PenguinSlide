@@ -1,28 +1,43 @@
 extends Node
-## The player's input, from whatever they are holding: keyboard, gamepad, or the touch
-## pad (scripts/touch_pad.gd writes into `touch_*`). A penguin asks for one frame of intent
-## with poll(), the same shape the computer racers produce.
+## The player's input: keyboard, gamepad, and the on-screen controls (scripts/touch_pad.gd
+## writes into `touch_*`). A penguin asks for one step of intent with poll(), the same shape
+## the computer racers produce: {steer -1..1, action (held), throw, cancel}.
 ##
-##   steer   A/D, arrows, left stick, touch drag        brake   S, down, stick back
-##   jump    Space, pad A                               boost   Shift, Enter, pad X or RT
-##   throw   E, F, Ctrl, pad B or RB                    reset   R, pad Back
+##   steer   A/D, arrows, left stick      snowball   E, F, Ctrl, pad B or RB
+##   action  Space, pad A                 pause      Esc, P, pad Start
+##
+## `cancel` means the button was let go of by something other than the player (a finger
+## slid off, a pause, the window lost focus): the hold ends without a jump.
 
-var touch_move := Vector2.ZERO
-var touch_jump := false
-var touch_boost := false
+var touch_steer := 0.0
+var touch_action := false
+## A tap that begins and ends between two physics steps still counts.
+var touch_tap := false
 var touch_throw := false
-var touch_reset := false
 ## Off while a menu is up.
-var enabled := true
+var enabled := true:
+	set(value):
+		enabled = value
+		release_all()
+
+var _cancel := false
+## After a cancel, a button still held down does nothing until it is let go.
+var _blocked := false
 
 
 func _ready() -> void:
-	_action("boost", [KEY_SHIFT, KEY_ENTER], [JOY_BUTTON_X], [JOY_AXIS_TRIGGER_RIGHT])
-	_action("throw", [KEY_E, KEY_F, KEY_CTRL], [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER], [])
-	_action("pause", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START], [])
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_action("throw", [KEY_E, KEY_F, KEY_CTRL], [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER])
+	_action("pause", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START])
 
 
-func _action(action: String, keys: Array, buttons: Array, axes: Array) -> void:
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT \
+			or what == NOTIFICATION_APPLICATION_PAUSED:
+		release_all()
+
+
+func _action(action: String, keys: Array, buttons: Array) -> void:
 	if InputMap.has_action(action):
 		InputMap.erase_action(action)
 	InputMap.add_action(action, 0.4)
@@ -34,36 +49,39 @@ func _action(action: String, keys: Array, buttons: Array, axes: Array) -> void:
 		var event := InputEventJoypadButton.new()
 		event.button_index = button as JoyButton
 		InputMap.action_add_event(action, event)
-	for axis: int in axes:
-		var event := InputEventJoypadMotion.new()
-		event.axis = axis as JoyAxis
-		event.axis_value = 1.0
-		InputMap.action_add_event(action, event)
+
+
+## Lets go of everything, without a jump.
+func release_all() -> void:
+	touch_steer = 0.0
+	touch_throw = false
+	cancel_action()
+
+
+## Lets go of the action button, without a jump.
+func cancel_action() -> void:
+	touch_action = false
+	touch_tap = false
+	_cancel = true
 
 
 func poll() -> Dictionary:
 	if not enabled:
-		_clear_touch()
-		return {}
-	# There is no "forward": the penguin paddles by itself. Back is the brake.
-	var steer := Input.get_axis("move_left", "move_right")
-	var brake := Input.get_action_strength("move_back")
-	var move := Vector2(steer, brake) + touch_move
-	move.x = clampf(move.x, -1.0, 1.0)
-	move.y = clampf(move.y, 0.0, 1.0)
+		return {"cancel": true}
+	var held := Input.is_action_pressed("jump") or Input.is_action_just_pressed("jump") or touch_action or touch_tap
+	var cancelled := _cancel
+	if _cancel:
+		_cancel = false
+		_blocked = held
+	if _blocked:
+		_blocked = held
+		held = false
 	var cmd := {
-		"move": move,
-		"jump": Input.is_action_just_pressed("jump") or touch_jump,
-		"boost": Input.is_action_just_pressed("boost") or touch_boost,
+		"steer": clampf(Input.get_axis("move_left", "move_right") + touch_steer, -1.0, 1.0),
+		"action": held,
 		"throw": Input.is_action_just_pressed("throw") or touch_throw,
-		"reset": Input.is_action_just_pressed("reset") or touch_reset,
+		"cancel": cancelled,
 	}
-	_clear_touch()
-	return cmd
-
-
-func _clear_touch() -> void:
-	touch_jump = false
-	touch_boost = false
+	touch_tap = false
 	touch_throw = false
-	touch_reset = false
+	return cmd

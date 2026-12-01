@@ -10,9 +10,9 @@ SERVER="${1:-http://127.0.0.1:3112}"
 OUT="${TEMP:-/tmp}"
 CODE_FILE="$OUT/penguins_room_$RANDOM.txt"
 
-timeout 330 "$GODOT" --headless --path . -s res://tests/online_test.gd -- host "$CODE_FILE" "--server=$SERVER" > "$OUT/penguins_host.log" 2>&1 &
+timeout 330 "$GODOT" --headless --audio-driver Dummy --path . -s res://tests/online_test.gd -- host "$CODE_FILE" "--server=$SERVER" > "$OUT/penguins_host.log" 2>&1 &
 sleep 1
-timeout 330 "$GODOT" --headless --path . -s res://tests/online_test.gd -- guest "$CODE_FILE" "--server=$SERVER" > "$OUT/penguins_guest.log" 2>&1
+timeout 330 "$GODOT" --headless --audio-driver Dummy --path . -s res://tests/online_test.gd -- guest "$CODE_FILE" "--server=$SERVER" > "$OUT/penguins_guest.log" 2>&1
 wait
 grep -ahE "PASS|FAIL|ONLINE|RESULTS|ERROR|at:" "$OUT/penguins_host.log" "$OUT/penguins_guest.log"
 HOST_RESULTS="$(grep -a "RESULTS 1:" "$OUT/penguins_host.log")"

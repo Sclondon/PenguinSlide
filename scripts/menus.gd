@@ -257,18 +257,14 @@ func _build_title() -> void:
 	colour.tooltip_text = "Scarf colour"
 	_add(_row([colour, name_button]))
 	_add(_picker(_course_line(main.course_id), _step_course))
-	var def: Dictionary = Courses.get_course(main.course_id)
-	var blurb := str(def["blurb"])
 	if main.best_times.has(main.course_id):
-		blurb += "   Best " + Hud.clock_text(float(main.best_times[main.course_id]))
-	_add(_label(blurb, 20, Color(0.75, 0.88, 1.0)))
+		_add(_label("Best " + Hud.clock_text(float(main.best_times[main.course_id])), 20, Color(0.75, 0.88, 1.0)))
 	_add(_picker("Rivals: " + main.level.capitalize(), _step_level))
 	var race := _button("RACE", main.start_solo, 76.0, Color(0.95, 0.5, 0.1))
 	var online := _button("ONLINE", main.open_online, 76.0, Color(0.15, 0.62, 0.4))
 	race.add_theme_font_size_override("font_size", 34)
 	online.add_theme_font_size_override("font_size", 34)
 	_add(_row([race, online]))
-	_add(_label("Slide downhill, grab fish, spend them on a boost or a snowball.", 18, Color(0.75, 0.88, 1.0)))
 	_focus(race)
 
 
@@ -276,7 +272,6 @@ func _build_online() -> void:
 	_add(_label("ONLINE RACE", 40, GOLD))
 	if _error != "":
 		_add(_label(_error, 24, Color(1.0, 0.55, 0.45)))
-		_add(_label("Racing alone still works: go back and press RACE.", 20, Color(0.75, 0.88, 1.0)))
 	var quick := _button("QUICK RACE", _quick, 68.0, Color(0.95, 0.5, 0.1))
 	_add(quick)
 	_add(_row([
@@ -285,9 +280,9 @@ func _build_online() -> void:
 	]))
 	var heading := "Open rooms"
 	if not _rooms_known and _error == "":
-		heading = "Looking for open rooms..."
+		heading = "Looking..."
 	elif _rooms.is_empty():
-		heading = "No open rooms right now. Quick race starts one."
+		heading = "No open rooms"
 	_add(_label(heading, 20, Color(0.75, 0.88, 1.0)))
 	for room: Dictionary in _rooms.slice(0, 3):
 		var text := "%s   %s   %d/%d   %s%s" % [str(room["code"]), str(room["host"]), int(room["players"]), int(room["max"]),
@@ -303,10 +298,8 @@ func _build_online() -> void:
 func _build_lobby() -> void:
 	var net: Node = main.net
 	_add(_label("ROOM  " + net.code, 46, GOLD))
-	var hint := "Friends join with this code." if not net.is_public else "Open room: anyone can find it."
 	if net.reconnecting:
-		hint = "Reconnecting..."
-	_add(_label(hint, 20, Color(0.75, 0.88, 1.0)))
+		_add(_label("Reconnecting", 20, Color(0.75, 0.88, 1.0)))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 18)
@@ -325,14 +318,14 @@ func _build_lobby() -> void:
 		entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(entry)
 	_add(grid)
-	_add(_label("%d of %d players. Computer penguins fill the grid." % [net.players.size(), net.max_players], 18, Color(0.75, 0.88, 1.0)))
+	_add(_label("%d/%d" % [net.players.size(), net.max_players], 18, Color(0.75, 0.88, 1.0)))
 	_add(_picker(_course_line(main.course_id), _step_course, net.is_host))
 	var first: Control
 	if net.racing:
-		_add(_label("A race is under way. You're in the next one.", 24, Color(1.0, 0.85, 0.6)))
+		_add(_label("Race in progress", 24, Color(1.0, 0.85, 0.6)))
 	elif net.is_host:
 		first = _add(_button("START RACE", _start_room_race, 72.0, Color(0.95, 0.5, 0.1)))
-		_add(_button("ROOM IS OPEN TO ALL" if net.is_public else "ROOM IS CODE ONLY", _toggle_public, 50.0))
+		_add(_button("PUBLIC" if net.is_public else "PRIVATE", _toggle_public, 50.0))
 	else:
 		var host: Dictionary = net.player(net.host_slot)
 		_add(_label("Waiting for %s to start..." % str(host.get("name", "the host")), 24, Color(1.0, 0.85, 0.6)))
@@ -389,6 +382,7 @@ func _build_pause() -> void:
 	_add(resume)
 	if not main.net.active():
 		_add(_button("RESTART", main.restart_race))
+	_add(_button("BACK TO TRACK", main.reset_racer))
 	_add(_button("LEAVE THE ROOM" if main.net.active() else "QUIT TO MENU", main.quit_race))
 	_focus(resume)
 

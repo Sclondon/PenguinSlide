@@ -46,7 +46,7 @@ func _run() -> void:
 	if window_size != Vector2i.ZERO:
 		root.borderless = true  # a titled window cannot be made as narrow as a phone
 		DisplayServer.window_set_size(window_size)
-		DisplayServer.window_set_position(Vector2i(40, 40))
+		DisplayServer.window_set_position(Vector2i(400, 1500))
 		await process_frame
 		await process_frame
 	if OS.get_cmdline_user_args().has("--touch"):
@@ -80,8 +80,8 @@ func _run() -> void:
 		if not ramp_shot and mine["node"].air_time > 0.5:
 			ramp_shot = true
 			await shot("air")
-		if mine["node"].fish < 3 and s > 100.0 and s < 140.0:
-			mine["node"].fish = 3
+		if s > 100.0 and s < 140.0:
+			mine["node"].snowballs = 1
 	Engine.time_scale = 1.0
 	await frames(40)
 	await shot("finish")

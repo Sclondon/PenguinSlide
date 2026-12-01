@@ -31,6 +31,10 @@ const FENCE_HEIGHT := 9.0
 const LAYER_FENCE := 4
 const TERRAIN_CELL := 16.0
 const TERRAIN_MARGIN := 190.0
+## How long something that was taken stays away (seconds).
+const COMES_BACK := {"fish": 2.0, "snowball": 5.0, "snowman": 9.0}
+## Pickups and snowmen further off than this aren't drawn (metres).
+const ITEM_VIEW := 170.0
 
 var id := ""
 var def := {}
@@ -47,9 +51,10 @@ var finish_s := 0.0
 ## Start line to finish line.
 var race_length := 0.0
 var checkpoints: Array[float] = []
-## [{s, lat}] boost pads; [{s, lat, pos, node, back}] fish; [{s, lat, pos, node, back}] snowmen.
+## [{s, lat}] boost pads; [{s, lat, pos, node, back}] fish, snowballs to pick up, and snowmen.
 var pads: Array = []
 var fish: Array = []
+var snowballs: Array = []
 var snowmen: Array = []
 var ramps: Array = []
 
@@ -82,11 +87,12 @@ func _process(delta: float) -> void:
 				node.visible = true
 		node.rotation.y = _clock * 2.0 + float(item["s"])
 		node.position = (item["pos"] as Vector3) + Vector3.UP * sin(_clock * 2.2 + float(item["s"])) * 0.18
-	for item: Dictionary in snowmen:
-		if float(item["back"]) > 0.0:
-			item["back"] = float(item["back"]) - delta
-			if float(item["back"]) <= 0.0:
-				(item["node"] as Node3D).visible = true
+	for group: Array in [snowballs, snowmen]:
+		for item: Dictionary in group:
+			if float(item["back"]) > 0.0:
+				item["back"] = float(item["back"]) - delta
+				if float(item["back"]) <= 0.0:
+					(item["node"] as Node3D).visible = true
 
 
 # ---------------------------------------------------------------- centre line
@@ -256,21 +262,24 @@ func terrain_height(x: float, z: float) -> float:
 	return lerpf(a, b, tz)
 
 
-## The course from above, for the minimap: every fourth sample's (x, z).
-func outline() -> PackedVector2Array:
-	var points := PackedVector2Array()
-	for i in range(index_at(start_s), index_at(finish_s) + 1, 4):
-		points.append(Vector2(centers[i].x, centers[i].z))
-	return points
+## All of one kind of thing: "fish", "snowball" or "snowman".
+func items(kind: String) -> Array:
+	match kind:
+		"fish": return fish
+		"snowball": return snowballs
+		"snowman": return snowmen
+	return []
 
 
-## Something a racer ran over this frame. `kind` is "fish" or "snowman"; the thing goes away
-## and comes back a few seconds later.
+## A racer has run over something: it goes away, and comes back a few seconds later.
 func take(kind: String, index: int) -> void:
-	var item: Dictionary = (fish if kind == "fish" else snowmen)[index]
+	var group := items(kind)
+	if index < 0 or index >= group.size():
+		return
+	var item: Dictionary = group[index]
 	if float(item["back"]) > 0.0:
 		return
-	item["back"] = 2.0 if kind == "fish" else 9.0
+	item["back"] = float(COMES_BACK[kind])
 	(item["node"] as Node3D).visible = false
 	if kind == "snowman":
 		_puff(item["pos"], 1.4)
@@ -347,8 +356,8 @@ func _build_track() -> void:
 	var ice_mesh := ArrayMesh.new()
 	_add_strip(ice_mesh, grid, columns, first_ice, last_ice, Mats.track_ice())
 	var snow_mesh := ArrayMesh.new()
-	_add_strip(snow_mesh, grid, columns, 0, first_ice, Mats.snow())
-	_add_strip(snow_mesh, grid, columns, last_ice, columns - 1, Mats.snow())
+	_add_strip(snow_mesh, grid, columns, 0, first_ice, Mats.lip())
+	_add_strip(snow_mesh, grid, columns, last_ice, columns - 1, Mats.lip())
 	_add_body("Ice", ice_mesh, [_faces(grid, columns, first_ice, last_ice)], false)
 	_add_body("Banks", snow_mesh, [_faces(grid, columns, 0, first_ice), _faces(grid, columns, last_ice, columns - 1)], true)
 	# An unseen fence standing on each lip keeps a wild slide (or a boost into the wall) on
@@ -389,7 +398,8 @@ func _add_strip(mesh: ArrayMesh, grid: PackedVector3Array, columns: int, from: i
 				normal = -normal
 			vertices[i * width + j] = here
 			normals[i * width + j] = normal
-			uvs[i * width + j] = Vector2(float(j) / float(width - 1), float(i) * STEP / 8.0)
+			# -1..1 across the trough, metres along it (what the ice shader expects)
+			uvs[i * width + j] = Vector2(lerpf(-1.0, 1.0, float(j) / float(width - 1)), float(i) * STEP)
 	for i in count - 1:
 		for j in width - 1:
 			var a := i * width + j
@@ -578,6 +588,14 @@ func _place_features() -> void:
 		if _near_ramp(at, 45.0) or _crowded(at, lat):
 			continue
 		snowmen.append({"s": at, "lat": lat, "pos": surface_point(at, lat, 0.0), "back": 0.0})
+	# snowballs to pick up, two side by side
+	s = start_s + 110.0
+	while s < finish_s - 120.0:
+		if not _near_ramp(s, 26.0):
+			for lat: float in [-0.42 * half_width, 0.42 * half_width]:
+				if not _crowded(s, lat, false):
+					snowballs.append({"s": s, "lat": lat, "pos": surface_point(s, lat, 0.75), "back": 0.0})
+		s += 130.0 + rng.randf() * 40.0
 
 	var pad_mesh := QuadMesh.new()
 	pad_mesh.size = Vector2(4.4, 9.0)
@@ -599,12 +617,22 @@ func _place_features() -> void:
 		node.position = item["pos"]
 		add_child(node)
 		item["node"] = node
+	for item: Dictionary in snowballs:
+		var node := Node3D.new()
+		_part(node, _sphere(Mats.snow_object()), Vector3.ZERO, Vector3.ONE * 1.3)
+		node.position = item["pos"]
+		add_child(node)
+		item["node"] = node
 	for item: Dictionary in snowmen:
 		var node := _snowman_node()
 		node.position = item["pos"]
 		node.rotation.y = rng.randf() * TAU
 		add_child(node)
 		item["node"] = node
+	for group: Array in [fish, snowballs, snowmen]:
+		for item: Dictionary in group:
+			for part: GeometryInstance3D in (item["node"] as Node3D).get_children():
+				part.visibility_range_end = ITEM_VIEW
 
 
 func _near_ramp(s: float, reach: float) -> bool:
@@ -614,11 +642,13 @@ func _near_ramp(s: float, reach: float) -> bool:
 	return false
 
 
-func _crowded(s: float, lat: float) -> bool:
+func _crowded(s: float, lat: float, leave_gap := true) -> bool:
 	for group: Array in [pads, fish, snowmen]:
 		for item: Dictionary in group:
 			if absf(float(item["s"]) - s) < 14.0 and absf(float(item["lat"]) - lat) < 3.0:
 				return true
+	if not leave_gap:
+		return false
 	# never three abreast: leave a way through
 	for item: Dictionary in snowmen:
 		if absf(float(item["s"]) - s) < 30.0:

@@ -20,10 +20,10 @@ class Hands extends Node:
 	func poll() -> Dictionary:
 		match str(test.mode):
 			"left":
-				return {"move": Vector2(-1.0, 0.0)}
+				return {"steer": -1.0}
 			"wild":
 				var t: float = test.clock
-				return {"move": Vector2(sin(t * 1.3) + sin(t * 3.7), 0.0).limit_length(1.0), "jump": randf() < 0.02, "boost": randf() < 0.05, "throw": randf() < 0.02}
+				return {"steer": clampf(sin(t * 1.3) + sin(t * 3.7), -1.0, 1.0), "action": sin(t * 2.3) > 0.2, "throw": randf() < 0.02}
 		return {}
 
 

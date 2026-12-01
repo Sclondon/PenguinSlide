@@ -3,13 +3,15 @@ extends Node
 ##
 ## Each machine runs its own penguin; the host's also runs the computer racers. Fifteen
 ## times a second each sends where the racers it runs are:
-##   S  race number, then per racer: id, flags, fish, position (3 floats), velocity (3 x 16 bit)
+##   S  race number, then per racer: id, flags, snowballs, position (3 floats), velocity (3 x 16 bit)
 ## Everything else is a small JSON message (J):
 ##   start   host: the course and the grid; everyone builds it and answers
 ##   loaded  ...with this, so the host can start the countdown when all are ready
 ##   go      host: the countdown starts now
 ##   fin     a racer is home (from the machine that runs it), with its time
 ##   ball    a snowball was thrown
+##   gone    a snowball hit a racer (from the machine that runs that racer)
+##   take    a racer took a fish or a snowball, or hit a snowman (from the same)
 ##   over    host: the results table; everyone shows the same one
 ##   lobby   host: back to the lobby
 ##   hello   a player whose connection came back says where it thinks things are;
@@ -25,12 +27,13 @@ const K_JSON := 74   # J
 const SEND_EVERY := 1.0 / 15.0
 ## A race is filled with computer racers up to this many.
 const FIELD := 6
-## Bump when the packets change, so a player on an old page is told to reload.
-const PROTOCOL := 1
+## Bump when the packets, the courses or the rules of a race change, so a player on an old
+## page is told to reload.
+const PROTOCOL := 2
 ## The host starts the countdown without a machine that hasn't built the course by now.
 const LOAD_WAIT := 10.0
 
-const BOT_NAMES: Array[String] = ["Waddles", "Pingu", "Flipper", "Tux", "Pebble", "Snowy", "Skipper", "Mumble", "Chilly", "Frost", "Icy", "Noot"]
+const BOT_NAMES: Array[String] = ["Anna", "Ben", "Chris", "Emma", "Jack", "Kate", "Leo", "Lucy", "Max", "Nina", "Rosie", "Tom"]
 
 var main: Node
 var net: Node
@@ -153,6 +156,10 @@ func on_race_event(kind: String, data: Dictionary) -> void:
 				net.send_json(net.BROADCAST, {"t": "fin", "n": race_no, "id": data["id"], "time": data["time"]})
 		"ball":
 			net.send_json(net.BROADCAST, {"t": "ball", "n": race_no, "ball": data})
+		"ball_gone":
+			net.send_json(net.BROADCAST, {"t": "gone", "n": race_no, "id": data["id"], "ball": data["n"]})
+		"take":
+			net.send_json(net.BROADCAST, {"t": "take", "n": race_no, "id": data["id"], "kind": data["kind"], "i": data["i"]})
 		"over":
 			if net.is_host:
 				net.send_json(net.BROADCAST, {"t": "over", "n": race_no, "rows": data["rows"]})
@@ -197,7 +204,7 @@ func _send_state(race: Node) -> void:
 		var v := node.linear_velocity
 		body.put_u8(int(r["id"]))
 		body.put_u8(node.net_flags())
-		body.put_u8(node.fish)
+		body.put_u8(node.snowballs)
 		body.put_float(position.x)
 		body.put_float(position.y)
 		body.put_float(position.z)
@@ -235,17 +242,19 @@ func _read_state(from: int, data: PackedByteArray) -> void:
 			return
 		var id := buffer.get_u8()
 		var flags := buffer.get_u8()
-		var fish := buffer.get_u8()
+		var balls := buffer.get_u8()
 		var position := Vector3(buffer.get_float(), buffer.get_float(), buffer.get_float())
 		var v := Vector3(buffer.get_16(), buffer.get_16(), buffer.get_16()) / 100.0
 		var r: Dictionary = race.racer(id)
 		if r.is_empty() or race.is_local(r):
 			continue
-		# a player may only report their own penguin; the computer's come from the host
-		var owner: int = int(r["seat"]) if not bool(r["bot"]) else net.host_slot
-		if from != owner:
-			continue
-		(r["node"] as RigidBody3D).net_update(position, v, flags, fish)
+		if _runs(from, r):
+			(r["node"] as RigidBody3D).net_update(position, v, flags, balls)
+
+
+## A player may only speak for their own penguin; the host speaks for the computer's.
+func _runs(from: int, r: Dictionary) -> bool:
+	return not r.is_empty() and from == (net.host_slot if bool(r["bot"]) else int(r["seat"]))
 
 
 func _on_message(from: int, message: Dictionary) -> void:
@@ -283,6 +292,12 @@ func _on_message(from: int, message: Dictionary) -> void:
 			var ball: Variant = message.get("ball")
 			if ball is Dictionary and race.phase == race.Phase.RACING:
 				race.add_ball(ball)
+		"gone":
+			if _runs(from, race.racer(int(message.get("id", -1)))):
+				race.remove_ball(int(message.get("ball", -1)))
+		"take":
+			if _runs(from, race.racer(int(message.get("id", -1)))):
+				race.course.take(str(message.get("kind", "")), int(message.get("i", -1)))
 		"over":
 			if from == net.host_slot:
 				race.show_results(message.get("rows", []))

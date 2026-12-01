@@ -12,19 +12,18 @@ const ORDER: Array[String] = ["bunny", "glacier", "summit"]
 const COURSES := {
 	"bunny": {
 		"name": "Bunny Hill",
-		"blurb": "Wide and gentle. Learn to slide.",
 		"half_width": 9.0,
 		"seed": 11,
 		"segments": [
 			[90, 0, 13], [120, 60, 10], [80, 0, 12], [140, -90, 9], [100, 0, 14],
-			[120, 80, 9], [60, 0, 12], [140, -100, 9], [100, 0, 13], [100, 50, 9], [90, 0, 10],
+			[120, 80, 9], [60, 0, 12], [140, -100, 9], [100, 0, 13], [100, 50, 9],
+			[110, 0, 12], [130, 80, 10], [110, 0, 13], [130, -80, 9], [90, 0, 10],
 		],
-		"ramps": [[500, 1.6]],
+		"ramps": [[500, 1.6], [1350, 1.8]],
 		"snowmen": 5,
 	},
 	"glacier": {
 		"name": "Glacier Gulch",
-		"blurb": "Switchbacks down the ice face.",
 		"half_width": 8.0,
 		"seed": 23,
 		"segments": [
@@ -37,7 +36,6 @@ const COURSES := {
 	},
 	"summit": {
 		"name": "Summit Plunge",
-		"blurb": "Steep, narrow, fast. Mind the hairpins.",
 		"half_width": 7.0,
 		"seed": 37,
 		"segments": [
