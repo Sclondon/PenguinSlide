@@ -193,7 +193,7 @@ func receive(message: Dictionary) -> void:
 		"no":
 			_refused(r, n)
 		"shrink":
-			_shrink(r, n, bool(message.get("any", false)))
+			_shrink(r, n, bool(message.get("any", false)), message.get("spared", []))
 		"notyet":
 			_not_yet(r, n)
 		"slick":
@@ -517,29 +517,40 @@ func _judge_shrink(r: Dictionary, n: String) -> void:
 		_answers[key] = shrink_wait() <= 0.0 and not bool(r["finished"])
 		if _answers[key]:
 			var any := false
+			var spared: Array = []
 			for other: Dictionary in race.racers:
-				if int(other["id"]) != id and other["node"].can_shrink():
+				if int(other["id"]) == id:
+					continue
+				if other["node"].can_shrink():
 					any = true
+				elif other["node"].safe_left > 0.0:
+					spared.append(int(other["id"]))
 			_answers[key + "any"] = any
-			_send({"k": "shrink", "id": id, "n": n, "any": any})
-			_shrink(r, n, any)
+			_answers[key + "spared"] = spared
+			_send({"k": "shrink", "id": id, "n": n, "any": any, "spared": spared})
+			_shrink(r, n, any, spared)
 			return
 	elif _answers[key]:
-		_send({"k": "shrink", "id": id, "n": n, "any": _answers.get(key + "any", false)})
+		_send({"k": "shrink", "id": id, "n": n, "any": _answers.get(key + "any", false), "spared": _answers.get(key + "spared", [])})
 		return
 	_send({"k": "notyet", "id": id, "n": n})
 	_not_yet(r, n)
 
 
-func _shrink(r: Dictionary, n: String, any: bool) -> void:
+## `spared` are the racers the host saw were protected.
+func _shrink(r: Dictionary, n: String, any: bool, spared: Array) -> void:
 	var key := "%d/%s" % [int(r["id"]), n]
 	_answers[key] = true
 	_answers[key + "any"] = any
+	_answers[key + "spared"] = spared
+	var left_alone := {}
+	for id: Variant in spared:
+		left_alone[int(id)] = true
 	last_shrink = race.clock
 	shrinks += 1
 	shrunk_by = int(r["id"])
 	for other: Dictionary in race.racers:
-		if int(other["id"]) != int(r["id"]) and race.is_local(other):
+		if int(other["id"]) != int(r["id"]) and race.is_local(other) and not left_alone.has(int(other["id"])):
 			other["node"].shrink(small_time)
 	var node: Node3D = r["node"]
 	if race.is_local(r) and str(node.asked_shrink) == n:
@@ -561,7 +572,7 @@ func _not_yet(r: Dictionary, n: String) -> void:
 
 func _touch_ice(r: Dictionary) -> void:
 	var node: Node3D = r["node"]
-	if node.is_ice() or node.safe_left > 0.0 or node.stunned > 0.0:
+	if node.is_ice() or node.safe_left > 0.0:
 		return
 	for other: Dictionary in race.racers:
 		if int(other["id"]) != int(r["id"]) and other["node"].is_ice() and not bool(other["finished"]) \
@@ -607,7 +618,7 @@ func _move_puffers(delta: float) -> void:
 				node.scale = Vector3.ONE
 		# a racer who is run here and is touching it sets it off for everyone
 		for r: Dictionary in race.racers:
-			if int(r["id"]) == int(puffer["owner"]) or bool(r["finished"]) or not race.is_local(r):
+			if int(r["id"]) == int(puffer["owner"]) or bool(r["finished"]) or not race.is_local(r) or r["node"].safe_left > 0.0:
 				continue
 			if r["node"].global_position.distance_to(node.global_position) < puff_direct + 0.5:
 				_send({"k": "burst", "id": int(r["id"]), "n": _next(int(r["id"])), "what": puffer["n"], "pos": _pack(node.global_position)})

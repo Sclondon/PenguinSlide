@@ -1,6 +1,6 @@
 extends Node
 ## Draws every item, a bubble at rest, wobbling, as a set spot and popping, a pufferfish's
-## burst and ring, and a dressed penguin as ice, once each, behind a plain cover as the
+## burst and ring, and dressed penguins as ice and flashing, once each, behind a plain cover as the
 ## game opens. All of it close to the middle: what an upright phone can't see is never
 ## drawn, so it would be no use. A browser compiles a program
 ## the first time it draws with it, and that must not happen in a race. Then it removes
@@ -9,6 +9,7 @@ extends Node
 const Items := preload("res://scripts/items.gd")
 const BubbleScene := preload("res://scenes/item_bubble.tscn")
 const RaceItems := preload("res://scripts/race_items.gd")
+const Look := preload("res://scripts/penguin_look.gd")
 
 const COVER := Color(0.05, 0.16, 0.24)
 ## Frames before the pop, and in all. The droplets need about half a second after it.
@@ -63,13 +64,26 @@ func _set_out() -> void:
 	meshes.append_array([Items.PUFFED, Items.INK])
 	for k in meshes.size():
 		_show(Items.mesh(meshes[k]), k, null)
-	var penguin: Node3D = preload("res://models/penguin/penguin.glb").instantiate()
-	penguin.position = Vector3(0.0, -0.9, -1.0)
-	_stage.add_child(penguin)
+	var penguin := _penguin(0, -0.6)
 	for mesh: GeometryInstance3D in penguin.get_node("penguin_rig/Skeleton3D").get_children():
 		mesh.material_override = Items.ice(mesh.name == &"penguin")
+	for colour in Look.Looks.COLOURS.size():
+		for mesh: MeshInstance3D in _penguin(colour, 0.25 * colour - 0.2).get_node("penguin_rig/Skeleton3D").get_children():
+			mesh.material_override = Look.flash_material(mesh)
+			mesh.set_instance_shader_parameter(&"flash", 0.3)
 	var ring := TorusMesh.new()
 	_show(ring, 10, RaceItems._ring_material(Color(1.0, 0.76, 0.8)))
+
+
+## A penguin in every piece of clothing at once.
+func _penguin(colour: int, x: float) -> Node3D:
+	var model: Node3D = preload("res://models/penguin/penguin.glb").instantiate()
+	model.position = Vector3(x, -0.9, -1.0)
+	_stage.add_child(model)
+	Look.dress_model(model, Look.Looks.make(colour, 0, 0))
+	for mesh: Node3D in model.get_node("penguin_rig/Skeleton3D").get_children():
+		mesh.visible = true
+	return model
 
 
 func _show(mesh: Mesh, k: int, material: Material) -> void:

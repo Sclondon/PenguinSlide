@@ -320,7 +320,7 @@ func _small_and_ice() -> void:
 	a["node"].spin_out()
 	a["node"].shrink(1.0)
 	await frames(10)
-	check("a hit and then a shrimp: both", a["node"].stunned > 0.0 and a["node"].small_left > 0.0)
+	check("a hit and then a shrimp: it is protected, so it stays its size", a["node"].stunned > 0.0 and a["node"].small_left <= 0.0)
 	await frames(90)
 
 
@@ -526,11 +526,12 @@ func _online() -> void:
 	sender.turn_to_ice(0.6)
 	sender.trick = 2
 	sender.on_butt = true
-	shown.net_update(sender.global_position, Vector3.ZERO, sender.net_flags(), sender.net_moves(), sender.net_extra(), sender.net_held())
+	shown.net_update(sender.global_position, Vector3.ZERO, sender.net_flags(), sender.net_moves(), sender.net_extra(), sender.net_held(), sender.net_safe())
 	check("the other copy is told the item, the uses, ice about to end, the trick and the pose", shown.item == "sardines" and shown.uses == 2 and shown.ice_left > 0.0 and shown.ice_left < shown.ice_warning and shown._net_trick == 2 and shown.on_butt)
 	sender.ice_left = 0.0
+	sender.safe_left = 0.0
 	sender.shrink(2.0)
-	shown.net_update(sender.global_position, Vector3.ZERO, sender.net_flags(), sender.net_moves(), sender.net_extra(), sender.net_held())
+	shown.net_update(sender.global_position, Vector3.ZERO, sender.net_flags(), sender.net_moves(), sender.net_extra(), sender.net_held(), sender.net_safe())
 	check("and then small, not ice", shown.small_left > 0.0 and not shown.is_ice())
 	host.free()
 	guest.free()

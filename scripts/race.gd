@@ -225,7 +225,7 @@ func _track_racers(delta: float) -> void:
 			continue
 		for i in course.snowmen.size():
 			var item: Dictionary = course.snowmen[i]
-			if float(item["back"]) <= 0.0 and absf(float(item["s"]) - at.x) < 3.0 and absf(float(item["lat"]) - at.y) < 1.7 and at.z < 4.5:
+			if node.safe_left <= 0.0 and float(item["back"]) <= 0.0 and absf(float(item["s"]) - at.x) < 3.0 and absf(float(item["lat"]) - at.y) < 1.7 and at.z < 4.5:
 				_take(r, "snowman", i)
 				node.spin_out()
 		node.slipstream = _slipstream(r)
@@ -466,7 +466,7 @@ func _move_balls(delta: float) -> void:
 		node.rotate_x(-delta * 14.0)
 		var gone: bool = float(ball["life"]) <= 0.0 or float(ball["s"]) > course.finish_s + 40.0
 		for r: Dictionary in racers:
-			if int(r["id"]) == int(ball["owner"]) or bool(r["finished"]) or not is_local(r):
+			if int(r["id"]) == int(ball["owner"]) or bool(r["finished"]) or not is_local(r) or r["node"].safe_left > 0.0:
 				continue
 			if absf(float(r["s"]) - float(ball["s"])) < 2.6 and absf(float(r["lat"]) - float(ball["lat"])) < 1.9 and float(r["height"]) < 5.0:
 				gone = true

@@ -113,8 +113,9 @@ const LAYER_FENCE := 4
 ## Losing more than this much speed at once to something solid, on foot or on its butt, is
 ## a tumble. Well above a run or a step.
 @export var bump_speed: float = 9.0
-## After a hit or a tumble ends, nothing can knock it down again for this long.
-@export var safe_time: float = 1.2
+## A hit, or a botched trick, protects it until this long after it is back in control. It
+## flashes all that time, and only then (penguin_look.gd).
+@export var safe_time: float = 2.0
 @export var cheer_time: float = 0.833
 ## Steering harder than this cuts a cheer short.
 @export var cheer_steer: float = 0.35
@@ -258,6 +259,8 @@ var tumbling := false
 ## Which of the three tricks, while flip_angle is turning.
 var trick := 0
 var cheer_left := 0.0
+## Protected for this long (seconds): the one thing that decides it, and what the flash
+## shows.
 var safe_left := 0.0
 ## How high the body is above the ground here (set by race.gd).
 var ground_clear := 0.0
@@ -475,10 +478,11 @@ func is_ice() -> bool:
 
 
 func can_shrink() -> bool:
-	return not finished and ice_left <= 0.0 and small_left <= 0.0
+	return not finished and ice_left <= 0.0 and small_left <= 0.0 and safe_left <= 0.0
 
 
-## Half size for a while. Not if it's ice, and one that's already small gets no longer.
+## Half size for a while. Not if it's ice or protected, and one that's already small gets
+## no longer. It isn't a hit, so it protects from nothing.
 func shrink(seconds: float) -> void:
 	if can_shrink():
 		small_left = seconds
@@ -493,9 +497,10 @@ func turn_to_ice(seconds: float) -> void:
 
 ## A pufferfish's blast, or an ice racer: over it goes, unless it's ice, down or safe.
 func knock_over() -> bool:
-	if stunned > 0.0 or finished or safe_left > 0.0 or ice_left > 0.0:
+	if not _can_be_hit():
 		return false
 	_tumble(stun_keep)
+	_protect(tumble_time)
 	did.emit("hit")
 	return true
 
@@ -513,21 +518,32 @@ func _add_speed(amount: float) -> void:
 ## Something got us. False if it couldn't. On the belly it spins there; on foot or on its
 ## butt it tumbles.
 func spin_out() -> bool:
-	if stunned > 0.0 or finished or safe_left > 0.0 or ice_left > 0.0:
+	if not _can_be_hit():
 		return false
 	if on_foot or on_butt:
 		_tumble(stun_keep)
+		_protect(tumble_time)
 	else:
 		_lose_speed(stun_time, stun_keep)
-		safe_left = stun_time + safe_time
+		_protect(stun_time)
 	did.emit("hit")
 	return true
+
+
+func _can_be_hit() -> bool:
+	return safe_left <= 0.0 and ice_left <= 0.0 and not finished and not locked and _slip_left <= 0.0
+
+
+## Protected from a hit that puts it down for `down` seconds. Protection it already has is
+## never made longer, so a botched trick can't be used to keep it.
+func _protect(down: float) -> void:
+	if safe_left <= 0.0:
+		safe_left = down + safe_time
 
 
 ## Rolls over, keeping `keep` of its speed. That is all a tumble costs.
 func _tumble(keep: float) -> void:
 	_lose_speed(tumble_time, keep)
-	safe_left = tumble_time + safe_time
 	on_foot = false
 	on_butt = false
 	tumbling = true
@@ -614,6 +630,7 @@ func _physics_process(delta: float) -> void:
 	if (on_foot or on_butt) and stunned <= 0.0 and not finished and safe_left <= 0.0 and ice_left <= 0.0 \
 			and _prev_intended_h.length() - cur_h.length() > bump_speed and _wall_ahead(_prev_intended_h):
 		_tumble(1.0)
+		_protect(tumble_time)
 		did.emit("hit")
 	elif grounded and not on_foot and stunned <= 0.0 and _prev_intended_h.length() > 3.0 \
 			and cur_h.length() < _prev_intended_h.length() * 0.55 \
@@ -765,7 +782,8 @@ func _end_tumble(riding: bool) -> void:
 		if riding and _can_stand() and linear_velocity.length() < stand_speed:
 			tumbling = false
 			stunned = 0.0
-			safe_left = safe_time
+			# back in control early: what is left counts from now, and never gets longer
+			safe_left = minf(safe_left, safe_time)
 			_get_up()
 			return
 	if stunned <= 0.0:
@@ -869,6 +887,7 @@ func _land() -> void:
 		done = 0
 	elif turning or off > land_tolerance:
 		_tumble(botch_keep)
+		_protect(tumble_time)
 		did.emit("botch")
 		return
 	flip_angle = 0.0
@@ -1051,13 +1070,23 @@ func net_extra() -> int:
 			| (NET_ICE_ENDING if ice_left > 0.0 and ice_left < ice_warning else 0)
 
 
+const SAFE_STEP := 0.02
+
+## A fifth: how long it is protected for, in fiftieths of a second. It goes in every packet,
+## not just with the hit, so after a lost connection or a change of host it is still right,
+## and nothing that arrives late can start it again.
+func net_safe() -> int:
+	return clampi(ceili(safe_left / SAFE_STEP), 0, 255)
+
+
 ## A fourth: the item it holds, and how many uses are left.
 func net_held() -> int:
 	return Items.number(item) | (uses << 4)
 
 
 ## A report from the machine that runs this penguin.
-func net_update(position: Vector3, vel: Vector3, flags: int, moves: int, extra: int, held: int) -> void:
+func net_update(position: Vector3, vel: Vector3, flags: int, moves: int, extra: int, held: int, safe: int) -> void:
+	safe_left = float(safe) * SAFE_STEP
 	small_left = 0.3 if extra & NET_SMALL != 0 else 0.0
 	ice_left = 0.0
 	if extra & NET_ICE != 0:

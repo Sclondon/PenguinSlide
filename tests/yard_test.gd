@@ -498,6 +498,7 @@ func _poses() -> void:
 	await frames(90)
 	check("running into the step doesn't knock it over", node.on_foot and not did.has("hit"))
 	await put(97.0, 14.0)
+	node.safe_left = 0.0
 	node.on_butt = true
 	node._belly_left = 5.0
 	for i in 40:

@@ -41,8 +41,11 @@ GDScript, Compatibility renderer (it is played as a web build), Jolt physics.
     takes 25 s to come back (5 s for the rest). One set spot on each course, high on a bank,
     always holds a crystal; its bubble has a second ring.
 - Snowmen spin you out too. A hit on foot or on your butt is a tumble: it ends on your feet
-  if you are slow on ground you can stand on, and on your belly if not. Then you are safe
-  for a moment.
+  if you are slow on ground you can stand on, and on your belly if not.
+- After any hit, or a botched trick, you are protected until 2 s after you are back in
+  control, and you flash (a dither pattern) for exactly that long. Nothing can hit you, a
+  shrimp doesn't shrink you, and slicks and thrown things aren't used up on you. Botching a
+  trick meanwhile gives you no extra time. The spin-out from the countdown isn't a hit.
 - Orange chevrons are boost pads. Ramps give the longest jumps.
 - A paddle gets a slow penguin moving again, and a fence you can't see keeps everyone on the
   course. A penguin that is off the course or stuck is put back.
@@ -72,7 +75,7 @@ that racer, and tells the others. Who gets a bubble, and when a shrink happens, 
 host: a copy says which item its racer saw, the host gives it to whoever asked first, and
 until the answer comes it can't be used. `race_items.gd` starts with the whole list of who
 decides what. Poses, tricks, cheers, the item held, being small or ice, and the start all
-travel in the state packets. The host picks everyone's look and sends it with the grid.
+and the protection left travel in the state packets. The host picks everyone's look and sends it with the grid.
 
 The Scareathon server only keeps the room and passes packets along
 (`server/routes/penguins.js` and `server/penguins/rooms.js` in scareathon-v3). WebSocket
@@ -110,6 +113,7 @@ Everything is built in code; `scenes/main.tscn` is just `scripts/main.gd`, and
 - `scripts/race.gd`: one race: racers, places, countdown, checkpoints, finish, respawns, thrown snowballs, results.
 - `scripts/items.gd`: **the items, one row each**: model, icon, uses, and how often bubbles show them. `scripts/race_items.gd`: everything they do in a race. `scenes/item_bubble.tscn`: the bubble.
 - `scripts/looks.gd`: what a penguin can look like, and the short look ids. `scripts/wardrobe.gd`: the wardrobe screen.
+- `shaders/flash.gdshader`: the flash. A penguin only wears it while it is protected, so the normal materials have no discard. One program for the body and all the clothes; each penguin has its own amount (an instance uniform). `safe_left` in `penguin.gd` is the only thing that decides who is protected, and `penguin_look.gd` draws from it. Keep it at 3 flashes a second or fewer: `flash_test` measures it.
 - `scripts/warmup.gd`: draws everything once behind a plain cover as the game opens, so a browser compiles nothing in a race. What it draws must be in view on an upright phone, or it isn't drawn at all.
 - `scripts/penguin.gd`: the slide physics, the button and the speed rules.
 - `scripts/penguin_look.gd`: how a penguin looks, with `scenes/Penguin.tscn`; nothing else touches its meshes, so a new model only changes these two and `penguin_anim.gd`, which plays the clips. The physics is driven by `controls.gd` (the player), `ai_brain.gd` (the computer) or reports from another machine.
@@ -154,6 +158,7 @@ Everything is built in code; `scenes/main.tscn` is just `scripts/main.gd`, and
     "$G" --headless --fixed-fps 60 --path . -s res://tests/solo_test.gd -- glacier hard    # a whole race alone (course, level)
     "$G" --headless --fixed-fps 60 --path . -s res://tests/yard_test.gd      # the controls, on a small map of their own (under a minute)
     "$G" --headless --fixed-fps 60 --path . -s res://tests/items_test.gd     # every item, on the same map, and a host and a guest side by side
+    "$G" --headless --fixed-fps 60 --path . -s res://tests/flash_test.gd     # being protected after a hit, and the flash that shows it
     "$G" --headless --path . -s res://tests/looks_test.gd                    # all 80 looks, old and bad ids
     "$G" --headless --fixed-fps 60 --path . -s res://tests/hands_off_test.gd # no steering, stick held left, button mashing
     "$G" --path . -s res://tests/shots.gd -- <out dir> [390x844] [--touch] [course]   # screenshots (needs a window)
@@ -172,7 +177,7 @@ Web build (GitHub Pages would serve `build/`):
 
 A test that hits a script error never quits, so run them with a timeout and read the log.
 Other flags: `--touch` (or `?touch`) shows the touch pad, `?name=...` sets the player's name.
-If the packets in `netsync.gd`, the courses or the race rules change, bump its `PROTOCOL` (now 4).
+If the packets in `netsync.gd`, the courses or the race rules change, bump its `PROTOCOL` (5 for version 5, not published yet; the live version 4 is 4).
 
 ## Notes for whoever tunes it
 

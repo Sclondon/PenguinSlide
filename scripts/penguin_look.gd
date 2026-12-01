@@ -27,6 +27,13 @@ const GROUND := 0.7
 ## Tricks reach this far below where the body would be lying: near the ground it's drawn
 ## that much higher.
 @export var trick_reach: float = 0.28
+## The flash while it's protected: flashes a second at most, the share of pixels gone at the
+## middle of one, and the share of each that isn't solid.
+@export var flash_rate: float = 2.8
+@export var flash_peak: float = 0.5
+@export var flash_share: float = 0.6
+## Over this long at the end it can only get more solid (seconds).
+@export var flash_end: float = 0.12
 @export var clip_blend: float = 0.15
 ## Into and out of the brake, where the flippers move furthest.
 @export var brake_blend: float = 0.22
@@ -56,12 +63,20 @@ var _spin := 0.0
 var anim: RefCounted
 var _turn := 0.0
 var _hop := 0.0
-var _iced := false
+var _worn := ""
+## How many flashes so far; the middle of each is at a half.
+var _flash_phase := 0.0
+## The share of pixels left out just now.
+var flash := 0.0
 var _raise := 0.0
 var _last_flip := 0.0
 var _hidden := false
 var _wobble_clock := 0.0
+const FLASH := preload("res://shaders/flash.gdshader")
+
 static var _colour_made := {}
+## The flashing version of each normal material (they share one program).
+static var _flash_made := {}
 var _label: Label3D
 var _flame: CPUParticles3D
 
@@ -105,7 +120,30 @@ static func load_colours() -> void:
 		var material: BaseMaterial3D = base.duplicate()
 		material.albedo_texture = load(path)
 		_colour_made[k] = material
+	for k: int in _colour_made:
+		_flash_for(_colour_made[k])
+	for mesh: MeshInstance3D in sample.get_node("penguin_rig/Skeleton3D").get_children():
+		_flash_for(mesh.mesh.surface_get_material(0))
 	sample.free()
+
+
+## The flashing version of a normal material: the same picture and shine.
+static func _flash_for(material: BaseMaterial3D) -> ShaderMaterial:
+	if not _flash_made.has(material):
+		var made := ShaderMaterial.new()
+		made.shader = FLASH
+		made.set_shader_parameter("albedo_tex", material.albedo_texture)
+		made.set_shader_parameter("roughness_amount", material.roughness)
+		made.set_shader_parameter("specular_amount", material.metallic_specular)
+		made.set_shader_parameter("two_sided", material.cull_mode == BaseMaterial3D.CULL_DISABLED)
+		_flash_made[material] = made
+	return _flash_made[material]
+
+
+## The flashing version of whatever a mesh normally wears.
+static func flash_material(mesh: MeshInstance3D) -> ShaderMaterial:
+	var own: Material = mesh.get_surface_override_material(0)
+	return _flash_for(own if own != null else mesh.mesh.surface_get_material(0))
 
 
 ## Puts the colour and clothes of a look (see looks.gd) on a model.
@@ -171,7 +209,8 @@ func update(delta: float) -> void:
 		_flame.direction = -_face_dir
 	_play(standing, Vector2(v.x, v.z).length(), delta)
 	anim.lean(_turn)
-	_show_ice()
+	_move_flash(delta)
+	_wear()
 	var want := clampf(trick_reach - body.ground_clear, 0.0, trick_reach) if anim.clip.begins_with("trick") and anim.tricks else 0.0
 	_raise = move_toward(_raise, want, delta * 4.0)
 	_pose()
@@ -279,16 +318,47 @@ func _update_spray(v: Vector3) -> void:
 	spray.scale_amount_max = 0.15 + 0.2 * power * kick
 
 
-## All ice, over its colour and clothes (which stay on underneath), flickering near the end.
-func _show_ice() -> void:
-	var on: bool = body.ice_left > 0.0
-	if on and body.ice_left < body.ice_warning:
-		on = fmod(_wobble_clock, 0.2) < 0.12
-	if on == _iced:
+## Keeps the flashes even and no faster than flash_rate, and ends on a solid one just as the
+## protection ends, whatever is said meanwhile about how long is left.
+func _move_flash(delta: float) -> void:
+	var left: float = body.safe_left
+	if left <= 0.0:
+		_flash_phase = 0.0
+		flash = 0.0
 		return
-	_iced = on
-	for mesh: GeometryInstance3D in model.get_node("penguin_rig/Skeleton3D").get_children():
-		mesh.material_override = Items.ice(mesh.name == &"penguin") if on else null
+	var whole := floorf(_flash_phase + left * flash_rate)
+	var rate := flash_rate
+	if whole > _flash_phase:
+		rate = minf(flash_rate, (whole - _flash_phase) / left)
+	_flash_phase += rate * delta
+	var off := absf(fposmod(_flash_phase, 1.0) - 0.5) / maxf(0.01, flash_share * 0.5)
+	flash = flash_peak * clampf(1.0 - off, 0.0, 1.0) * clampf(left / maxf(0.01, flash_end), 0.0, 1.0)
+
+
+## Ice over everything, flickering near its end; or else the flash while it's protected; or
+## else just its own colour and clothes, which stay on underneath.
+func _wear() -> void:
+	var want := ""
+	if body.ice_left > 0.0:
+		if body.ice_left >= body.ice_warning or fmod(_wobble_clock, 0.2) < 0.12:
+			want = "ice"
+	elif body.safe_left > 0.0:
+		want = "flash"
+	var meshes: Array = model.get_node("penguin_rig/Skeleton3D").get_children()
+	if want != _worn:
+		_worn = want
+		for mesh: MeshInstance3D in meshes:
+			match want:
+				"ice":
+					mesh.material_override = Items.ice(mesh.name == &"penguin")
+				"flash":
+					mesh.material_override = flash_material(mesh)
+				_:
+					mesh.material_override = null
+	if want == "flash":
+		for mesh: MeshInstance3D in meshes:
+			if mesh.visible:
+				mesh.set_instance_shader_parameter(&"flash", flash)
 
 
 ## A soft round puff for the snow spray: a billboard with a radial fade.
