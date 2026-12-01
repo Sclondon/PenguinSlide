@@ -22,9 +22,18 @@ SHADES = {
 
 # Parts of the texture that hold charcoal (x, y, width, height, y up: BODY_CELLS in build_penguin.py)
 BODY = (0, 0, 364, 512)
-FLIPPER = (364, 0, 148, 160)
+FLIPPER = (384, 0, 112, 160)
+# Strips of the body's own back and front colours, so the small mipmaps stay clean (as build_penguin.py's)
+BACK_GUARD, FRONT_GUARD = (364, 384), (496, 512)
 DARK_MAX = 100      # charcoal red is under this and cream is over CREAM_MIN; between them is an edge
 CREAM_MIN = 185
+
+
+def guard(px):
+    """Runs the body's back and front colours on past its edges. The sheet repeats, so its
+    left edge (the front) meets the sheet's right edge."""
+    px[:, BACK_GUARD[0]:BACK_GUARD[1]] = px[:, BACK_GUARD[0] - 2:BACK_GUARD[0] - 1]
+    px[:, FRONT_GUARD[0]:FRONT_GUARD[1]] = px[:, 1:2]
 
 
 def glb_image(path, name):
@@ -96,6 +105,8 @@ def charcoal_share(px):
     a = np.rint(a * 9) / 9
     share[y:y + h, x:x + w] = a
     dark[y:y + h, x:x + w] = dk
+    guard(share)
+    guard(dark)
     rebuilt = a[..., None] * dk + (1 - a[..., None]) * cream
     edge = (a > 0) & (a < 1)
     print(f"EDGES {int(edge.sum())} pixels part charcoal, part cream; charcoal and cream mixed back "

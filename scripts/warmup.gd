@@ -65,10 +65,10 @@ func _set_out() -> void:
 	for k in meshes.size():
 		_show(Items.mesh(meshes[k]), k, null)
 	var penguin := _penguin(0, -0.6)
-	for mesh: GeometryInstance3D in penguin.get_node("penguin_rig/Skeleton3D").get_children():
+	for mesh in Look.meshes_of(penguin):
 		mesh.material_override = Items.ice(mesh.name == &"penguin")
 	for colour in Look.Looks.COLOURS.size():
-		for mesh: MeshInstance3D in _penguin(colour, 0.25 * colour - 0.2).get_node("penguin_rig/Skeleton3D").get_children():
+		for mesh in Look.meshes_of(_penguin(colour, 0.25 * colour - 0.2)):
 			mesh.material_override = Look.flash_material(mesh)
 			mesh.set_instance_shader_parameter(&"flash", 0.3)
 	var ring := TorusMesh.new()
@@ -81,7 +81,7 @@ func _penguin(colour: int, x: float) -> Node3D:
 	model.position = Vector3(x, -0.9, -1.0)
 	_stage.add_child(model)
 	Look.dress_model(model, Look.Looks.make(colour, 0, 0))
-	for mesh: Node3D in model.get_node("penguin_rig/Skeleton3D").get_children():
+	for mesh in Look.meshes_of(model):
 		mesh.visible = true
 	return model
 

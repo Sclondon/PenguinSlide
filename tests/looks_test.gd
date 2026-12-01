@@ -26,7 +26,7 @@ func _initialize() -> void:
 				var id := Looks.make(colour, head, body)
 				Look.dress_model(model, id)
 				var shown: Array = []
-				for mesh: Node3D in skeleton.get_children():
+				for mesh in Look.meshes_of(model):
 					if mesh.visible:
 						shown.append(str(mesh.name))
 				var want: Array = ["penguin", Looks.HEADS[head], Looks.BODIES[body]].filter(func(n: String) -> bool: return n != "")

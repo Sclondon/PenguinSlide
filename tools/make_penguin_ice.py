@@ -45,14 +45,21 @@ CLOTHES = {
 LENS = [(12, 26, 66), (36, 102, 178), (146, 190, 224)]
 
 # ---- the layouts: BODY_CELLS and CLOTH_CELLS in build_penguin.py (x, y, width, height, y up)
-BODY_CELLS = {"body": (0, 0, 364, 512), "flipper": (364, 0, 148, 160), "foot": (364, 160, 148, 170),
-              "beak": (364, 330, 148, 90), "eye": (364, 420, 148, 92)}
-CLOTH_CELLS = {"jumper": (0, 0, 256, 200), "sleeve": (256, 0, 128, 128), "scarf": (0, 200, 256, 128),
-               "tail": (256, 128, 128, 200), "hat": (0, 328, 256, 128), "bobble": (256, 328, 128, 128),
-               "puff": (384, 0, 128, 128), "band": (384, 128, 128, 32), "lens": (384, 160, 128, 130),
-               "frame": (384, 290, 128, 30), "strap": (384, 320, 128, 80), "cape": (384, 400, 128, 112),
-               "brim": (0, 456, 384, 56)}
-PAD = 3.0
+BODY_CELLS = {"body": (0, 0, 364, 512), "flipper": (384, 0, 112, 160), "foot": (384, 160, 112, 176),
+              "beak": (384, 336, 112, 80), "eye": (384, 416, 112, 96)}
+CLOTH_CELLS = {"jumper": (0, 0, 256, 208), "sleeve": (256, 0, 128, 128), "scarf": (0, 208, 256, 128),
+               "tail": (256, 128, 128, 208), "hat": (0, 336, 256, 128), "bobble": (256, 336, 128, 128),
+               "puff": (384, 0, 128, 128), "band": (384, 128, 128, 32), "lens": (384, 160, 128, 128),
+               "frame": (384, 288, 128, 32), "strap": (384, 320, 128, 80), "cape": (384, 400, 128, 112),
+               "brim": (0, 464, 384, 48)}
+# Strips of the body's own back and front colours, so the small mipmaps stay clean
+BACK_GUARD, FRONT_GUARD = (364, 384), (496, 512)
+
+
+def pad_of(cell):
+    return 3 if cell == "body" else 12 if cell in BODY_CELLS else 8
+
+
 # The colours build_penguin.py painted with
 CORAL, BLACK = (240, 115, 88), (24, 21, 23)
 CREAM = (246, 236, 219)
@@ -93,10 +100,18 @@ def write_png(path, px):
                 + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
-def cell_uv(w, h):
+def cell_uv(name, w, h):
     """u and v of each pixel of a cell, as build_penguin.py's uv() lays them out."""
     y, x = np.mgrid[0:h, 0:w]
-    return (np.clip((x + 0.5 - PAD) / (w - 2 * PAD), 0, 1), np.clip((y + 0.5 - PAD) / (h - 2 * PAD), 0, 1))
+    pad = pad_of(name)
+    return (np.clip((x + 0.5 - pad) / (w - 2 * pad), 0, 1), np.clip((y + 0.5 - pad) / (h - 2 * pad), 0, 1))
+
+
+def guard(px):
+    """Runs the body's back and front colours on past its edges. The sheet repeats, so its
+    left edge (the front) meets the sheet's right edge."""
+    px[:, BACK_GUARD[0]:BACK_GUARD[1]] = px[:, BACK_GUARD[0] - 2:BACK_GUARD[0] - 1]
+    px[:, FRONT_GUARD[0]:FRONT_GUARD[1]] = px[:, 1:2]
 
 
 def ramp(stops, v):
@@ -154,7 +169,7 @@ def body_ice(px):
     out = np.zeros(px.shape)
     for name, (x, y, w, h) in BODY_CELLS.items():
         part = px[y:y + h, x:x + w].astype(float)
-        u, v = cell_uv(w, h)
+        u, v = cell_uv(name, w, h)
         if name == "body":
             deep = ramp(DEEP, v)
             frost = np.zeros(v.shape)
@@ -183,6 +198,7 @@ def body_ice(px):
             t = np.clip((part[..., 0] - BLACK[0]) / (237 - BLACK[0]), 0, 1)[..., None]
             c = np.array(EYE_ICE) * (1 - t) + np.array(GLINT_ICE) * t
         out[y:y + h, x:x + w] = c
+    guard(out)
     return out
 
 
@@ -198,8 +214,9 @@ def clothes_ice(px):
             c = np.stack([np.interp(light, marks, [k[i] for k in LENS]) for i in range(3)], axis=2)
         else:
             low, high, keep, soft = CLOTHES[name]
-            v = cell_uv(w, h)[1]
-            shade = blur(light / light.mean(), soft)
+            v = cell_uv(name, w, h)[1]
+            e = pad_of(name) - 3     # (not the wide edges)
+            shade = blur(light / light[e:h - e, e:w - e].mean(), soft)
             c = ramp([(0.0, low), (1.0, high)], v) * (1 + keep * (shade - 1))[..., None]
         out[y:y + h, x:x + w] = c
     return out

@@ -130,6 +130,16 @@ Everything is built in code; `scenes/main.tscn` is just `scripts/main.gd`, and
 - `scripts/warmup.gd`: draws everything once behind a plain cover as the game opens, so a browser compiles nothing in a race. What it draws must be in view on an upright phone, or it isn't drawn at all.
 - `scripts/penguin.gd`: the slide physics, the button and the speed rules.
 - `scripts/penguin_look.gd`: how a penguin looks, with `scenes/Penguin.tscn`; nothing else touches its meshes, so a new model only changes these two and `penguin_anim.gd`, which plays the clips. The physics is driven by `controls.gd` (the player), `ai_brain.gd` (the computer) or reports from another machine.
+- `scripts/cloth.gd`: moves the cape, scarf ends and bobble, after the clips have posed the body
+  (a `SkeletonModifier3D`). `cloth_pieces.gd` is its table; `course_wind.gd` is the wind, gentle
+  and the same on every course for now. Only for show: never sent online. `penguin_look.gd`
+  sets it up, feeds it every physics step, and resets it at every teleport and change of
+  clothes; `CLOTH_ON` there turns it off everywhere. The skeleton now has more than meshes
+  under it, so use `meshes_of()`.
+  **Decision (Claude's pick, 2026-12-01): our own Verlet solver**, following GameCommon's
+  `bunting`. A cape needs ties across its width, air on its faces and limits on its folds,
+  and `SpringBoneSimulator3D` has none of those (going by its documented methods; it wasn't
+  tried). `SoftBody3D` was ruled out by the brief, and shader movement can't collide.
 - `models/penguin/penguin.glb`: the penguin and its six pieces of clothing, built by
   `tools/build_penguin.py` (`tools/penguin.blend`). When each clip plays:
 
@@ -149,9 +159,9 @@ Everything is built in code; `scenes/main.tscn` is just `scripts/main.gd`, and
 - A look is an id, `l_<colour>_<head>_<body>`, saved and sent online (24 characters at most).
   **The numbers must never change meaning.** Ids from before that still work; `classic`,
   which the server can send, is always neutral. Players choose theirs; the computer racers'
-  are random, with unused colours first and no two the same. The five body textures have
-  mipmaps off: with them on, coral from the feet's part of the picture shows as a thin line
-  down the back. A penguin that is ice wears two shared materials (`penguin_ice.png`,
+  are random, with unused colours first and no two the same. Every texture has
+  mipmaps. They need the wide gaps between the sheet's areas (the same numbers are in all
+  three `tools/` scripts), or the feet's coral shows as a thin line down the back. A penguin that is ice wears two shared materials (`penguin_ice.png`,
   `clothes_ice.png`, from `tools/make_penguin_ice.py`) over its own. `tools/build_items.py`
   also makes `ice_skin.png`, which isn't used. `scenes/retired/` holds the first
   placeholder penguin: kept, unused, not exported.
@@ -239,6 +249,10 @@ If the packets in `netsync.gd`, the courses or the race rules change, bump its `
 
 ## Not there yet
 
+- The cloth: in a hard turn a small patch of the body can show through the cape; it stretches in
+  a spin-out; the scarf cuts into the body, worst on its butt. In the wardrobe, the edge of the
+  picture cuts off the cape's hem at some angles on an upright phone.
+- The waves: pressing 0.12 s late keeps 35% of good timing's lead at 20 m/s; the test asks for half.
 - No music; sounds are synthesised beeps and hisses.
 - The race display, the menus and the watching crowd are placeholders. The three courses look alike, with no shortcuts.
 - Online: no rejoining after a page reload (a new page is a new player), no chat, no

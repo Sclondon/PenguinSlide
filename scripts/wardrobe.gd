@@ -24,6 +24,7 @@ const Style := {
 var look := Looks.PLAIN
 
 var _model: Node3D
+var _cloth: SkeletonModifier3D
 var _tiles: Array = []
 var _rest := 0.0
 var _first: Button
@@ -41,6 +42,12 @@ func _process(delta: float) -> void:
 	_rest = maxf(0.0, _rest - delta)
 	if _model != null and _rest <= 0.0:
 		_model.rotate_y(turn_speed * delta)
+
+
+## A light, steady breeze from in front, whichever way it's turned.
+func _physics_process(_delta: float) -> void:
+	if _cloth != null:
+		_cloth.feed(Vector3.ZERO, _model.global_basis.orthonormalized() * Vector3(0.1, 0.0, 0.5), 1.0, Vector3.UP, 0.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -80,6 +87,7 @@ func _build() -> void:
 	stage.add_child(view)
 	_model = _penguin(view, look)
 	_model.rotation.y = turned
+	_cloth = Look.add_cloth(_model, look, true)
 
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", Style["gap"])
@@ -144,6 +152,7 @@ func _draw_mark(mark: Control) -> void:
 func _press(group: int, value: int) -> void:
 	look = Looks.with_colour(look, value) if group == 0 else Looks.toggled(look, group, value)
 	Look.dress_model(_model, look)
+	Look.wear_cloth(_cloth, look)
 	_mark()
 	changed.emit(look)
 

@@ -1314,6 +1314,7 @@ func net_update(position: Vector3, vel: Vector3, flags: int, moves: int, extra: 
 	_net_age = 0.0
 	if not _net_fresh or global_position.distance_to(position) > 30.0:
 		global_position = position  # first report, or a respawn: don't glide there
+		look.reset_cloth()
 	_net_fresh = true
 	grounded = flags & NET_GROUNDED != 0
 	if flags & NET_BOOST != 0 and boosting <= 0.0:

@@ -300,7 +300,7 @@ func _small_and_ice() -> void:
 		var body_ice: bool = iced.get_node("penguin").material_override == Items.ice(true) and iced.get_node("scarf").material_override == Items.ice(false)
 		await frames(40)
 		var clear := true
-		for mesh: GeometryInstance3D in iced.get_children():
+		for mesh: GeometryInstance3D in iced.find_children("*", "MeshInstance3D", false):
 			clear = clear and mesh.material_override == null
 		var colour: String = iced.get_node("penguin").get_surface_override_material(0).albedo_texture.resource_path
 		check("ice ends on the %s: still so, in its own colours and clothes" % pose, body_ice and clear and not b["node"].is_ice() and iced.get_node("scarf").visible and colour.contains("penguin_penguin_albedo") and (b["node"].on_foot == (pose == "foot")) and (b["node"].on_butt == (pose == "butt")), "on foot %s, butt %s" % [b["node"].on_foot, b["node"].on_butt])

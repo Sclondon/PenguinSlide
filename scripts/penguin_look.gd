@@ -7,6 +7,13 @@ extends Node
 const Looks := preload("res://scripts/looks.gd")
 const Anim := preload("res://scripts/penguin_anim.gd")
 const Items := preload("res://scripts/items.gd")
+const Cloth := preload("res://scripts/cloth.gd")
+const ClothPieces := preload("res://scripts/cloth_pieces.gd")
+const CourseWind := preload("res://scripts/course_wind.gd")
+## Turns the moving cape, scarf and bobble off everywhere (they keep their own shapes).
+const CLOTH_ON := true
+## A gentle wind for every course, until each has its own.
+const WIND := CourseWind.BREEZE
 const COLOUR_PATH := "res://models/penguin/%s.png"
 ## From the capsule's centre to the middle of its round end.
 const CAPSULE_HALF := 0.25
@@ -63,6 +70,11 @@ var _spin := 0.0
 var anim: RefCounted
 var _turn := 0.0
 var _hop := 0.0
+var cloth: SkeletonModifier3D
+## The way up it was last posed by, for the cloth too.
+var _up := Vector3.UP
+var _wind := Vector3.ZERO
+var _wind_in := 0
 var _worn := ""
 ## How many flashes so far; the middle of each is at a half.
 var _flash_phase := 0.0
@@ -92,6 +104,7 @@ func setup(penguin: RigidBody3D) -> void:
 	spray.amount = 30
 	spray.lifetime = 0.45
 	_dress()
+	cloth = add_cloth(model, body.skin, body.controls != null, body.racer_id)
 	anim = Anim.new()
 	anim.setup(model)
 	anim.play("stand")
@@ -122,7 +135,7 @@ static func load_colours() -> void:
 		_colour_made[k] = material
 	for k: int in _colour_made:
 		_flash_for(_colour_made[k])
-	for mesh: MeshInstance3D in sample.get_node("penguin_rig/Skeleton3D").get_children():
+	for mesh in meshes_of(sample):
 		_flash_for(mesh.mesh.surface_get_material(0))
 	sample.free()
 
@@ -144,6 +157,42 @@ static func _flash_for(material: BaseMaterial3D) -> ShaderMaterial:
 static func flash_material(mesh: MeshInstance3D) -> ShaderMaterial:
 	var own: Material = mesh.get_surface_override_material(0)
 	return _flash_for(own if own != null else mesh.mesh.surface_get_material(0))
+
+
+## The body and every piece of clothing (the skeleton has other things under it).
+static func meshes_of(penguin_model: Node3D) -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	for node in penguin_model.get_node("penguin_rig/Skeleton3D").get_children():
+		if node is MeshInstance3D:
+			out.append(node)
+	return out
+
+
+## Makes what the model wears move. `main` for the player's own; `number` keeps penguins
+## from all working theirs out on the same frame. Null if it's turned off.
+static func add_cloth(penguin_model: Node3D, id: String, main: bool, number := 0) -> SkeletonModifier3D:
+	if not CLOTH_ON:
+		return null
+	var kind := ClothPieces.of("first")
+	var made: SkeletonModifier3D = Cloth.new()
+	penguin_model.get_node("penguin_rig/Skeleton3D").add_child(made)
+	made.setup(kind["table"], kind["shapes"], kind["feet"], main, number)
+	wear_cloth(made, id)
+	return made
+
+
+## Call with dress_model whenever the clothes change.
+static func wear_cloth(made: SkeletonModifier3D, id: String) -> void:
+	if made != null:
+		var look := Looks.read(id)
+		made.wear([Looks.HEADS[look[1]], Looks.BODIES[look[2]]])
+		made.reset()
+
+
+## It has been put somewhere else.
+func reset_cloth() -> void:
+	if cloth != null:
+		cloth.reset()
 
 
 ## Puts the colour and clothes of a look (see looks.gd) on a model.
@@ -188,6 +237,7 @@ func face(direction: Vector3) -> void:
 	_face_dir = direction
 	_spin = 0.0
 	_pose()
+	reset_cloth()
 
 
 func update(delta: float) -> void:
@@ -214,6 +264,7 @@ func update(delta: float) -> void:
 	var want := clampf(trick_reach - body.ground_clear, 0.0, trick_reach) if anim.clip.begins_with("trick") and anim.tricks else 0.0
 	_raise = move_toward(_raise, want, delta * 4.0)
 	_pose()
+	_move_cloth(v)
 	_update_spray(v)
 
 
@@ -222,6 +273,7 @@ func _pose() -> void:
 	# flat along the slope, then pitch forward onto it.
 	var up := Vector3.UP.lerp(body.ground_normal, _lean)
 	up = up.normalized() if up.length() > 0.01 else Vector3.UP
+	_up = up
 	var forward := _face_dir - up * _face_dir.dot(up)
 	if forward.length() < 0.01:
 		forward = _face_dir
@@ -318,6 +370,20 @@ func _update_spray(v: Vector3) -> void:
 	spray.scale_amount_max = 0.15 + 0.2 * power * kick
 
 
+## What the cloth needs, every physics step (see cloth.gd's feed).
+func _move_cloth(v: Vector3) -> void:
+	if cloth == null:
+		return
+	_wind_in -= 1
+	if _wind_in <= 0:
+		_wind_in = 3
+		_wind = CourseWind.at(WIND, body.global_position, Time.get_ticks_msec() * 0.001)
+	var gap := 0.0 if body.grounded else maxf(0.0, body.ground_clear)
+	cloth.feed(v, _wind, body.size, _up, gap + _raise + sin(_hop * PI) * hop_height)
+	# (not the flicker near its end, or it would loosen and stiffen)
+	cloth.set_ice(body.ice_left > 0.0)
+
+
 ## Keeps the flashes even and no faster than flash_rate, and ends on a solid one just as the
 ## protection ends, whatever is said meanwhile about how long is left.
 func _move_flash(delta: float) -> void:
@@ -344,7 +410,7 @@ func _wear() -> void:
 			want = "ice"
 	elif body.safe_left > 0.0:
 		want = "flash"
-	var meshes: Array = model.get_node("penguin_rig/Skeleton3D").get_children()
+	var meshes := meshes_of(model)
 	if want != _worn:
 		_worn = want
 		for mesh: MeshInstance3D in meshes:

@@ -282,7 +282,7 @@ func _special() -> void:
 	# the normal clothes are back on underneath
 	var skeleton: Node = p.look.model.get_node("penguin_rig/Skeleton3D")
 	var clean := true
-	for mesh: GeometryInstance3D in skeleton.get_children():
+	for mesh in Look.meshes_of(p.look.model):
 		clean = clean and mesh.material_override == null
 	check("its own colour and clothes are back", clean and skeleton.get_node("scarf").visible)
 	p.finished = false

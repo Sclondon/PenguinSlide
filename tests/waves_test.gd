@@ -6,7 +6,7 @@ extends "res://tests/yard_test.gd"
 ##
 ## `numbers` prints every run. `all` adds what isn't checked as a rule yet: shrunk racers, the
 ## bend, presses a little early or late, and the rest of the special cases. Other frame
-## rates (--fixed-fps 30 and 120) haven't been tried.
+## rates (--fixed-fps 30 and 120) pass without `all`, and have not been tried with it.
 
 const HILLS := {"waves": {"count": 6, "height": 2.2, "grow": 0.05, "broad": 0.1}}
 const STRAIGHT := {"name": "Hills", "half_width": 8.0, "seed": 5, "segments": [[60, 0, 13], [135, 0, 13, HILLS], [150, 0, 13]], "ramps": [], "snowmen": 0}
