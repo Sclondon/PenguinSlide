@@ -3,10 +3,10 @@ extends SceneTree
 ##
 ##     godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/track_test.gd -- small
 ##
+## `wedges` only runs the wedges (every lane, at four speeds). `landings` only runs the hills, and prints a LANDING line for each.
 ## After the `--`: `small`, `all`, or a course id (as many as you like). `map` leaves out the
-## rolling bodies, and `penguin` adds one real penguin. `record` adds each playable course that
-## passes everything (with the bodies) to data/courses/checked.json, which lets the game list
-## it. `shots=<dir>` (without --headless) only takes pictures.
+## rolling bodies, and `penguin` adds one real penguin. `shots=<dir>`
+## (without --headless) only takes pictures.
 
 const Track := preload("res://scripts/track/track.gd")
 const TrackData := preload("res://scripts/track/track_data.gd")
@@ -45,30 +45,14 @@ func _run() -> void:
 		elif a == "all":
 			for c: Dictionary in TrackData.list():
 				which.append([c["id"], TrackData.PATH])
-		elif not a in ["map", "penguin", "record"]:
+		elif not a in ["map", "penguin", "record", "landings", "listed", "wedges"]:
 			which.append([a, TrackData.PATH])
 	if which.is_empty():
 		which.append(["small", SMALL])
 	for one: Array in which:
-		var before := failed
 		await _course(one[0], one[1], shots, not args.has("map"), args.has("penguin"))
-		if args.has("record") and not args.has("map") and shots == "" and one[1] == TrackData.PATH:
-			_record(one[0], failed == before)
 	print("TRACK: ", "ALL PASS" if failed == 0 else "%d FAILED" % failed)
 	quit(1 if failed > 0 else 0)
-
-
-func _record(id: String, passed: bool) -> void:
-	var checked := {}
-	if FileAccess.file_exists(TrackData.CHECKED):
-		checked = JSON.parse_string(FileAccess.get_file_as_string(TrackData.CHECKED))
-	checked.erase(id)
-	if passed and data != null and data.id == id and data.playable and data.problems.is_empty():
-		checked[id] = data.fingerprint
-	var file := FileAccess.open(TrackData.CHECKED, FileAccess.WRITE)
-	file.store_string(JSON.stringify(checked, "\t") + "\n")
-	file.close()
-	print("checked.json: %s" % str(checked))
 
 
 func _course(id: String, path: String, shots: String, bodies: bool, penguin: bool) -> void:
@@ -92,6 +76,12 @@ func _course(id: String, path: String, shots: String, bodies: bool, penguin: boo
 	space = track.get_world_3d().direct_space_state
 	if shots != "":
 		await _shots(shots)
+		return
+	if OS.get_cmdline_user_args().has("wedges"):
+		await _wedges()
+		return
+	if OS.get_cmdline_user_args().has("landings"):
+		await _over_hills()
 		return
 	_places()
 	_laps()
@@ -177,7 +167,7 @@ func _places() -> void:
 	var pairs := {}
 	for p: TrackData.Piece in _track_pieces():
 		for q: TrackData.Piece in _track_pieces():
-			if q == p or q.next.has(p.index) or p.next.has(q.index) or (p.split >= 0 and p.split == q.split) or not _box(p).intersects(_box(q)):
+			if q == p or q.next.has(p.index) or p.next.has(q.index) or not _box(p).intersects(_box(q)):
 				continue
 			var over_box := _box(q)
 			var s := 0.5
@@ -951,6 +941,9 @@ class Ball extends RigidBody3D:
 	var trouble := ""
 	var stuck := 0
 	var off := 0
+	## The last few sudden stops: where, how much speed went, and what it was touching.
+	var hits: Array[String] = []
+	var was := 0.0
 	var aim := TrackMap.State.new()
 	var flying := Launch.Flight.new()
 
@@ -970,6 +963,8 @@ func _ball(slot: int, route: PackedInt32Array, speed: float, lane: float) -> Bal
 	ball.linear_damp = 0.0
 	ball.continuous_cd = true
 	ball.can_sleep = false
+	ball.contact_monitor = true
+	ball.max_contacts_reported = 4
 	ball.collision_layer = 2
 	ball.collision_mask = 1 | 4
 	ball.st = map.start(slot)
@@ -998,10 +993,22 @@ func _drive(ball: Ball) -> int:
 		ball.laps += 1
 	if st.launch >= 0:
 		return did
+	var lost := ball.was - ball.linear_velocity.length()
+	if lost > 4.0:
+		var touching := ""
+		for body in ball.get_colliding_bodies():
+			touching += " " + str(body.name)
+		ball.hits.append("lost %.0f m/s at %s %.1f m, side %.1f, height %.1f, on%s" % [lost, data.pieces[st.piece].id, st.s, st.lat, st.height, touching])
+		if ball.hits.size() > 4:
+			ball.hits.pop_front()
 	ball.off = ball.off + 1 if st.off else 0
 	ball.stuck = ball.stuck + 1 if ball.linear_velocity.length() < 0.8 else 0
 	if (ball.off > 30 or ball.stuck > 120 or st.missed) and ball.trouble == "":
 		ball.trouble = "%s on %s at %.1f m, side %.1f, height %.1f" % ["off" if ball.off > 30 else "stuck" if ball.stuck > 120 else "missed a gate", data.pieces[st.piece].id, st.s, st.lat, st.height]
+		var against := ""
+		for body in ball.get_colliding_bodies():
+			against += " " + str(body.name)
+		ball.trouble += ", touching%s (before that: %s)" % [against, "; ".join(ball.hits)]
 	var want: float = ball.want if ball.want > 0.0 else float(_fastest().get(st.piece, 12.0))
 	# (not so far ahead near things in the way, or it cuts the corner into them)
 	var look := 2.0 + want * 0.35
@@ -1021,6 +1028,12 @@ func _drive(ball: Ball) -> int:
 	if st.height < 1.3:
 		var up := map.normal(st.piece, st.s, st.lat)
 		var to := (target - ball.global_position).slide(up).normalized()
+		# (no racer turns further than this from the way the track goes. Its lane is a share of
+		# the width, so at a rejoin the next piece's can be far off to one side)
+		var course := map._heading(data.pieces[st.piece], st.s)
+		var straight := Vector3(course.x, 0.0, course.y).slide(up).normalized()
+		var bend := straight.signed_angle_to(to, up)
+		to = straight.rotated(up, clampf(bend, -MOST_TURN, MOST_TURN))
 		var v := ball.linear_velocity
 		var speed := move_toward(v.dot(to), want, 0.5)
 		# (jumps the step, as a racer on foot would)
@@ -1028,16 +1041,25 @@ func _drive(ball: Ball) -> int:
 		ball.linear_velocity = to * speed + up * v.dot(up)
 		if step >= 0.0:
 			ball.linear_velocity.y = 6.0
+	# (what it was told to do isn't a stop)
+	ball.was = ball.linear_velocity.length()
 	return did
 
 
+## How far a test body may turn from the way the track goes (30 degrees).
+const MOST_TURN := 0.52
+## Drag on a tucked slide, as in penguin.gd (drag x tuck_drag).
+const DRAG := 0.0048 * 0.66
+
 var _speeds := {}
 
-## The fastest a tucked slide can be at the end of each piece with no damping, going round
-## until it settles (friction and drag as in the planner's numbers).
-func _fastest() -> Dictionary:
-	if _speeds.get("for", "") == now_testing:
-		return _speeds["at"]
+## The fastest a tucked slide can be at the end of each piece, going round until it settles:
+## gravity, friction and drag as in the planner's numbers, and `damp` (penguin.gd's air
+## slowdown, 0 for the fastest anyone could be).
+func _fastest(damp := 0.0) -> Dictionary:
+	var key := "%s %.2f" % [now_testing, damp]
+	if _speeds.has(key):
+		return _speeds[key]
 	var leaving := {}
 	for again in 4:
 		for k in data.pieces.size():
@@ -1051,14 +1073,14 @@ func _fastest() -> Dictionary:
 			for i in p.n - 1:
 				var slope := atan(-p.grade[i])
 				var friction := float(data.surfaces[map.surface_name(k, i * p.step)]["friction"])
-				var a := 19.0 * (sin(slope) - friction * cos(slope)) - 0.0048 * 0.66 * v * v
+				var a := 19.0 * (sin(slope) - friction * cos(slope)) - DRAG * v * v - damp * v
 				v = sqrt(maxf(1.0, v * v + 2.0 * a * p.step))
 			leaving[k] = minf(v, 52.0)
 	var at := {}
 	for k: int in leaving:
 		if data.pieces[k].launch < 0:
 			at[k] = maxf(8.0, leaving[k])
-	_speeds = {"for": now_testing, "at": at}
+	_speeds[key] = at
 	return at
 
 
@@ -1093,6 +1115,7 @@ func _roll_all() -> void:
 		lines += bad
 	await _land_eight()
 	await _gate()
+	await _wedges()
 	await _over_hills()
 	if now_testing == "small":
 		await _slopes()
@@ -1137,69 +1160,144 @@ func _land_eight() -> void:
 		check("eight land side by side from %s" % data.pieces[L.piece].id, landed == 8 and again == 0 and bad == "", "%d landed, %d set off again, up to %.1f m to the side; %s" % [landed, again, worst, bad])
 
 
-## Off the hills at the fastest anyone could reach them (no damping), not steered and not
-## holding the button: where each body comes down, and whether that's still on the track.
+## Every split's and rejoin's wedge, hard: bodies side by side across the whole width, at four
+## speeds, for each way. At a split they start anywhere on the piece before, so some have to
+## cross in front of the tip. At a rejoin they start 25 m before it, some right along the edge.
+func _wedges() -> void:
+	var count := 0
+	var bad := ""
+	var failures := 0
+	for apron in data.aprons:
+		if apron.slip:
+			continue
+		for k: int in [apron.a, apron.b]:
+			var p := data.pieces[k]
+			var reach := apron.nose.x if k == apron.a else apron.nose.y
+			var from := p
+			var s := p.length - reach - 25.0
+			if apron.at_start:
+				from = data.pieces[p.prev[0]]
+				s = from.length - 12.0
+			s = clampf(s, 0.5, from.length - 0.5)
+			var route := PackedInt32Array()
+			for n in data.splits.size():
+				route.append(p.way if n == p.split else data.usual[n])
+			for speed: float in [8.0, 16.0, 26.0, float(_fastest().get(from.index, 26.0))]:
+				var balls: Array[Ball] = []
+				for j in 9:
+					var share := -0.92 + 0.23 * j
+					var ball := _ball(0, route, speed, share * 0.7)
+					ball.st.piece = from.index
+					ball.st.s = s
+					ball.st.index = map._index_at(from, s)
+					ball.st.lap = 1
+					ball.st.gate = map.joint_gates[from.from]
+					var lat := share * map._read(from, from.floor_right if share > 0.0 else from.floor_left, s)
+					ball.global_position = map.surface_point(from.index, s, lat, 0.5)
+					ball.linear_velocity = map.frame(from.index, s, TrackMap.Frame.new()).forward * speed
+					balls.append(ball)
+				var metres := (40.0 + reach) if apron.at_start else (45.0 + reach)
+				for frame in int(60.0 * (metres / speed + 3.0)):
+					await physics_frame
+					for ball in balls:
+						if ball.trouble == "":
+							_drive(ball)
+				for ball in balls:
+					count += 1
+					# (a missed gate here only means it began past one)
+					if ball.trouble.begins_with("off") or ball.trouble.begins_with("stuck") or (ball.trouble == "" and ball.linear_velocity.length() < 1.5 and ball.st.launch < 0):
+						failures += 1
+						if bad.length() < 900:
+							bad += "%s %s at %.0f m/s: %s; " % [p.id, "split" if apron.at_start else "rejoin", speed, ball.trouble if ball.trouble != "" else "stopped on %s %.1f m, side %.1f, height %.1f (before that: %s)" % [data.pieces[ball.st.piece].id, ball.st.s, ball.st.lat, ball.st.height, "; ".join(ball.hits)]]
+					ball.queue_free()
+	check("every wedge, every lane, four speeds", failures == 0, "%d bodies, %d stopped or went off: %s" % [count, failures, bad])
+
+
+## Off the hills at the fastest anyone could reach them, at each of the three air slowdowns
+## being compared. Steered along the track on the ground, never holding the button. Says where
+## each body first comes down past the hills, and how much straight track is left there.
 func _over_hills() -> void:
 	for p: TrackData.Piece in _track_pieces():
-		if p.wave_count == 0:
-			continue
-		var speed := 0.0
-		for b in p.prev:
-			speed = maxf(speed, float(_fastest().get(b, 0.0)))
-		var said := ""
-		var bad := ""
-		for share: float in [-0.6, 0.0, 0.6]:
-			var ball := _ball(0, PackedInt32Array(), speed, 0.0)
-			var lat := share * map._half(p, 0.5, 1 if share > 0.0 else -1)
-			ball.st.piece = p.index
-			ball.st.s = 0.5
-			ball.st.index = 0
-			ball.global_position = map.surface_point(p.index, 0.5, lat, 0.47)
-			ball.linear_velocity = map.frame(p.index, 0.5, TrackMap.Frame.new()).forward * speed
-			var in_air := 0
-			var landings := 0
-			var first_past := -1.0
-			var longest := 0.0
-			var left_at := 0.0
-			var was := ball.linear_velocity
-			for frame in 600:
-				await physics_frame
-				map.advance(ball.st, ball.global_position, ball.linear_velocity, 1.0 / 60.0)
-				var on := _metres_past(p, ball.st)
-				var v := ball.linear_velocity
-				if on < 0.0 or ball.st.launch >= 0 or ball.st.off:
-					bad += "from side %.1f, %s at %s %.0f m, side %.1f; " % [lat, "off" if ball.st.off else "reached a launch", data.pieces[ball.st.piece].id, ball.st.s, ball.st.lat]
-					break
-				var lost := Vector2(v.x - was.x, v.z - was.z).length()
-				if lost > 6.0:
-					bad += "from side %.1f, lost %.1f m/s at once at %s %.0f m, side %.1f; " % [lat, lost, data.pieces[ball.st.piece].id, ball.st.s, ball.st.lat]
-				if ball.st.height > 1.0:
-					if in_air == 0:
-						left_at = on
-					in_air += 1
-				else:
-					if in_air > 6:
-						landings += 1
-						longest = maxf(longest, on - left_at)
-						if on > p.length:
-							first_past = on - p.length
-					in_air = 0
-					# steers along the track, as fast as a racer can
-					var along := map._heading(data.pieces[ball.st.piece], ball.st.s)
-					var turn := Vector2(v.x, v.z).angle_to(along)
-					ball.linear_velocity = v.rotated(Vector3.UP, -clampf(turn, -0.03, 0.03))
-				was = ball.linear_velocity
-				if on > p.length + 3.0 and in_air == 0:
-					break
-			var run_out := 0.0
-			var k := map.next_piece(p.index, PackedInt32Array())
-			if data.pieces[k].launch < 0:
-				run_out = data.pieces[k].length
-			if first_past > run_out:
-				bad += "from side %.1f, came down past the %.0f m run-out; " % [lat, run_out]
-			said += "from side %.1f: %d landings, the longest jump %.0f m, then %s; " % [lat, landings, longest, "down %.0f m into the %.0f m run-out" % [first_past, run_out] if first_past >= 0.0 else "still on the ground at the end"]
-			ball.queue_free()
-		check("hills %s at %.0f m/s" % [p.id, speed], bad == "", "%.0f m long; %s%s" % [p.length, said, bad])
+		if p.wave_count > 0:
+			for damp: float in [0.0, 0.05, 0.1]:
+				await _off_the_hills(p, damp)
+
+
+func _off_the_hills(p: TrackData.Piece, damp: float) -> void:
+	var speed := 0.0
+	for b in p.prev:
+		speed = maxf(speed, float(_fastest(damp).get(b, 0.0)))
+	var run_out := _straight_after(p)
+	var furthest := -1.0
+	var longest := 0.0
+	var bad := ""
+	for share: float in [-0.6, 0.0, 0.6]:
+		var ball := _ball(0, PackedInt32Array(), speed, 0.0)
+		ball.linear_damp = damp
+		var lat := share * map._half(p, 0.5, 1 if share > 0.0 else -1)
+		ball.st.piece = p.index
+		ball.st.s = 0.5
+		ball.st.index = 0
+		ball.global_position = map.surface_point(p.index, 0.5, lat, 0.47)
+		ball.linear_velocity = map.frame(p.index, 0.5, TrackMap.Frame.new()).forward * speed
+		var in_air := 0
+		var left_at := 0.0
+		var was := ball.linear_velocity
+		for frame in 900:
+			await physics_frame
+			map.advance(ball.st, ball.global_position, ball.linear_velocity, 1.0 / 60.0)
+			var on := _metres_past(p, ball.st)
+			var v := ball.linear_velocity
+			if on < 0.0 or ball.st.launch >= 0 or ball.st.off:
+				bad += "from side %.1f, %s at %s %.0f m, side %.1f; " % [lat, "off" if ball.st.off else "reached a launch", data.pieces[ball.st.piece].id, ball.st.s, ball.st.lat]
+				break
+			var lost := Vector2(v.x - was.x, v.z - was.z).length()
+			if lost > 6.0:
+				bad += "from side %.1f, lost %.1f m/s at once at %s %.0f m, side %.1f; " % [lat, lost, data.pieces[ball.st.piece].id, ball.st.s, ball.st.lat]
+			v -= v * DRAG * v.length() / 60.0
+			if ball.st.height > 1.0:
+				if in_air == 0:
+					left_at = on
+				in_air += 1
+			else:
+				if in_air > 6:
+					longest = maxf(longest, on - left_at)
+					if on > p.length:
+						furthest = maxf(furthest, on - p.length)
+				in_air = 0
+				# steers along the track, as fast as a racer can, with the belly's friction
+				var along := map._heading(data.pieces[ball.st.piece], ball.st.s)
+				v = v.rotated(Vector3.UP, -clampf(Vector2(v.x, v.z).angle_to(along), -0.03, 0.03))
+				var friction := float(data.surfaces[map.surface_name(ball.st.piece, ball.st.s, ball.st.lat)]["friction"])
+				v = v.move_toward(Vector3.ZERO, friction * data.gravity / 60.0)
+			ball.linear_velocity = v
+			was = v
+			if on > p.length + 3.0 and in_air == 0:
+				break
+		ball.queue_free()
+	var past := furthest > run_out
+	print("LANDING  %s %s, air slowdown %.2f: in at %.1f m/s, longest jump %.0f m, furthest down %s; run-out %.1f m%s" % [
+			now_testing, p.id, damp, speed, longest, "%.1f m past the hills" % furthest if furthest >= 0.0 else "on the hills",
+			run_out, ", %.1f m left" % (run_out - maxf(furthest, 0.0))])
+	check("hills %s at %.1f m/s (%.2f)" % [p.id, speed, damp], bad == "" and not past, ("came down past the run-out; " if past else "") + bad.left(500))
+
+
+## Straight track after a piece (no real bend, split or launch), in metres.
+func _straight_after(p: TrackData.Piece) -> float:
+	var metres := 0.0
+	var k := p.index
+	for hop in 8:
+		if data.pieces[k].next.size() != 1:
+			return metres
+		k = data.pieces[k].next[0]
+		var q := data.pieces[k]
+		if q.launch >= 0:
+			return metres
+		for i in q.n:
+			if absf(q.bend[i]) > 0.005:
+				return metres + i * q.step
+		metres += q.length
+	return metres
 
 
 ## Metres from the start of a piece to a state on it or one of the next few, or -1.

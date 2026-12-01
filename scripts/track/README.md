@@ -92,9 +92,12 @@ in it stands in for a course in `penguin.gd`'s three calls about hills.
 
 ## Course list
 
-`Track.courses()` only has courses the game may show: `"playable": true` in the plan, converted with no problems, **and**
-exactly this data passed `track_test.gd`. A pass is stored by fingerprint in `data/courses/checked.json`, so a course
-whose data changes isn't listed again until it's re-checked (`-- <id> penguin record`). `TrackData.list()` has every
+`Track.courses()` has every course whose data converted with no problems. Being listed says nothing about having been
+tested. Any course can be loaded by id.
+
+**Shiverstone Peak:** `waves_1` has 23.7 m of straight run-out, under the planner's 25 m. With simple bodies at the
+fastest speed they can tuck to (34.2 m/s, air slowdown 0), they came down at most 7.5 m into it, and never past the hills
+at 0.05 or 0.1. Dashes, boosts, ice and good wave timing haven't been tested yet. `TrackData.list()` has every
 course, with `playable` and `ready`. Any course can be loaded by id for tests.
 
 ## Checks

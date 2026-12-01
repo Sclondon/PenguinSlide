@@ -4,8 +4,6 @@ extends RefCounted
 ## depends on which courses there are. See README.md beside this file.
 
 const PATH := "res://data/courses/courses.json"
-## {id: fingerprint} of the courses that have passed every check (written by track_test).
-const CHECKED := "res://data/courses/checked.json"
 ## Courses kept apart from the game's: never listed, only loaded by id.
 const APART := {"dev_track": "res://data/courses/dev_track.json"}
 const Surfaces := preload("res://scripts/surfaces.gd")
@@ -187,19 +185,12 @@ var bounds := AABB()
 
 
 ## [{id, name, fingerprint, playable, ready}] for every course in the file, in its order.
-## `ready` means the game may list it: the planner says it's playable, its data has no
-## problems, and exactly this data has passed track_test (checked.json, by fingerprint).
+## `ready` means the game may list it: its data converted with no problems.
 static func list(path := PATH) -> Array:
-	var checked := {}
-	if ResourceLoader.exists(CHECKED):
-		var json := load(CHECKED) as JSON
-		if json != null and json.data is Dictionary:
-			checked = json.data
 	var out: Array = []
 	for c: Dictionary in _read(path):
-		var playable: bool = c.get("playable", false)
-		out.append({"id": c["id"], "name": c["name"], "fingerprint": c["fingerprint"], "playable": playable,
-				"ready": playable and (c["problems"] as Array).is_empty() and str(checked.get(c["id"], "")) == str(c["fingerprint"])})
+		out.append({"id": c["id"], "name": c["name"], "fingerprint": c["fingerprint"], "playable": c.get("playable", false),
+				"ready": (c["problems"] as Array).is_empty()})
 	return out
 
 

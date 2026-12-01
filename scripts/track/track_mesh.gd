@@ -183,8 +183,10 @@ func _rows(p: Piece) -> Array[Row]:
 	for i in p.n:
 		at[snappedf(i * p.step, 0.0001)] = true
 	if p.wave_count > 0 or not p.relief.is_empty() or p.follows >= 0:
-		for k in int(p.length / FINE):
-			at[snappedf(k * FINE, 0.0001)] = true
+		# (hills bend most, and all at once at each crest)
+		var fine := FINE * 0.5 if p.wave_count > 0 else FINE
+		for k in int(p.length / fine):
+			at[snappedf(k * fine, 0.0001)] = true
 	else:
 		# more rows where it bends up or down, or the sides rise or sink quickly
 		for i in p.n - 1:
@@ -645,7 +647,7 @@ func _ends(p: Piece, rows: Array[Row]) -> void:
 		for drop: Dictionary in data.drops:
 			if int(drop["piece"]) == p.index:
 				deep = float(drop["height"]) + THICK
-		_cap(last, deep, false)
+		_cap(last, deep, false, p)
 	if p.type == "start" and not has_before:
 		var left := first.left[1]
 		var right := first.right[1]
@@ -654,11 +656,13 @@ func _ends(p: Piece, rows: Array[Row]) -> void:
 		_quad_both(first.left[0], first.right[0], left, right)
 
 
-func _cap(row: Row, deep: float, at_start: bool) -> void:
+func _cap(row: Row, deep: float, at_start: bool, p: Piece = null) -> void:
 	for j in row.points.size() - 1:
-		var a := row.points[j]
-		var b := row.points[j + 1]
-		var down := Vector3.DOWN * deep
+		# (as high as any step that goes on to the end)
+		var lift := 0.0 if p == null else map.step_height(p, row.s - 0.01, (row.lats[j] + row.lats[j + 1]) * 0.5)
+		var a := row.points[j] + Vector3.UP * lift
+		var b := row.points[j + 1] + Vector3.UP * lift
+		var down := Vector3.DOWN * (deep + lift)
 		if at_start:
 			_quad(_drawn, a, b, a + down, b + down, UNDER, true)
 		else:
