@@ -1,6 +1,15 @@
 extends RefCounted
 ## The courses, as tables. A course is a run of segments laid end to end down a mountain:
 ##   [length m, turn in degrees over that length (+ right, - left), downhill slope in degrees]
+## A fourth entry of {"surface": "flat"} makes that stretch flat across, on that surface (see
+## surfaces.gd). Put it where the course is straight: 8 m at each end open out of the trough.
+## Also, for any course:
+##   "steps": [[metres from the start line, height]]          up (+) or down (-); keep steps
+##            up under 0.7 m, so a jump on foot can always clear them
+##   "gaps": [[metres from the start line, length, depth]]    a drop to jump over; keep it
+##            under 0.7 m deep, so anyone who falls in can jump out
+##   "surfaces": {...}   changes to surfaces.gd for this course
+##   "platform": {...}   changes to the start platform (PLATFORM in course.gd)
 ## scripts/course.gd turns one into a track, a mountain and everything on it.
 ##
 ## `half_width` is the trough's half width, `ramps` are jumps ([metres from the start line,
@@ -28,10 +37,12 @@ const COURSES := {
 		"seed": 23,
 		"segments": [
 			[100, 0, 15], [150, 180, 8], [120, 0, 14], [60, -40, 10], [60, 40, 10],
-			[150, -180, 8], [130, 0, 16], [110, 70, 10], [80, 0, 12], [160, -170, 8],
+			[150, -180, 8], [130, 0, 16], [110, 70, 10],
+			[40, 0, 12], [30, 0, 0, {"surface": "flat"}], [40, 0, 12], [160, -170, 8],
 			[110, 0, 15], [80, 60, 10], [80, -60, 10], [100, 0, 12],
 		],
-		"ramps": [[330, 1.8], [745, 2.4], [1200, 2.0]],
+		"ramps": [[330, 1.8], [745, 2.4], [1230, 2.0]],
+		"steps": [[950, 0.5]],
 		"snowmen": 9,
 	},
 	"summit": {

@@ -20,6 +20,7 @@ const Hud := preload("res://scripts/hud.gd")
 const Menus := preload("res://scripts/menus.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const Penguin := preload("res://scripts/penguin.gd")
+const Look := preload("res://scripts/penguin_look.gd")
 const Flags := preload("res://scripts/flags.gd")
 
 const SETTINGS := "user://penguin_slide.cfg"
@@ -38,6 +39,8 @@ var autopilot := false
 
 var player_name := "Penguin"
 var skin := "classic"
+## The body shade on the menus; each race deals its own.
+var menu_shade := 0
 var course_id := "bunny"
 var level := "normal"
 var best_times := {}
@@ -60,6 +63,8 @@ var _demo_again := -1.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_settings()
+	Look.load_shades()
+	menu_shade = randi() % Look.SHADES.size()
 	world = World.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
@@ -114,8 +119,11 @@ func _process(delta: float) -> void:
 	var mine: Dictionary = race.mine() if race != null else {}
 	if mine.is_empty() or state != "race" or paused:
 		sfx.set_slide(0.0, false, delta)
+		sfx.set_rev(0.0, false)
 	else:
-		sfx.set_slide(mine["node"].get_speed(), mine["node"].grounded, delta)
+		var node: Node3D = mine["node"]
+		sfx.set_slide(node.get_speed(), node.grounded and not node.on_foot, delta)
+		sfx.set_rev(node.rev / node.start_late, node.rev > node.start_late)
 	# the demo camera rides with whoever leads
 	if race != null and race.my_id < 0 and race.phase == race.Phase.RACING and not race.racers.is_empty():
 		var leader: Dictionary = race.standings()[0]
@@ -203,7 +211,7 @@ func _ensure_course(id: String) -> void:
 	world.dress(course)
 
 
-func _new_race(grid: Array, my_id: int, host: bool, alone: bool, race_level: String) -> void:
+func _new_race(grid: Array, my_id: int, host: bool, alone: bool, race_level: String, shade_seed := randi()) -> void:
 	if race != null:
 		race.free()
 	set_paused(false)
@@ -211,7 +219,7 @@ func _new_race(grid: Array, my_id: int, host: bool, alone: bool, race_level: Str
 	race.process_mode = Node.PROCESS_MODE_PAUSABLE
 	race.autopilot = autopilot
 	add_child(race)
-	race.setup(course, grid, my_id, host, alone, race_level, controls)
+	race.setup(course, grid, my_id, host, alone, race_level, controls, shade_seed)
 	race.event.connect(_on_race_event)
 	_results_in = -1.0
 	_demo_again = -1.0
@@ -297,7 +305,7 @@ func begin_online_race(message: Dictionary) -> void:
 		if int(entry["seat"]) == net.slot and not bool(entry["bot"]):
 			my_id = int(entry["id"])
 	state = "race"
-	_new_race(grid, my_id, net.is_host, false, str(message.get("level", "normal")))
+	_new_race(grid, my_id, net.is_host, false, str(message.get("level", "normal")), int(message.get("seed", 0)))
 	online = true
 	race.event.connect(sync.on_race_event)
 	hud.visible = true

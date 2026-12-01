@@ -115,7 +115,7 @@ func _draw_board() -> void:
 	if _flash_left > 0.0:
 		var age := _flash_total - _flash_left
 		var pop := 1.0 + maxf(0.0, 0.25 - age) * 2.0
-		_text(Vector2(size.x * 0.5, size.y * 0.34), _flash_text, int(110.0 * pop), Color(_flash_color, clampf(_flash_left * 3.0, 0.0, 1.0)), true)
+		_text(Vector2(size.x * 0.5, size.y * 0.34), _flash_text, int(170.0 * pop), Color(_flash_color, clampf(_flash_left * 3.0, 0.0, 1.0)), true)
 	if main.net.reconnecting:
 		_text(Vector2(size.x * 0.5, 130.0), "Reconnecting", 26, WARM, true)
 	elif race.phase == race.Phase.GRID and main.online:
@@ -160,28 +160,31 @@ func _draw_pad(mine: Dictionary) -> void:
 	if mine.is_empty():
 		return
 
-	# steering: a groove with a knob, and an arrow at each end
+	# the stick: a ring and a knob, arrows for steering and the brake (and, on foot, ahead)
 	var steering: bool = pad.steer_id != -1
 	var base: Vector2 = pad.steer_from if steering else at["steer"]
 	var reach: float = unit * pad.steer_reach
-	_board.draw_line(base - Vector2(reach, 0), base + Vector2(reach, 0), SHADE, unit * 0.5, true)
-	for side: float in [-1.0, 1.0]:
-		_chevron(base + Vector2(side * reach * 1.1, 0), Vector2(side, 0), unit * 0.22, Color(INK, 0.8))
+	_board.draw_circle(base, reach * 1.1, SHADE)
+	var ways: Array = [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN]
+	if mine["node"].on_foot:
+		ways.append(Vector2.UP)
+	for way: Vector2 in ways:
+		_chevron(base + way * reach * 1.0, way, unit * 0.2, Color(INK, 0.8))
 	var knob := base
 	if steering:
-		knob.x += clampf(pad.steer_at.x - pad.steer_from.x, -reach, reach)
+		knob += (pad.steer_at - pad.steer_from).limit_length(reach)
 	_board.draw_circle(knob, unit * 0.36, Color(INK, 0.9 if steering else 0.55))
 
 	# the big button shows what it does next
 	var node: Node3D = mine["node"]
 	var centre: Vector2 = at["action"]
 	var radius: float = at["action_r"]
-	var held: bool = node.tucked or pad.action_id != -1
+	var held: bool = node.tucked or node.rev > 0.0 or pad.action_id != -1
 	_board.draw_circle(centre, radius, Color(WARM, 0.85) if held else SHADE)
 	_board.draw_arc(centre, radius, 0.0, TAU, 48, INK, 4.0, true)
 	if not node.grounded and not node.tucked:
 		_flip_symbol(centre, radius * 0.5)
-	elif node.tucked:
+	elif node.tucked or (node.on_foot and not (held and node.get_speed() > node.dive_min_speed)):
 		_chevron(centre - Vector2(0, radius * 0.16), Vector2.UP, radius * 0.4, INK)
 		_board.draw_line(centre - Vector2(0, radius * 0.16), centre + Vector2(0, radius * 0.45), INK, 7.0, true)
 	else:

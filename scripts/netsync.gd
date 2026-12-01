@@ -3,9 +3,9 @@ extends Node
 ##
 ## Each machine runs its own penguin; the host's also runs the computer racers. Fifteen
 ## times a second each sends where the racers it runs are:
-##   S  race number, then per racer: id, flags, snowballs, position (3 floats), velocity (3 x 16 bit)
+##   S  race number, then per racer: id, flags, moves, snowballs, position (3 floats), velocity (3 x 16 bit)
 ## Everything else is a small JSON message (J):
-##   start   host: the course and the grid; everyone builds it and answers
+##   start   host: the course, the grid and a random seed (for the body shades); everyone builds it and answers
 ##   loaded  ...with this, so the host can start the countdown when all are ready
 ##   go      host: the countdown starts now
 ##   fin     a racer is home (from the machine that runs it), with its time
@@ -29,7 +29,7 @@ const SEND_EVERY := 1.0 / 15.0
 const FIELD := 6
 ## Bump when the packets, the courses or the rules of a race change, so a player on an old
 ## page is told to reload.
-const PROTOCOL := 2
+const PROTOCOL := 3
 ## The host starts the countdown without a machine that hasn't built the course by now.
 const LOAD_WAIT := 10.0
 
@@ -113,7 +113,8 @@ func host_start(course_id: String, level: String) -> void:
 	for i in grid.size():
 		grid[i]["id"] = i
 	race_no = (race_no + 1) % 250
-	var message := {"t": "start", "n": race_no, "course": course_id, "level": level, "grid": grid, "proto": PROTOCOL}
+	var message := {"t": "start", "n": race_no, "course": course_id, "level": level, "grid": grid, "proto": PROTOCOL,
+			"seed": randi() & 0x3fffffff}
 	net.set_room({"racing": true, "course": course_id})
 	net.send_json(net.BROADCAST, message)
 	_start(message)
@@ -204,6 +205,7 @@ func _send_state(race: Node) -> void:
 		var v := node.linear_velocity
 		body.put_u8(int(r["id"]))
 		body.put_u8(node.net_flags())
+		body.put_u8(node.net_moves())
 		body.put_u8(node.snowballs)
 		body.put_float(position.x)
 		body.put_float(position.y)
@@ -238,10 +240,11 @@ func _read_state(from: int, data: PackedByteArray) -> void:
 		return
 	var count := buffer.get_u8()
 	for i in count:
-		if buffer.get_available_bytes() < 21:
+		if buffer.get_available_bytes() < 22:
 			return
 		var id := buffer.get_u8()
 		var flags := buffer.get_u8()
+		var moves := buffer.get_u8()
 		var balls := buffer.get_u8()
 		var position := Vector3(buffer.get_float(), buffer.get_float(), buffer.get_float())
 		var v := Vector3(buffer.get_16(), buffer.get_16(), buffer.get_16()) / 100.0
@@ -249,7 +252,7 @@ func _read_state(from: int, data: PackedByteArray) -> void:
 		if r.is_empty() or race.is_local(r):
 			continue
 		if _runs(from, r):
-			(r["node"] as RigidBody3D).net_update(position, v, flags, balls)
+			(r["node"] as RigidBody3D).net_update(position, v, flags, moves, balls)
 
 
 ## A player may only speak for their own penguin; the host speaks for the computer's.

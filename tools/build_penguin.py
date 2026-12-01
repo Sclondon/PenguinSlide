@@ -14,10 +14,14 @@ front, d pixels off the skin, and take the body's own weights there, so they ben
 """
 import bpy, sys, os, math
 import numpy as np
-from mathutils import Vector, Quaternion
+from mathutils import Vector, Quaternion, Matrix
 from mathutils.bvhtree import BVHTree
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+# In the game's tools folder it writes tools/penguin.blend and models/penguin/penguin.glb;
+# a copy anywhere else writes both beside itself.
+IN_GAME = os.path.basename(HERE) == "tools"
+GLB_DIR = os.path.join(os.path.dirname(HERE), "models", "penguin") if IN_GAME else HERE
 S = 1.64 / 437.0
 GROUND = -0.70
 SEG = 28
@@ -926,6 +930,149 @@ def make_clips(rig, body, torso):
     set_pose(rig, {})
 
 
+# ------------------------------------------------------------------ walk, run and brake
+
+# Keyed on every frame from frame 0. In walk and run each planted foot stays flat at GROUND
+# and goes straight back at a steady speed, 2 * reach / (plant / 24) metres a second: move
+# the penguin at that speed at normal playback, and scale both together for others.
+GAITS = {
+    "walk": dict(frames=16, plant=10, reach=0.125, lift=0.085, toe=14, roll=10, sway=0.055, bob=0.010, drop=0.030,
+                 yaw=6, lean=2, look=2, spread=24, back=4, flap=7),
+    "run": dict(frames=10, plant=5, reach=0.14, lift=0.12, toe=28, roll=13, sway=0.045, bob=0.018, drop=0.052,
+                yaw=10, lean=24, look=17, spread=54, back=21, flap=6),
+}
+for _g in GAITS.values():
+    _g["speed"] = 2 * _g["reach"] / (_g["plant"] / 24.0)
+
+
+def turn_about(point, q):
+    return Matrix.Translation(point) @ q.to_matrix().to_4x4() @ Matrix.Translation(-point)
+
+
+def put_bone(rig, name, world):
+    """Pose a bone so that it has been moved by world from where it rests."""
+    pb = rig.pose.bones[name]
+    pb.matrix = world @ pb.bone.matrix_local
+    bpy.context.view_layer.update()
+
+
+def gait_pose(rig, b, g, k):
+    t = (k % g["frames"]) / g["frames"]
+    plant = g["plant"] / g["frames"]
+    beat = 2 * math.pi * (t - plant / 2)        # 0 when the right foot is halfway through its step
+    r = math.cos(beat)
+    swing = math.sin(beat)
+    look = g["look"]
+    pose = {"neck": (rx(look / 2) @ ry(-g["roll"] * 0.25 * r), None),
+            "head": (rx(look / 2) @ ry(-g["roll"] * 0.30 * r), None)}
+    for tag, s in (("r", 1), ("l", -1)):
+        out = g["spread"] - g["flap"] * r * s
+        pose["flipper_" + tag] = (rz(-s * g["back"]) @ rx(8 * swing * s) @ ry(-s * out), None)
+    set_pose(rig, pose)
+    # the body rocks about the middle of its round underside and shifts over the planted foot
+    centre = P(0, 0, 405)
+    world = (Matrix.Translation((g["sway"] * r, 0, g["bob"] * abs(r) - g["drop"]))
+             @ turn_about(centre, rz(g["yaw"] * swing) @ ry(g["roll"] * r) @ rx(-g["lean"])))
+    put_bone(rig, "body", world)
+    for tag, s, off in (("r", 1, 0.0), ("l", -1, 0.5)):
+        u = (t - off) % 1.0
+        ankle = rig.data.bones["foot_" + tag].head_local.copy()
+        if u <= plant:
+            d, q = Vector((0, g["reach"] * (1 - 2 * u / plant), 0)), Quaternion()
+        else:
+            w = (u - plant) / (1 - plant)
+            e = w * w * (3 - 2 * w)
+            up = math.sin(math.pi * w)
+            q = rx(-g["toe"] * math.sin(2 * math.pi * w) * (1 if w < 0.5 else 0.6))
+            d = Vector((-s * 0.02 * up, g["reach"] * (2 * e - 1), g["lift"] * up))
+            # never let a tipped toe or heel under the ground
+            a, z, _, _ = b.parts["foot_" + tag]
+            low = min((q @ (b.v[i] - ankle) + ankle).z for i in range(a, z))
+            d.z += max(0.0, GROUND - low)
+        put_bone(rig, "foot_" + tag, Matrix.Translation(d) @ turn_about(ankle, q))
+
+
+BRAKE = dict(frames=12, lean=77, neck=24, head=43, sweep=53, spread=6, dig=0.02)
+
+
+def brake_pose(rig, body, b, at, k):
+    g = BRAKE
+    k %= g["frames"]
+    shake = math.sin(4 * math.pi * k / g["frames"])
+    side = math.sin(2 * math.pi * k / g["frames"])
+    base = prone(g["lean"], g["neck"], g["head"] + 0.8 * shake, feet(14, 36, 10))
+    base["root"] = (ry(1.2 * side) @ rx(-g["lean"] + 0.5 * shake), None)
+    base["neck"] = (rx(g["neck"]) @ ry(1.0 * side), None)
+
+    def low(part):
+        pts = posed(body)
+        return min(pts[i].z for i in range(*b.parts[part][:2]))
+
+    set_pose(rig, base, at)
+    at = Vector((0, at.y, at.z + GROUND - low("torso")))
+    set_pose(rig, base, at)
+    # each flipper reaches down until its tip is dug into the ice, each foot until its toes touch it
+    for tag, s in (("r", 1), ("l", -1)):
+        q = rx(g["sweep"]) @ ry(-s * g["spread"] - 1.5 * side)
+        bone = rig.data.bones["flipper_" + tag]
+        along = q @ (bone.tail_local - bone.head_local).normalized()
+        lo, hi = 0.0, 0.25
+        for _ in range(12):
+            mid = (lo + hi) / 2
+            base["flipper_" + tag] = (q, along * mid)
+            set_pose(rig, base, at)
+            if low("flipper_" + tag) > GROUND - g["dig"]:
+                lo = mid
+            else:
+                hi = mid
+        if k == 0:
+            print(f"BRAKE flipper_{tag} reaches {mid:.3f} m further, its tip at {low('flipper_' + tag):.3f}")
+        q = base["foot_" + tag][0]
+        lo, hi = -0.05, 0.40
+        for _ in range(12):
+            mid = (lo + hi) / 2
+            base["foot_" + tag] = (q, (0, mid, 0.02))
+            set_pose(rig, base, at)
+            if low("foot_" + tag) > GROUND + 0.001:
+                lo = mid
+            else:
+                hi = mid
+        base["foot_" + tag] = (q, (0, lo, 0.02))
+        if k == 0:
+            print(f"BRAKE foot_{tag} moved {lo:.3f} m toward the belly")
+    set_pose(rig, base, at)
+
+
+def make_moves(rig, body, b):
+    """walk, run and brake, after the first four clips, which this leaves alone."""
+    slide_at = CLIPS["slide"][1]
+    jobs = [(n, g["frames"], (lambda k, g=g: gait_pose(rig, b, g, k))) for n, g in GAITS.items()]
+    jobs.append(("brake", BRAKE["frames"], lambda k: brake_pose(rig, body, b, slide_at, k)))
+    for name, frames, pose in jobs:
+        act = bpy.data.actions.new(name)
+        act.use_fake_user = True
+        last = {}
+        for k in range(frames + 1):
+            rig.animation_data.action = None
+            pose(k)
+            rig.animation_data.action = act
+            for pb in rig.pose.bones:
+                q = pb.rotation_quaternion.copy()
+                if pb.name in last and last[pb.name].dot(q) < 0:
+                    q.negate()
+                    pb.rotation_quaternion = q
+                last[pb.name] = q
+                pb.keyframe_insert("rotation_quaternion", frame=k, group=pb.name)
+                pb.keyframe_insert("location", frame=k, group=pb.name)
+        for c in act.fcurves:
+            for key in c.keyframe_points:
+                key.interpolation = "LINEAR"
+        if name in GAITS:
+            print(f"SPEED {name}: {frames / 24:.3f} s, {GAITS[name]['speed']:.3f} m/s")
+    rig.animation_data.action = None
+    set_pose(rig, {})
+
+
 # ------------------------------------------------------------------ checks
 
 def check(rig, objs, builds):
@@ -950,14 +1097,32 @@ def check(rig, objs, builds):
         co, n, _, d = tr.find_nearest(p)
         return (d if (p - co).dot(n) >= 0 else -d) * 1000
 
-    for clip, (keys, at) in CLIPS.items():
-        set_pose(rig, keys[0][1], at or (0, 0, 0))
+    stops = [(c, 0) for c in CLIPS]
+    stops += [(c, k) for c, g in (*GAITS.items(), ("brake", BRAKE)) for k in range(0, g["frames"], 2)]
+    for clip, k in stops:
+        at = (0, 0, 0)
+        if clip in CLIPS:
+            rig.animation_data.action = None
+            at = CLIPS[clip][1] or at
+            set_pose(rig, CLIPS[clip][0][0][1], at)
+        else:
+            rig.animation_data.action = bpy.data.actions[clip]
+            bpy.context.scene.frame_set(k)
+            bpy.context.view_layer.update()
+            clip = f"{clip} frame {k}"
         pts = {k: posed(o) for k, o in objs.items()}
         bp = pts["penguin"]
         torso = tree(bp, bb, "torso")
         zs = [p.z for p in bp]
         ys = [p.y for p in bp]
         print(f"CHECK {clip}: root at {tuple(round(c, 3) for c in (at or (0, 0, 0)))}, z {min(zs):.3f}..{max(zs):.3f}, y {min(ys):.3f}..{max(ys):.3f}")
+        lows = {p: min(bp[i].z for i in range(*bb.parts[p][:2])) for p in ("torso", "foot_r", "foot_l", "flipper_r", "flipper_l")}
+        print("  lowest: " + ", ".join(f"{p} {v:.4f}" for p, v in lows.items()))
+        chest = [i for i in range(*bb.parts["torso"][:2]) if bb.v[i].y > 0.3 and 270 < 522 - (bb.v[i].z - GROUND) / S < 300]
+        print(f"  front of the chest: {min(bp[i].z for i in chest) - GROUND:.3f} m over the ground")
+        for p in ("foot_r", "foot_l"):
+            e = bb.parts[p][1] - 1
+            print(f"  {p}: top of the ankle {'inside' if inside(torso, bp[e]) else 'OUTSIDE'} the body by {torso.find_nearest(bp[e])[3] * 1000:.0f} mm")
         # folding: every torso face still points the way its skin does
         v0, v1, f0, f1 = bb.parts["torso"]
         squash = 9.0
@@ -999,6 +1164,9 @@ def check(rig, objs, builds):
                 s0, s1 = jb.parts["sleeve_" + tag][:2]
                 print(f"    sleeve_{tag} to the jumper's body from its fifth ring out: {min(depth(jt, ju[i]) for i in range(s0 + 40, s1 - 10)):.1f} mm")
                 st = tree(ju, jb, "sleeve_" + tag)
+                g0 = jb.parts["sleeve_" + tag][2]
+                hits = [(jb.f[g0 + x][0] - s0) // 10 for x, _ in st.overlap(jt)]
+                print(f"    sleeve_{tag} crosses the jumper's body out to ring {max(hits, default=-1)} of 7")
                 print(f"    flipper under its sleeve: {max(depth(st, bp[i]) for i in range(v0 + 10, v0 + 50)):.1f} mm (under 0 = covered)")
         # bare skin showing through clothes: torso points against each shell that covers it
         for name, part in (("jumper", "torso"), ("hat", "crown"), ("goggles", "strap"), ("goggles", "lens"),
@@ -1038,7 +1206,42 @@ def check(rig, objs, builds):
             a0, a1 = builds[n].parts[p][:2]
             back = tree(pts[n], builds[n], p)
             print(f"  {n}/{p}: to the skin {min(depth(torso, pts[n][i]) for i in range(a0, a1)):.1f}..{max(depth(torso, pts[n][i]) for i in range(a0, a1)):.1f} mm")
+    check_steps(rig, body, bb)
+    rig.animation_data.action = None
+    bpy.context.scene.frame_set(1)
     set_pose(rig, {})
+
+
+def check_steps(rig, body, bb):
+    """Every quarter of a frame: feet above the ground, planted feet level and at the stated
+    speed, the belly's height in brake, and each loop's end against its start."""
+    for clip, g in (*GAITS.items(), ("brake", BRAKE)):
+        rig.animation_data.action = bpy.data.actions[clip]
+        n = g["frames"]
+        lowest, belly, slip, high, root = 9.0, [], 0.0, {"r": 0.0, "l": 0.0}, 0.0
+        first = None
+        for q in range(n * 4 + 1):
+            bpy.context.scene.frame_set(q // 4, subframe=(q % 4) / 4)
+            bpy.context.view_layer.update()
+            pts = posed(body)
+            if q == 0:
+                first = pts
+            belly.append(min(pts[i].z for i in range(*bb.parts["torso"][:2])))
+            root = max(root, abs(rig.pose.bones["root"].matrix.translation.y - rig.data.bones["root"].head_local.y))
+            for tag, off in (("r", 0), ("l", n // 2)):
+                a, z = bb.parts["foot_" + tag][:2]
+                low = min(pts[i].z for i in range(a, z))
+                lowest = min(lowest, low)
+                high[tag] = max(high[tag], low - GROUND)
+                if "plant" in g:
+                    u = (q / 4 - off) % n
+                    if u <= g["plant"]:
+                        want = g["reach"] - g["speed"] * u / 24
+                        slip = max(slip, *(((pts[i] - bb.v[i]) - Vector((0, want, 0))).length for i in range(a, z)))
+        apart = max((a - b).length for a, b in zip(first, pts))
+        print(f"STEPS {clip}: lowest foot point {lowest:.4f}, feet lifted up to {high['r']:.3f} and {high['l']:.3f} m, "
+              f"planted foot off its line by at most {slip * 1000:.2f} mm, belly {min(belly):.4f}..{max(belly):.4f}, "
+              f"root forward {root:.4f}, loop end from start {apart * 1000:.3f} mm")
 
 
 def main():
@@ -1056,12 +1259,13 @@ def main():
         print("TRIS", b.name, sum(len(f) - 2 for f in b.f))
     blend_shoulders(objs["penguin"], builds["penguin"])
     make_clips(rig, objs["penguin"], builds["penguin"].parts["torso"])
+    make_moves(rig, objs["penguin"], builds["penguin"])
     if "--check" in sys.argv:
         check(rig, objs, builds)
-    out = os.path.join(ROOT, "models", "penguin")
+    out = GLB_DIR
     os.makedirs(out, exist_ok=True)
     bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "tools", "penguin.blend"))
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "penguin.blend"))
     bpy.ops.export_scene.gltf(filepath=os.path.join(out, "penguin.glb"), export_format="GLB",
                               export_animations=True, export_animation_mode="ACTIONS",
                               export_force_sampling=True, export_optimize_animation_size=False,

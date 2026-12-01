@@ -16,6 +16,7 @@ extends Node3D
 const PenguinScene := preload("res://scenes/Penguin.tscn")
 const AiBrain := preload("res://scripts/ai_brain.gd")
 const Mats := preload("res://scripts/mats.gd")
+const Look := preload("res://scripts/penguin_look.gd")
 
 enum Phase { GRID, COUNTDOWN, RACING, OVER }
 
@@ -25,6 +26,8 @@ const FINISH_WINDOW := 40.0
 const SOLO_WRAP := 2.5
 const OFF_COURSE_AFTER := 1.3
 const STUCK_AFTER := 2.5
+## A computer racer on foot that gets no further for this long is put back (seconds).
+const BOT_LOST_AFTER := 6.0
 
 ## A rival this far ahead (metres along), and this close across, gives a slipstream.
 @export var slip_near: float = 2.0
@@ -64,7 +67,9 @@ var _mine_done_at := -1.0
 
 
 ## `grid` is [{id, seat, name, skin, bot}] in start order. seat is -1 for a computer racer.
-func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bool, level: String, input: Node) -> void:
+## Every copy of an online race is given the same `shade_seed`, so they agree who is which
+## shade (see penguin_look.gd).
+func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bool, level: String, input: Node, shade_seed := 0) -> void:
 	course = course_node
 	my_id = mine_id
 	is_host = host
@@ -75,6 +80,7 @@ func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bo
 	for entry: Dictionary in grid:
 		if bool(entry.get("bot", false)):
 			bots += 1
+	var shades := _deal_shades(grid, shade_seed)
 	var bot_index := 0
 	for slot in grid.size():
 		var entry: Dictionary = grid[slot]
@@ -82,16 +88,18 @@ func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bo
 		node.racer_id = int(entry["id"])
 		node.display_name = str(entry["name"])
 		node.skin = str(entry["skin"])
+		node.shade = int(shades[node.racer_id])
 		if node.racer_id == my_id:
 			node.controls = controls
 		add_child(node)
 		node.place(course.grid_transform(slot))
+		node.stand()
 		node.set_locked(true)
 		var row := {
 			"id": node.racer_id, "seat": int(entry.get("seat", -1)), "name": node.display_name, "skin": node.skin,
 			"bot": bool(entry.get("bot", false)), "node": node, "slot": slot,
 			"index": course.locate(node.global_position), "s": 0.0, "lat": 0.0, "height": 0.0,
-			"finished": false, "time": -1.0, "est": false, "cp": 0, "place": slot + 1, "off": 0.0, "stuck": 0.0, "pad": 0.0,
+			"finished": false, "time": -1.0, "est": false, "cp": 0, "place": slot + 1, "off": 0.0, "stuck": 0.0, "pad": 0.0, "far": 0.0, "lost": 0.0,
 			# spread the computer racers from the back marker to the one to beat
 			"skill": 0.5,
 		}
@@ -102,6 +110,27 @@ func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bo
 		node.did.connect(_on_did.bind(row))
 	apply_roles()
 	_track_racers(0.0)
+
+
+## Racer id -> shade: every shade once before any comes up again, in an order that depends
+## only on the seed and the ids.
+static func _deal_shades(grid: Array, shade_seed: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = shade_seed
+	var ids: Array = grid.map(func(entry: Dictionary) -> int: return int(entry["id"]))
+	ids.sort()
+	var pack: Array = []
+	var out := {}
+	for id: int in ids:
+		if pack.is_empty():
+			pack = range(Look.SHADES.size())
+			for k in range(pack.size() - 1, 0, -1):
+				var swap := rng.randi_range(0, k)
+				var kept: int = pack[k]
+				pack[k] = pack[swap]
+				pack[swap] = kept
+		out[id] = pack.pop_back()
+	return out
 
 
 func racer(id: int) -> Dictionary:
@@ -159,7 +188,7 @@ func _process(delta: float) -> void:
 	if phase == Phase.COUNTDOWN:
 		countdown -= delta
 		var n := int(ceil(countdown))
-		if n != _count_shown and n > 0:
+		if n != _count_shown and n > 0 and n <= 3:
 			_count_shown = n
 			event.emit("count", {"n": n})
 		if countdown <= 0.0:
@@ -167,7 +196,7 @@ func _process(delta: float) -> void:
 			clock = -countdown
 			for r: Dictionary in racers:
 				if is_local(r):
-					(r["node"] as RigidBody3D).set_locked(false)
+					(r["node"] as RigidBody3D).launch()
 			event.emit("go", {})
 	elif phase == Phase.RACING:
 		clock += delta
@@ -203,6 +232,8 @@ func _track_racers(delta: float) -> void:
 		node.track_lat = at.y
 		node.track_side = at.y / course.half_width
 		node.track_bend = course.curvature[index]
+		node.track_walk = course.walkable(index)
+		node.edge_gap = course.platform_edge - at.x
 		var local := is_local(r)
 		if phase != Phase.RACING:
 			continue
@@ -222,7 +253,7 @@ func _track_racers(delta: float) -> void:
 				node.spin_out()
 		node.slipstream = _slipstream(r)
 		r["pad"] = maxf(0.0, float(r["pad"]) - delta)
-		if node.grounded and float(r["pad"]) <= 0.0:
+		if node.grounded and not node.on_foot and float(r["pad"]) <= 0.0:
 			for pad: Dictionary in course.pads:
 				if absf(float(pad["s"]) - at.x) < 5.0 and absf(float(pad["lat"]) - at.y) < 2.5:
 					node.start_boost(node.pad_time)
@@ -238,7 +269,14 @@ func _track_racers(delta: float) -> void:
 		# off the course, or going nowhere: back onto the ice where it left it
 		var lost: bool = absf(at.y) > limit or at.z < -6.0 or at.z > 40.0 or position.y < course.SEA_LEVEL + 0.5
 		r["off"] = float(r["off"]) + delta if lost else 0.0
-		r["stuck"] = float(r["stuck"]) + delta if node.get_speed() < 1.5 else 0.0
+		r["stuck"] = float(r["stuck"]) + delta if node.get_speed() < 1.5 and not node.on_foot and node.braking <= 0.0 and node.stunned <= 0.0 else 0.0
+		if bool(r["bot"]):
+			r["lost"] = 0.0 if absf(at.x - float(r["far"])) > 1.0 else float(r["lost"]) + delta
+			if float(r["lost"]) == 0.0:
+				r["far"] = at.x
+			if float(r["lost"]) > BOT_LOST_AFTER:
+				r["lost"] = 0.0
+				r["stuck"] = STUCK_AFTER + 1.0
 		if float(r["off"]) > OFF_COURSE_AFTER or float(r["stuck"]) > STUCK_AFTER:
 			respawn(r)
 		# computer racers ease off out in front of the players and dig in behind them
@@ -278,10 +316,13 @@ func _slipstream(r: Dictionary) -> float:
 
 func respawn(r: Dictionary) -> void:
 	var node: RigidBody3D = r["node"]
-	var s := clampf(float(r["s"]), course.start_s - 8.0, course.finish_s + 20.0)
+	var s := clampf(float(r["s"]), course.grid_s, course.finish_s + 20.0)
+	var standing: bool = course.walkable(course.index_at(s))
 	var lat := clampf(float(r["lat"]), -course.half_width * 0.5, course.half_width * 0.5)
 	var forward: Vector3 = course.forward_at(s)
-	node.place(Transform3D(Basis.looking_at(forward, Vector3.UP), course.surface_point(s, lat, 1.0)), 9.0)
+	node.place(Transform3D(Basis.looking_at(forward, Vector3.UP), course.surface_point(s, lat, 1.0)), 0.0 if standing else 9.0)
+	if standing:
+		node.stand()
 	node.boosting = 0.0
 	r["index"] = course.index_at(s)
 	r["off"] = 0.0

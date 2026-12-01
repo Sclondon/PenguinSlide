@@ -80,8 +80,8 @@ func _run() -> void:
 
 	var top := [0.0]
 	var respawns := [0]
-	var did := {"fish": 0, "boost": 0, "jump": 0, "land": 0, "flip": 0, "botch": 0, "snowball": 0, "throw": 0}
-	var seen := {"tuck": 0, "surge": 0}
+	var did := {"fish": 0, "boost": 0, "jump": 0, "land": 0, "flip": 0, "botch": 0, "snowball": 0, "throw": 0, "edge": 0, "start_boost": 0, "slip": 0}
+	var seen := {"tuck": 0, "surge": 0, "foot": 0}
 	race.event.connect(func(kind: String, _data: Dictionary) -> void:
 		if kind == "respawn": respawns[0] += 1
 		if did.has(kind): did[kind] += 1)
@@ -90,17 +90,18 @@ func _run() -> void:
 		top[0] = maxf(top[0], race.mine()["node"].get_speed())
 		places[int(race.mine()["place"])] = true
 		seen["tuck"] += 1 if race.mine()["node"].tucked else 0
+		seen["foot"] += 1 if race.mine()["node"].on_foot else 0
 		seen["surge"] += 1 if race.mine()["node"].surge > 0.3 else 0
 		return race.phase == race.Phase.OVER
-	await frames(60 * 6)
-	check("under way after six seconds", float(race.mine()["s"]) > course.start_s + 40.0, "%d m, %d km/h" % [int(float(race.mine()["s"]) - course.start_s), int(race.mine()["node"].get_speed() * 3.6)])
+	await frames(60 * 10)
+	check("under way after ten seconds", float(race.mine()["s"]) > course.start_s + 40.0, "%d m, %d km/h" % [int(float(race.mine()["s"]) - course.start_s), int(race.mine()["node"].get_speed() * 3.6)])
 	if not await until("the race ends", done, 240.0):
 		for r: Dictionary in race.racers:
 			print("   ", r["name"], " s=", int(r["s"]), " lat=", snappedf(r["lat"], 0.1), " h=", snappedf(r["height"], 0.1), " v=", snappedf(r["node"].get_speed(), 0.1), " fin=", r["finished"])
 		return finish()
 	var mine: Dictionary = race.mine()
 	check("the player finished", bool(mine["finished"]) and float(mine["time"]) > 55.0 and float(mine["time"]) < 95.0, "%.2f s, top %d km/h, %d respawns" % [float(mine["time"]), int(top[0] * 3.6), respawns[0]])
-	print("   did: ", did, "  seconds: tuck %.1f, gaining %.1f" % [seen["tuck"] / 60.0, seen["surge"] / 60.0])
+	print("   did: ", did, "  seconds: tuck %.1f, gaining %.1f, on foot %.1f (after the first 10 s)" % [seen["tuck"] / 60.0, seen["surge"] / 60.0, seen["foot"] / 60.0])
 	check("stayed on the track", respawns[0] <= 2, "%d respawns" % respawns[0])
 	check("tucked, jumped and ate fish", seen["tuck"] > 60 and did["jump"] >= 1 and did["fish"] >= 2)
 	check("gained speed from banks, rivals or landings", seen["surge"] > 60)

@@ -6,10 +6,19 @@ extends RigidBody3D
 ## Our own gravity pulls the penguin down the fall line of whatever it is lying on, friction
 ## and air drag hold it back, and steering turns its heading within the surface.
 ##
+## On gentle ground that can be walked on (its surface says so, see surfaces.gd) a penguin
+## that has slowed down gets up. On foot nothing moves it but the stick, in any direction as
+## the camera sees it. Steep ground, or a surface that can't be walked on, puts it back on
+## its belly at the speed it had. Pulling the stick down on the belly is the brake.
+##
 ## One button does the rest:
 ##   held on the ice      tuck: less drag, less grip
 ##   let go on the ice    jump
 ##   held in the air      flip; let go before landing
+##   tapped on foot       jump
+##   held while running   dive onto the belly when let go
+##   held for the start   a press of the right length at GO is a burst of speed; one held
+##                        too long is a spin-out (see launch)
 ## Speed comes from riding high on the outside of a bend, from close behind a rival, from
 ## clean landings (more with flips), and a little from each fish. A flip that is still
 ## turning at the landing costs speed.
@@ -32,10 +41,7 @@ const LAYER_FENCE := 4
 @export_group("Slide")
 ## Downward acceleration (units/s^2).
 @export var gravity: float = 19.0
-## Ice friction coefficient (mu). Slide deceleration = mu * gravity * cos(slope).
-@export var ice_friction: float = 0.035
-## Friction (mu) on snow: the banks and the mountainside. Much grippier than ice.
-@export var snow_friction: float = 0.45
+## (Each surface's friction, brake and foot grip are in surfaces.gd.)
 ## Air drag: deceleration = drag * speed^2. Sets the top speed a slope can give.
 @export var drag: float = 0.0048
 ## How fast the heading turns at full stick (radians/sec).
@@ -51,6 +57,64 @@ const LAYER_FENCE := 4
 @export var max_speed: float = 52.0
 ## Friction (mu) that brings a penguin to a stop after the finish.
 @export var finish_friction: float = 0.55
+
+@export_group("Brake")
+## How far down the stick is pulled before it brakes (0..1).
+@export var brake_dead: float = 0.35
+## The brake, full on, also takes off this share of the speed each second. Friction alone
+## (the surface's "brake") is what can hold a penguin still, so steep ice only slows it.
+@export var brake_drag: float = 0.45
+
+@export_group("On foot")
+## A full push runs at run_speed, a part push in proportion.
+@export var run_speed: float = 3.4
+@export var stick_dead: float = 0.15
+## How quickly feet reach the speed asked for, stop, and steer a jump (m/s^2).
+@export var foot_accel: float = 14.0
+@export var foot_stop: float = 20.0
+@export var foot_air_accel: float = 6.0
+@export var foot_jump_height: float = 1.2
+## The button let go within this long is a jump; held longer while moving at least
+## dive_min_speed, a dive (seconds).
+@export var tap_time: float = 0.22
+@export var dive_min_speed: float = 1.8
+@export var dive_speed: float = 6.5
+@export var dive_hop: float = 2.4
+## How long a dive keeps it on its belly, and any other fall onto it.
+@export var dive_time: float = 0.9
+@export var belly_time: float = 0.4
+
+@export_group("Getting up and down")
+## It gets up on slopes under stand_slope_deg below stand_speed, and goes down on slopes
+## over slide_slope_deg or past drop_speed. The gaps between them stop it flickering.
+@export var stand_slope_deg: float = 13.0
+@export var slide_slope_deg: float = 19.0
+@export var stand_speed: float = 2.4
+@export var drop_speed: float = 8.0
+## ...and only once it has been so for this long (seconds).
+@export var stand_delay: float = 0.15
+@export var slip_delay: float = 0.1
+## In the air this long over ground that can't be walked on, it goes onto its belly.
+@export var fall_delay: float = 0.2
+## After a change, a stick still pulled down does nothing until it comes back past this,
+## and walking fades in over foot_blend seconds.
+@export var stick_release: float = 0.2
+@export var foot_blend: float = 0.3
+
+@export_group("Start")
+## How long the button has been held at GO: from start_early to start_late is a burst of
+## speed (the best is halfway), longer is a spin-out (seconds).
+@export var start_early: float = 0.5
+@export var start_late: float = 1.3
+## The burst's running speed and length, at the ends of the window and at its best.
+@export var dash_speed_low: float = 4.2
+@export var dash_speed_high: float = 5.4
+@export var dash_time_low: float = 0.8
+@export var dash_time_high: float = 1.5
+@export var start_spin_time: float = 1.0
+## A jump this close to the platform's edge (metres), landed cleanly, adds up to edge_kick.
+@export var edge_near: float = 1.8
+@export var edge_kick: float = 8.0
 
 @export_group("Paddle")
 ## Below paddle_speed the penguin pushes itself along the track, so nobody gets stuck.
@@ -112,6 +176,8 @@ const LAYER_FENCE := 4
 var racer_id := 0
 var display_name := ""
 var skin := "classic"
+## Which of the body shades in penguin_look.gd.
+var shade := 0
 var controls: Node
 var brain: Node
 var remote := false
@@ -126,6 +192,10 @@ var track_bend := 0.0
 var track_s := 0.0
 var track_lat := 0.0
 var track_side := 0.0
+## Whether the ground here is a kind that can be walked on, and how far off the edge of the
+## start platform is (metres, less than 0 past it).
+var track_walk := false
+var edge_gap := -INF
 ## 0..1: how well placed we are behind a rival.
 var slipstream := 0.0
 ## Multiplies drag: a computer racer's pace, and the catch-up that keeps a race close.
@@ -136,7 +206,16 @@ var snowballs := 0
 var boosting := 0.0
 var stunned := 0.0
 var grounded := false
-var on_snow := false
+## The settings of the surface underneath (surfaces.gd), and whether it's a rough one.
+var surface: Dictionary = {"walk": false, "friction": 0.035, "brake": 0.25, "foot_grip": 0.5}
+var rough := false
+var on_foot := false
+## 0..1, on the belly only.
+var braking := 0.0
+## How long the button has been held on the start line.
+var rev := 0.0
+## The start's burst of speed.
+var dashing := false
 var air_time := 0.0
 var tucked := false
 var flip_angle := 0.0
@@ -148,7 +227,8 @@ var steer := 0.0
 var face_dir := Vector3.FORWARD
 var ground_normal := Vector3.UP
 ## Something happened this step, for the race, the sound and the HUD: fish, snowball,
-## boost, hit, jump, land, flip, botch, throw.
+## boost, hit, jump, land, flip, botch, throw, dive, start_boost, slip (a start held too
+## long), edge (the jump off the platform).
 signal did(what: String)
 
 ## penguin_look.gd
@@ -156,8 +236,19 @@ var look: Node
 var _kick := 0.0
 var _surge_left := 0.0
 var _jumped := false
-## What the button is doing: "", "tuck", "flip", or "spent" (nothing until it is let go).
+## What the button is doing: "", "tuck", "flip", "foot" (a jump or a dive), "carried" (held
+## while it went down: a tuck, but no jump), or "spent" (nothing until it is let go).
 var _hold := ""
+var _hold_time := 0.0
+var _mode_clock := 0.0
+var _belly_left := 0.0
+var _down_blocked := false
+var _foot_share := 0.0
+var _dash_left := 0.0
+var _dash_speed := 0.0
+var _slip_left := 0.0
+var _edge_share := 0.0
+var _rev_on := false
 var _was_held := false
 var _prev_intended_h := Vector3.ZERO
 var _jump_lock := 0.0
@@ -211,7 +302,7 @@ func set_locked(on: bool) -> void:
 
 
 func _refresh_body() -> void:
-	freeze = remote or locked
+	freeze = remote or locked or _slip_left > 0.0
 	collision_layer = 0 if remote else LAYER_PENGUIN
 	collision_mask = 0 if remote else (LAYER_WORLD | LAYER_PENGUIN | LAYER_FENCE)
 
@@ -229,7 +320,13 @@ func place(at: Transform3D, speed := 0.0) -> void:
 	boosting = 0.0
 	stunned = 0.0
 	_kick = 0.0
+	_slip_left = 0.0
+	_dash_left = 0.0
+	on_foot = false
+	_mode_clock = 0.0
+	_down_blocked = false
 	_end_move()
+	_refresh_body()
 	reset_physics_interpolation()
 	look.face(face_dir)
 
@@ -240,8 +337,38 @@ func _end_move() -> void:
 	flip_angle = 0.0
 	flips = 0
 	_jumped = false
+	_edge_share = 0.0
 	_net_flip = false
 	_hold = "spent" if _was_held else ""
+
+
+## On its feet at once (the start, or put back on the track somewhere flat).
+func stand() -> void:
+	on_foot = true
+	braking = 0.0
+	_mode_clock = 0.0
+	_foot_share = 1.0
+
+
+## GO. What happens depends on how long the button has been held.
+func launch() -> void:
+	var held := rev
+	rev = 0.0
+	_rev_on = false
+	_hold = "spent" if _was_held else ""
+	if held > start_late:
+		# slipping on the spot: it can't be pushed, or push anyone
+		_slip_left = start_spin_time
+		stunned = start_spin_time
+		set_locked(false)
+		did.emit("slip")
+		return
+	set_locked(false)
+	if held >= start_early:
+		var best := 1.0 - absf(held - (start_early + start_late) * 0.5) / maxf(0.01, (start_late - start_early) * 0.5)
+		_dash_speed = lerpf(dash_speed_low, dash_speed_high, best)
+		_dash_left = lerpf(dash_time_low, dash_time_high, best)
+		did.emit("start_boost")
 
 
 func velocity() -> Vector3:
@@ -298,31 +425,34 @@ func _physics_process(delta: float) -> void:
 		_apply_net(delta)
 		return
 	_update_ground()
-	if locked:
-		steer = 0.0
-		_poll(delta)
-		_was_held = false
-		_face(delta)
+	if locked or _slip_left > 0.0:
+		_wait(delta)
 		return
 
 	_jump_lock = maxf(0.0, _jump_lock - delta)
+	_belly_left = maxf(0.0, _belly_left - delta)
+	_dash_left = maxf(0.0, _dash_left - delta)
+	dashing = _dash_left > 0.0 and on_foot
 	var riding := grounded and _jump_lock <= 0.0
+	if not riding:
+		air_time += delta
+	_change_mode(delta, riding)
 	if riding:
 		if _jumped or air_time > 0.4:
 			_land()
 		air_time = 0.0
 		_jumped = false
-	else:
-		air_time += delta
 
 	var cmd := _poll(delta)
 	var able := stunned <= 0.0 and not finished
-	steer = float(cmd.get("steer", 0.0)) if able else 0.0
-	var jump := _use_button(bool(cmd.get("action", false)), bool(cmd.get("cancel", false)), riding, able)
+	var stick := _read_stick(cmd) if able else Vector2.ZERO
+	var press := _use_button(bool(cmd.get("action", false)), bool(cmd.get("cancel", false)), riding, able, delta)
+	steer = 0.0 if on_foot else clampf(stick.x, -1.0, 1.0)
+	braking = 0.0 if on_foot else clampf((stick.y - brake_dead) / (1.0 - brake_dead), 0.0, 1.0)
 	if able and bool(cmd.get("throw", false)) and snowballs > 0:
 		snowballs -= 1
 		did.emit("throw")
-	tucked = _hold == "tuck"
+	tucked = not on_foot and (_hold == "tuck" or _hold == "carried")
 	if not riding:
 		_turn_flip(_hold == "flip", delta)
 
@@ -330,7 +460,7 @@ func _physics_process(delta: float) -> void:
 	# Anti-snag: if an edge just ate our horizontal momentum (a big single-step drop while
 	# grounded and moving fast) and there's no real wall ahead, restore it.
 	var cur_h := Vector3(v.x, 0.0, v.z)
-	if grounded and stunned <= 0.0 and _prev_intended_h.length() > 3.0 \
+	if grounded and not on_foot and stunned <= 0.0 and _prev_intended_h.length() > 3.0 \
 			and cur_h.length() < _prev_intended_h.length() * 0.55 \
 			and not _wall_ahead(_prev_intended_h):
 		v.x = _prev_intended_h.x
@@ -338,11 +468,26 @@ func _physics_process(delta: float) -> void:
 
 	v.y -= gravity * delta
 	var bank := 0.0
-	if jump:
+	if press == "jump" and on_foot:
+		v.y = sqrt(2.0 * gravity * foot_jump_height)
+		_jump_lock = 0.18
+		_jumped = true
+		# the nearer the platform's edge, the more a clean landing is worth
+		_edge_share = clampf(1.0 - edge_gap / edge_near, 0.0, 1.0) if edge_gap > -0.8 and edge_gap < edge_near else 0.0
+		did.emit("jump")
+	elif press == "dive":
+		_go_down(dive_time)
+		var ahead := Vector3(v.x, 0.0, v.z).normalized() * maxf(dive_speed, Vector2(v.x, v.z).length())
+		v = ahead + Vector3.UP * dive_hop
+		_jump_lock = 0.18
+		did.emit("dive")
+	elif press == "jump":
 		v += (ground_normal * 0.5 + Vector3.UP * 0.5).normalized() * sqrt(2.0 * gravity * jump_height)
 		_jump_lock = 0.18
 		_jumped = true
 		did.emit("jump")
+	elif on_foot:
+		v = _walk(delta, v, stick, cmd.get("view", track_forward), riding)
 	elif riding:
 		v = _slide(delta, v)
 		bank = _bank_share(v.length())
@@ -355,7 +500,9 @@ func _physics_process(delta: float) -> void:
 			v.z = h.z
 
 	var speed := v.length()
-	var slip := slipstream if able else 0.0
+	var slip := slipstream if able and not on_foot else 0.0
+	if on_foot:
+		_kick = 0.0
 	if speed > 0.1:
 		var push := v / speed
 		v += push * (bank * bank_accel + slip * slipstream_accel) * delta
@@ -366,6 +513,7 @@ func _physics_process(delta: float) -> void:
 	surge = move_toward(surge, 1.0 if _surge_left > 0.0 else maxf(bank, slip), delta * 4.0)
 	var k := drag * drag_scale * (0.35 if boosting > 0.0 else (tuck_drag if tucked else 1.0))
 	v -= v * minf(k * speed * delta, 0.5)
+	v -= v * minf(braking * brake_drag * delta, 0.5) * (1.0 if riding else 0.0)
 	var limit := boost_max_speed if boosting > 0.0 else max_speed
 	if v.length() > limit:
 		v = v.normalized() * limit
@@ -375,25 +523,136 @@ func _physics_process(delta: float) -> void:
 	_face(delta)
 
 
-## Works out what the button is doing. True when the penguin should jump.
-func _use_button(held: bool, cancelled: bool, riding: bool, able: bool) -> bool:
+## Held on the start line (or slipping there): only the button is watched.
+func _wait(delta: float) -> void:
+	var cmd := _poll(delta)
+	var held := bool(cmd.get("action", false))
+	steer = 0.0
+	braking = 0.0
+	if locked:
+		if bool(cmd.get("cancel", false)) or not held:
+			_rev_on = false
+		elif not _was_held:
+			_rev_on = true
+		rev = rev + delta if _rev_on else 0.0
+	else:
+		_slip_left -= delta
+		if not held:
+			_hold = ""
+		if _slip_left <= 0.0:
+			_refresh_body()
+			linear_velocity = Vector3.ZERO
+	_was_held = held
+	_face(delta)
+
+
+## The stick (x right, y down). One still pulled down after getting up or going down is
+## ignored until it comes back, so it can't brake or walk backward by accident.
+func _read_stick(cmd: Dictionary) -> Vector2:
+	var stick: Vector2 = cmd.get("stick", Vector2.ZERO)
+	if _down_blocked:
+		if stick.y < stick_release:
+			_down_blocked = false
+		else:
+			stick.y = 0.0
+	return stick
+
+
+## Gets up, or goes down, when the ground and the speed call for it.
+func _change_mode(delta: float, riding: bool) -> void:
+	var speed := linear_velocity.length()
+	var change := false
+	var wait := 0.0
+	if on_foot:
+		if riding:
+			change = ground_normal.y < cos(deg_to_rad(slide_slope_deg)) or speed > drop_speed or not bool(surface["walk"])
+			wait = slip_delay if bool(surface["walk"]) else 0.0
+		else:
+			change = air_time > fall_delay and not track_walk
+	else:
+		change = riding and stunned <= 0.0 and not finished and _belly_left <= 0.0 and bool(surface["walk"]) \
+				and ground_normal.y > cos(deg_to_rad(stand_slope_deg)) and speed < stand_speed
+		wait = stand_delay
+	_mode_clock = _mode_clock + delta if change else 0.0
+	if not change or _mode_clock < wait:
+		return
+	if on_foot:
+		_go_down(belly_time)
+	else:
+		on_foot = true
+		_foot_share = 0.0
+		_mode_clock = 0.0
+		_down_blocked = true
+		boosting = 0.0
+		if _was_held and _hold != "flip":
+			_hold = "spent"
+
+
+func _go_down(seconds: float) -> void:
+	on_foot = false
+	_belly_left = seconds
+	_mode_clock = 0.0
+	_down_blocked = true
+	_dash_left = 0.0
+	if _was_held and _hold == "foot":
+		_hold = "carried"
+
+
+## On foot: toward the speed and direction asked for, as the camera (`view`) sees it.
+func _walk(delta: float, v: Vector3, stick: Vector2, view: Vector3, riding: bool) -> Vector3:
+	_foot_share = move_toward(_foot_share, 1.0, delta / maxf(0.01, foot_blend))
+	var ahead := Vector3(view.x, 0.0, view.z).normalized()
+	var push := stick.limit_length(1.0)
+	var amount := clampf((push.length() - stick_dead) / (1.0 - stick_dead), 0.0, 1.0)
+	var top := run_speed
+	if _dash_left > 0.0:
+		top = lerpf(run_speed, _dash_speed, clampf(_dash_left / 0.4, 0.0, 1.0))
+	var want := Vector3.ZERO
+	if amount > 0.0:
+		want = (ahead.cross(Vector3.UP) * push.x - ahead * push.y).normalized() * amount * top * _foot_share
+	if not riding:
+		if amount > 0.0:
+			var h := Vector3(v.x, 0.0, v.z).move_toward(want, foot_air_accel * delta)
+			v.x = h.x
+			v.z = h.z
+		return v
+	var n := ground_normal
+	var flat := v.slide(n)
+	if want.length() > 0.01:
+		want = want.slide(n).normalized() * want.length()
+	var rate := foot_accel if want.length() > flat.length() - 0.1 else foot_stop
+	v = flat.move_toward(want, rate * float(surface["foot_grip"]) * delta)
+	if _ground_gap > 0.02:
+		v -= n * minf(_ground_gap * 12.0, 3.0)
+	return v
+
+
+## Works out what the button is doing. "jump" or "dive" when the penguin should.
+func _use_button(held: bool, cancelled: bool, riding: bool, able: bool, delta: float) -> String:
 	var pressed := held and not _was_held
 	var released := _was_held and not held
 	_was_held = held
-	if cancelled:
+	if cancelled or not able:
 		_hold = "spent" if held else ""
-		return false
-	if not able:
-		_hold = "spent" if held else ""
-		return false
+		return ""
+	_hold_time += delta
 	if pressed:
+		_hold_time = 0.0
 		# a bump underfoot isn't a jump: pressing there is still a tuck
-		_hold = "flip" if not riding and (_jumped or air_time > coyote_time) else "tuck"
+		if not riding and (_jumped or air_time > coyote_time):
+			_hold = "flip"
+		else:
+			_hold = "foot" if on_foot else "tuck"
 	if released:
-		var jump := _hold == "tuck" and _jump_lock <= 0.0 and not _jumped and (riding or air_time < coyote_time)
+		var was := _hold
 		_hold = ""
-		return jump
-	return false
+		if _jump_lock > 0.0 or _jumped or not (riding or air_time < coyote_time):
+			return ""
+		if was == "foot" and on_foot:
+			return "dive" if riding and _hold_time > tap_time and linear_velocity.length() > dive_min_speed else "jump"
+		if was == "tuck" and not on_foot:
+			return "jump"
+	return ""
 
 
 ## Held, a flip keeps turning; let go, it carries on (or falls back) to the nearest level.
@@ -410,8 +669,8 @@ func _land() -> void:
 	var turning := _hold == "flip"
 	var done := flips
 	if turning and flip_angle < flip_grace:
-		# pressed just before touching down: that is a tuck
-		_hold = "tuck"
+		# pressed just before touching down: that is a tuck (or, on foot, nothing)
+		_hold = "spent" if on_foot else "tuck"
 		done = 0
 	elif turning or off > land_tolerance:
 		_lose_speed(botch_time, botch_keep)
@@ -419,8 +678,16 @@ func _land() -> void:
 		return
 	flip_angle = 0.0
 	flips = 0
+	var edge := _edge_share
+	_edge_share = 0.0
 	if stunned > 0.0 or finished:
 		return
+	if on_foot:
+		did.emit("land")
+		return
+	if edge > 0.0:
+		_add_speed(edge_kick * edge)
+		did.emit("edge")
 	var share := clampf((air_time - land_min_air) / maxf(0.01, land_full_air - land_min_air), 0.0, 1.0)
 	if share > 0.0:
 		_add_speed((land_kick + flip_kick * mini(done, 3)) * share)
@@ -443,12 +710,17 @@ func _slide(delta: float, v: Vector3) -> Vector3:
 	# The paddle fades out as we reach paddle_speed: it gets a racer going (and back out of
 	# a snowbank) without powering anyone along.
 	var forward := track_forward.slide(n)
-	if forward.length() > 0.01 and stunned <= 0.0 and not finished:
+	if forward.length() > 0.01 and stunned <= 0.0 and not finished and braking <= 0.0 and not bool(surface["walk"]):
 		forward = forward.normalized()
 		var along := v.dot(forward)
 		if along < paddle_speed:
 			v += forward * paddle_accel * (1.0 - maxf(along, 0.0) / paddle_speed) * delta
-	var mu := snow_friction if on_snow else ice_friction
+	var mu := float(surface["friction"])
+	# Ground that could be walked on but is too steep to get up on must not hold a penguin
+	# still on its belly, or it could do neither: there it always slides.
+	if bool(surface["walk"]) and n.y < cos(deg_to_rad(stand_slope_deg)):
+		mu = minf(mu, tan(deg_to_rad(stand_slope_deg)) * 0.6)
+	mu += float(surface["brake"]) * braking
 	if finished:
 		mu += finish_friction
 	if stunned > 0.0:
@@ -459,7 +731,7 @@ func _slide(delta: float, v: Vector3) -> Vector3:
 
 ## 0..1: how much this bend is paying for where we are on its outside wall.
 func _bank_share(speed: float) -> float:
-	if on_snow or stunned > 0.0 or finished or speed < bank_min_speed or absf(track_bend) < bank_min_bend:
+	if rough or on_foot or stunned > 0.0 or finished or speed < bank_min_speed or absf(track_bend) < bank_min_bend:
 		return 0.0
 	var up_the_wall := -signf(track_bend) * track_side
 	return smoothstep(bank_low, bank_high, up_the_wall) * clampf(absf(track_bend) / bank_full_bend, 0.0, 1.0)
@@ -500,39 +772,35 @@ func _update_ground() -> void:
 			ground_normal = n
 			# from the capsule's lower end (0.25 below centre, radius 0.45) to the surface
 			_ground_gap = (global_position - Vector3.UP * 0.25 - ground_cast.get_collision_point()).dot(n) - 0.45
-			on_snow = _is_snow(ground_cast.get_collider())
+			var under := ground_cast.get_collider()
+			if under != null and under.has_meta(&"surface"):
+				surface = under.get_meta(&"surface")
+				rough = float(surface["friction"]) > 0.2
 			return
 	grounded = false
 	ground_normal = ground_normal.lerp(track_up, 0.1).normalized()
-
-
-func _is_snow(collider: Object) -> bool:
-	var n := collider as Node
-	while n != null:
-		if n.is_in_group(&"snow"):
-			return true
-		n = n.get_parent()
-	return false
 
 
 ## True only if a near-vertical surface (a real wall) is right ahead in the given direction.
 func _wall_ahead(hv: Vector3) -> bool:
 	if hv.length() < 0.1:
 		return false
-	var from := global_position
-	var params := PhysicsRayQueryParameters3D.create(from, from + hv.normalized() * 0.65)
-	params.exclude = [get_rid()]
-	params.collision_mask = LAYER_WORLD | LAYER_FENCE
-	var hit := get_world_3d().direct_space_state.intersect_ray(params)
-	if hit.is_empty():
-		return false
-	return absf((hit.normal as Vector3).y) < 0.5
+	# at the middle, and low down for a step
+	for low: float in [0.0, 0.4]:
+		var from := global_position + Vector3.DOWN * low
+		var params := PhysicsRayQueryParameters3D.create(from, from + hv.normalized() * 0.65)
+		params.exclude = [get_rid()]
+		params.collision_mask = LAYER_WORLD | LAYER_FENCE
+		var hit := get_world_3d().direct_space_state.intersect_ray(params)
+		if not hit.is_empty() and absf((hit.normal as Vector3).y) < 0.5:
+			return true
+	return false
 
 
 func _face(delta: float) -> void:
 	var v := velocity()
 	var flat := Vector3(v.x, 0.0, v.z)
-	if flat.length() > 1.0:
+	if flat.length() > (0.3 if on_foot else 1.0):
 		face_dir = flat.normalized()
 	elif locked:
 		var along := Vector3(track_forward.x, 0.0, track_forward.z)
@@ -558,8 +826,23 @@ func net_flags() -> int:
 			| (NET_TUCK if tucked else 0) | (NET_FLIP if _hold == "flip" else 0) | (NET_SURGE if surge > 0.3 else 0)
 
 
+const NET_FOOT := 1
+const NET_BRAKE := 2
+const NET_DASH := 4
+
+## A second byte: on foot, braking, the start's burst, and (in the top four bits) how long
+## the button has been held on the start line, in twelfths of start_late.
+func net_moves() -> int:
+	return (NET_FOOT if on_foot else 0) | (NET_BRAKE if braking > 0.1 else 0) | (NET_DASH if dashing else 0) \
+			| (clampi(ceili(rev / start_late * 12.0 - 0.001), 0, 15) << 4)
+
+
 ## A report from the machine that runs this penguin.
-func net_update(position: Vector3, vel: Vector3, flags: int, balls: int) -> void:
+func net_update(position: Vector3, vel: Vector3, flags: int, moves: int, balls: int) -> void:
+	on_foot = moves & NET_FOOT != 0
+	braking = 1.0 if moves & NET_BRAKE != 0 else 0.0
+	dashing = moves & NET_DASH != 0
+	rev = float(moves >> 4) / 12.0 * start_late
 	_net_pos = position
 	_net_vel = vel
 	_net_age = 0.0

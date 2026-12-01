@@ -5,7 +5,9 @@ extends Camera3D
 ## track runs, so a spin-out or a wall bounce doesn't whip it round), tilted with the slope.
 ## A ray from the penguin to the camera pulls it in when the mountain is in the way, and a
 ## second one under the camera keeps it off the ice. It widens and drops back a little with
-## speed. An upright screen looks further down, so the course fills it and not the sky.
+## speed. On foot it only follows the way the track runs, never the way the penguin walks:
+## the stick is read through the camera, so following it would feed back into the steering.
+## It eases between the two. An upright screen looks further down, so the course fills it and not the sky.
 ## A rival behind you that comes near the camera, or between it and you, is hidden; nothing
 ## level with you or ahead ever is. Of names that overlap, only the nearest shows.
 ## `orbit` circles the penguin instead (after the finish).
@@ -14,6 +16,13 @@ const LAYER_WORLD := 1
 
 @export var distance: float = 5.0
 @export var height: float = 1.75
+## On foot: closer and lower, so the start platform's edge and the drop can be seen.
+@export var foot_distance: float = 4.4
+@export var foot_height: float = 1.5
+## How long it takes to ease between on foot and sliding (seconds), and the fastest it
+## turns on foot (degrees a second).
+@export var foot_ease: float = 0.9
+@export var foot_turn_deg: float = 60.0
 ## Extra distance at full speed.
 @export var fast_distance: float = 1.2
 @export var look_ahead: float = 7.0
@@ -50,6 +59,8 @@ var _dir := Vector3.FORWARD
 var _dist := 5.0
 var _lift := 0.0
 var _angle := 0.0
+## 0 sliding, 1 on foot.
+var _foot := 0.0
 var _fresh := true
 
 
@@ -77,23 +88,32 @@ func _process(delta: float) -> void:
 	var v: Vector3 = target.velocity()
 	var speed := v.length()
 	var along: Vector3 = target.track_forward
+	var foot_now: float = 1.0 if target.on_foot else 0.0
+	_foot = foot_now if _fresh else move_toward(_foot, foot_now, delta / maxf(0.01, foot_ease))
+	var eased := smoothstep(0.0, 1.0, _foot)
 	var want := along
 	if speed > 5.0:
-		want = (v / speed).lerp(along, 0.5).normalized()
+		want = (v / speed).lerp(along, lerpf(0.5, 1.0, eased)).normalized()
 	var fast := clampf(speed / full_speed, 0.0, 1.0)
-	var reach := demo_distance if demo else distance + fast_distance * fast
+	var reach := demo_distance if demo else lerpf(distance + fast_distance * fast, foot_distance, eased)
 	if _fresh:
 		_dir = want
 		_dist = reach + height
 		_lift = 0.0
-	_dir = _dir.lerp(want, 1.0 - exp(-turn_speed * delta)).normalized()
+	var turned := _dir.lerp(want, 1.0 - exp(-turn_speed * delta)).normalized()
+	if target.on_foot:
+		var by := _dir.angle_to(turned)
+		var most := deg_to_rad(foot_turn_deg) * delta
+		if by > most:
+			turned = _dir.slerp(turned, most / by).normalized()
+	_dir = turned
 
 	var flat := Vector3(_dir.x, 0.0, _dir.z)
 	flat = flat.normalized() if flat.length() > 0.01 else Vector3.FORWARD
 	var pitch := asin(clampf(_dir.y, -1.0, 1.0)) * 0.9
 	var forward := flat * cos(pitch) + Vector3.UP * sin(pitch)
 	var up := Vector3.UP.slide(forward).normalized()
-	var spot := _clear(pivot, pivot - forward * reach + up * (demo_height if demo else height), delta)
+	var spot := _clear(pivot, pivot - forward * reach + up * (demo_height if demo else lerpf(height, foot_height, eased)), delta)
 	global_position = _off_the_ice(spot, delta)
 	look_at(pivot + forward * look_ahead, Vector3.UP)
 	var view := get_viewport().get_visible_rect().size

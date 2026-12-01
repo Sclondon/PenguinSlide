@@ -9,6 +9,7 @@ var _sounds := {}
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
 var _slide: AudioStreamPlayer
+var _rev: AudioStreamPlayer
 var _slide_level := 0.0
 var muted := false
 
@@ -27,6 +28,10 @@ func _ready() -> void:
 		"jump": _sweep(300.0, 620.0, 0.16, 0.35, 0.0),
 		"land": _noise(0.16, 0.5, 0.25),
 		"hit": _noise(0.4, 0.7, 0.5),
+		"slip": _noise(0.6, 0.7, 0.3),
+		"dive": _sweep(500.0, 240.0, 0.18, 0.35, 0.3),
+		"start_boost": _sweep(260.0, 900.0, 0.4, 0.45, 0.3),
+		"edge": _sweep(440.0, 1100.0, 0.25, 0.4, 0.1),
 		"botch": _noise(0.4, 0.7, 0.5),
 		"flip": _sweep(440.0, 990.0, 0.3, 0.4, 0.15),
 		"snowball": _tone([[520, 0.06], [660, 0.08]], 0.35),
@@ -45,6 +50,12 @@ func _ready() -> void:
 	_slide.stream = _noise(1.0, 0.5, 0.12, true)
 	_slide.volume_db = -60.0
 	add_child(_slide)
+	_rev = AudioStreamPlayer.new()
+	var hum := PackedFloat32Array()
+	for i in RATE / 10:
+		hum.append(0.22 * (sin(TAU * 220.0 * i / RATE) + 0.4 * sin(TAU * 440.0 * i / RATE)))
+	_rev.stream = _wav(hum, true)
+	add_child(_rev)
 
 
 func play_event(kind: String) -> void:
@@ -70,6 +81,19 @@ func set_slide(speed: float, on_ground: bool, delta: float) -> void:
 		_slide.play()
 	_slide.volume_db = linear_to_db(_slide_level * 0.5)
 	_slide.pitch_scale = 0.6 + _slide_level * 0.9
+
+
+## The rising note while the button is held on the start line; it warbles once too long.
+func set_rev(amount: float, too_long: bool) -> void:
+	if muted:
+		return
+	if amount <= 0.0:
+		if _rev.playing:
+			_rev.stop()
+		return
+	if not _rev.playing:
+		_rev.play()
+	_rev.pitch_scale = 0.7 + minf(amount, 1.0) * 1.3 + (0.25 * sin(Time.get_ticks_msec() * 0.04) if too_long else 0.0)
 
 
 func _wav(samples: PackedFloat32Array, looped := false) -> AudioStreamWAV:

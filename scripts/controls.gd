@@ -1,15 +1,16 @@
 extends Node
 ## The player's input: keyboard, gamepad, and the on-screen controls (scripts/touch_pad.gd
 ## writes into `touch_*`). A penguin asks for one step of intent with poll(), the same shape
-## the computer racers produce: {steer -1..1, action (held), throw, cancel}.
+## the computer racers produce: {stick (x right, y down),
+## view (which way the camera looks), action (held), throw, cancel}.
 ##
-##   steer   A/D, arrows, left stick      snowball   E, F, Ctrl, pad B or RB
+##   stick   WASD, arrows, left stick     snowball   E, F, Ctrl, pad B or RB
 ##   action  Space, pad A                 pause      Esc, P, pad Start
 ##
 ## `cancel` means the button was let go of by something other than the player (a finger
 ## slid off, a pause, the window lost focus): the hold ends without a jump.
 
-var touch_steer := 0.0
+var touch_stick := Vector2.ZERO
 var touch_action := false
 ## A tap that begins and ends between two physics steps still counts.
 var touch_tap := false
@@ -53,7 +54,7 @@ func _action(action: String, keys: Array, buttons: Array) -> void:
 
 ## Lets go of everything, without a jump.
 func release_all() -> void:
-	touch_steer = 0.0
+	touch_stick = Vector2.ZERO
 	touch_throw = false
 	cancel_action()
 
@@ -76,8 +77,11 @@ func poll() -> Dictionary:
 	if _blocked:
 		_blocked = held
 		held = false
+	var stick := Vector2(Input.get_axis("move_left", "move_right"), Input.get_axis("move_forward", "move_back")) + touch_stick
+	var cam := get_viewport().get_camera_3d()
 	var cmd := {
-		"steer": clampf(Input.get_axis("move_left", "move_right") + touch_steer, -1.0, 1.0),
+		"stick": stick.clamp(-Vector2.ONE, Vector2.ONE),
+		"view": -cam.global_basis.z if cam != null else Vector3.FORWARD,
 		"action": held,
 		"throw": Input.is_action_just_pressed("throw") or touch_throw,
 		"cancel": cancelled,

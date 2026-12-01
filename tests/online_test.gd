@@ -64,6 +64,31 @@ func results_line(number: int) -> String:
 	return line
 
 
+## Every racer's body shade, for the script to compare between the copies.
+func shades_line() -> String:
+	var line := "SHADES 1:"
+	for r: Dictionary in main.race.racers:
+		line += " %d=%d" % [int(r["id"]), r["node"].shade]
+	return line
+
+
+## Follows another player's penguin off the start platform, as this copy sees it.
+func watch_start(node: Node3D) -> void:
+	var ran := false
+	var left_ground := false
+	var slid := false
+	for i in 60 * 12:
+		await physics_frame
+		if node.on_foot and node.grounded and node.velocity().length() > 2.0:
+			ran = true
+		if ran and not node.grounded:
+			left_ground = true
+		if left_ground and node.grounded and not node.on_foot and node.velocity().length() > 5.0:
+			slid = true
+			break
+	check("sees the other player run, jump off the platform and slide", ran and left_ground and slid, "ran %s, in the air %s, slid %s" % [ran, left_ground, slid])
+
+
 ## Watches one remote penguin for `seconds`: how far it went, and the biggest jump between
 ## two frames once the speed it was doing is taken off (a smooth picture has none).
 func watch(node: Node3D, seconds: float) -> Dictionary:
@@ -113,6 +138,8 @@ func _host() -> void:
 				remote_players += 1
 	check("six on the grid: two players, four computer racers run here", race.racers.size() == 6 and bots_here == 4 and remote_players == 1)
 	check("the room says a race is on", net.racing)
+	print(shades_line())
+	await watch_start(rival["node"])
 	var seen: Dictionary = await watch(rival["node"], 6.0)
 	check("the guest's penguin moves, smoothly", float(seen["travelled"]) > 40.0 and float(seen["worst"]) < 1.5, "%d m in 6 s, worst jump %.2f m" % [int(float(seen["travelled"])), float(seen["worst"])])
 	var saw := {"away": false, "back": false}
@@ -131,7 +158,7 @@ func _host() -> void:
 	if not await until("race 2 starts", func() -> bool: return main.race.get_instance_id() != first and main.race.phase == main.race.Phase.RACING, 20.0):
 		return finish()
 	check("a new race number", main.sync.race_no == 2 and main.race.racers.size() == 6)
-	await frames(60 * 8)
+	await frames(60 * 14)
 	check("under way in race 2", float(main.race.mine()["s"]) > main.course.start_s + 60.0)
 	# and walks out mid-race (finish() leaves the room)
 	finish()
@@ -176,6 +203,8 @@ func _guest() -> void:
 			host_racer = r
 	check("six on the grid, the computer's run elsewhere, mine here", race.racers.size() == 6 and remote_bots == 4 and not race.mine().is_empty() and not race.mine()["node"].remote)
 	check("same course as the host", main.course.id == "bunny")
+	print(shades_line())
+	await watch_start(host_racer["node"])
 	var seen: Dictionary = await watch(host_racer["node"], 5.0)
 	check("the host's penguin moves, smoothly", float(seen["travelled"]) > 40.0 and float(seen["worst"]) < 1.5, "%d m in 5 s, worst jump %.2f m" % [int(float(seen["travelled"])), float(seen["worst"])])
 	seen = await watch(a_bot["node"], 3.0)

@@ -20,11 +20,16 @@ class Hands extends Node:
 	func poll() -> Dictionary:
 		match str(test.mode):
 			"left":
-				return {"steer": -1.0}
+				return {"stick": Vector2(-1.0, -1.0 if test.walking() else 0.0)}
 			"wild":
 				var t: float = test.clock
-				return {"steer": clampf(sin(t * 1.3) + sin(t * 3.7), -1.0, 1.0), "action": sin(t * 2.3) > 0.2, "throw": randf() < 0.02}
-		return {}
+				return {"stick": Vector2(clampf(sin(t * 1.3) + sin(t * 3.7), -1.0, 1.0), -1.0 if test.walking() else 0.0), "action": sin(t * 2.3) > 0.2, "throw": randf() < 0.02}
+		return {"stick": Vector2(0.0, -1.0 if test.walking() else 0.0)}
+
+
+## On foot nobody gets anywhere without the stick: these hands push ahead there.
+func walking() -> bool:
+	return main.race.mine()["node"].on_foot
 
 
 func _initialize() -> void:

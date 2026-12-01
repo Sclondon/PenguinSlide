@@ -8,6 +8,7 @@ extends Node3D
 ## trigger volumes to miss at speed.
 
 const Mats := preload("res://scripts/mats.gd")
+const Surfaces := preload("res://scripts/surfaces.gd")
 
 const STEP := 2.0
 ## Trough shape: depth, wall exponent (2 = parabola, higher = flatter floor, steeper walls).
@@ -20,11 +21,19 @@ const LIP_WIDTH := 0.6
 const RIM_WIDTH := 2.2
 const BANK_WIDTH := 11.0
 const BANK_DROP := 8.0
-## The grid stands on an apron before the start line; after the finish line the course
-## levels out and curls up, so nobody slides off the end.
-const APRON := [[34.0, 0.0, 4.0]]
+## The course opens with a flat platform: racers line up on it, run to its edge and jump
+## down onto the slide. `back` is behind them, `run` in front, `drop` the height of the
+## edge, `spacing` the gap between racers (metres). A course can change any of them.
+const PLATFORM := {"back": 4.0, "run": 8.0, "drop": 1.6, "spacing": 1.6, "surface": "flat"}
+## Then a short stretch of slide to land on, and the start line partway down it. Past the
+## finish line the course levels out and curls up, so nobody slides off the end.
+const RUN_IN := [[16.0, 0.0, 14.0]]
+const START_AFTER_EDGE := 8.0
 const RUNOUT := [[90.0, 0.0, 0.0], [34.0, 0.0, -22.0]]
-const START_S := 26.0
+## A stretch with a surface of its own is flat across. It opens out of the trough, and back
+## into it, over this many metres.
+const FLAT_BLEND := 8.0
+const FLAT_EDGE := 1.3
 const RAMP_RUN := 16.0
 const SEA_LEVEL := -2.0
 const FENCE_HEIGHT := 9.0
@@ -46,7 +55,18 @@ var rights := PackedVector3Array()
 var ups := PackedVector3Array()
 ## Signed curvature (1/m, + turning right) at each sample: the AI and camera read ahead in it.
 var curvature := PackedFloat32Array()
-var start_s := START_S
+var start_s := 0.0
+## Where the platform ends, and where the racers stand on it.
+var platform_edge := 0.0
+var grid_s := 0.0
+var platform := {}
+## Every surface's settings on this course (see surfaces.gd), and each sample's surface.
+var surfaces := {}
+var surface_names := PackedStringArray()
+## 0 (the trough) to 1 (flat across) at each sample.
+var flatness := PackedFloat32Array()
+## Sharp changes of level: sample index -> metres up (+) or down (-) as you reach it.
+var breaks := {}
 var finish_s := 0.0
 ## Start line to finish line.
 var race_length := 0.0
@@ -58,6 +78,8 @@ var snowballs: Array = []
 var snowmen: Array = []
 var ramps: Array = []
 
+## The sample each row of the track mesh came from.
+var _rows := PackedInt32Array()
 var _terrain_origin := Vector2.ZERO
 var _terrain_nx := 0
 var _terrain_nz := 0
@@ -70,6 +92,9 @@ func build(course_id: String, course_def: Dictionary) -> void:
 	id = course_id
 	def = course_def
 	half_width = float(def.get("half_width", 8.0))
+	surfaces = Surfaces.merged(def.get("surfaces", {}))
+	platform = PLATFORM.duplicate()
+	platform.merge(def.get("platform", {}), true)
 	_lay_centre_line()
 	_build_track()
 	_build_terrain()
@@ -98,12 +123,18 @@ func _process(delta: float) -> void:
 # ---------------------------------------------------------------- centre line
 
 func _lay_centre_line() -> void:
-	var segments: Array = APRON.duplicate()
+	# whole samples, so the edge falls on one
+	platform_edge = ceilf((float(platform["back"]) + float(platform["run"])) / STEP) * STEP
+	grid_s = platform_edge - float(platform["run"])
+	start_s = platform_edge + START_AFTER_EDGE
+	# (it takes the slope after it while that is smoothed, then is levelled below)
+	var segments: Array = [[platform_edge, 0.0, RUN_IN[0][2], {"surface": platform["surface"]}]]
+	segments.append_array(RUN_IN)
 	segments.append_array(def["segments"])
 	var raced := 0.0
 	for segment: Array in def["segments"]:
 		raced += float(segment[0])
-	finish_s = float(APRON[0][0]) + raced
+	finish_s = platform_edge + float(RUN_IN[0][0]) + raced
 	race_length = finish_s - start_s
 	segments.append_array(RUNOUT)
 	var total := 0.0
@@ -115,6 +146,7 @@ func _lay_centre_line() -> void:
 	var slope := PackedFloat32Array()
 	bend.resize(count)
 	slope.resize(count)
+	surface_names.resize(count)
 	var at := 0
 	var edge := 0.0
 	for i in count:
@@ -124,10 +156,15 @@ func _lay_centre_line() -> void:
 			at += 1
 		bend[i] = deg_to_rad(float(segments[at][1])) / float(segments[at][0])
 		slope[i] = deg_to_rad(float(segments[at][2]))
+		var options: Dictionary = segments[at][3] if segments[at].size() > 3 else {}
+		surface_names[i] = str(options.get("surface", "slide"))
+	var exact := _smooth(slope, 1)
 	for pass_index in 2:
 		bend = _smooth(bend, 7)
 		slope = _smooth(slope, 5)
 	curvature = bend
+	_shape_flats(slope, exact)
+	_lay_breaks()
 
 	# Height of the ramps: each rises over RAMP_RUN metres and stops dead at its lip.
 	var bump := PackedFloat32Array()
@@ -161,7 +198,10 @@ func _lay_centre_line() -> void:
 		yaw += bend[i] * STEP
 	# Stand the whole course so its lowest point is a little above the sea.
 	var lowest := INF
+	var level := 0.0
 	for i in count:
+		level += float(breaks.get(i, 0.0))
+		centers[i].y += level
 		lowest = minf(lowest, centers[i].y)
 	for i in count:
 		centers[i] += Vector3.UP * (6.0 - lowest + bump[i])
@@ -169,6 +209,41 @@ func _lay_centre_line() -> void:
 	checkpoints = []
 	for quarter: float in [0.25, 0.5, 0.75]:
 		checkpoints.append(start_s + race_length * quarter)
+
+
+## Opens the stretches with their own surface out flat, and gives them the exact slope in
+## the table. The platform is level and flat right up to its edge, and a little past it.
+func _shape_flats(slope: PackedFloat32Array, exact: PackedFloat32Array) -> void:
+	flatness.resize(count)
+	var reach := int(FLAT_BLEND / STEP)
+	var edge := int(platform_edge / STEP)
+	for i in count:
+		if i < edge:
+			flatness[i] = 1.0
+			slope[i] = 0.0
+			continue
+		if surface_names[i] == "slide":
+			flatness[i] = clampf(1.0 - float(i - edge) / float(reach), 0.0, 1.0)
+			continue
+		var inside := reach
+		for k in range(1, reach):
+			if surface_names[clampi(i - k, 0, count - 1)] == "slide" or surface_names[clampi(i + k, 0, count - 1)] == "slide":
+				inside = k
+				break
+		var share := float(inside) / float(reach)
+		flatness[i] = smoothstep(0.0, 1.0, share)
+		slope[i] = lerpf(slope[i], exact[i], share)
+
+
+## The platform's edge, the table's steps ([metres from the start line, height]), and its
+## gaps ([metres from the start line, length, depth]): a step down, then one back up.
+func _lay_breaks() -> void:
+	breaks = {int(platform_edge / STEP): -float(platform["drop"])}
+	for step: Array in def.get("steps", []):
+		breaks[index_at(start_s + float(step[0]))] = float(step[1])
+	for gap: Array in def.get("gaps", []):
+		breaks[index_at(start_s + float(gap[0]))] = -float(gap[2])
+		breaks[index_at(start_s + float(gap[0]) + float(gap[1]))] = float(gap[2])
 
 
 func _smooth(values: PackedFloat32Array, radius: int) -> PackedFloat32Array:
@@ -186,9 +261,34 @@ func _smooth(values: PackedFloat32Array, radius: int) -> PackedFloat32Array:
 
 # ---------------------------------------------------------------- queries
 
-## Height of the trough above its centre line, `lat` metres to the side.
-func profile(lat: float) -> float:
-	return DEPTH * pow(minf(absf(lat) / half_width, 1.0), WALL_POWER)
+## Height of the surface above its centre line, `lat` metres to the side, where the course
+## is `flat` (0 the trough, 1 flat across).
+func profile(lat: float, flat := 0.0) -> float:
+	return DEPTH * (1.0 - flat) * pow(minf(absf(lat) / half_width, 1.0), WALL_POWER)
+
+
+## How high the snow edge stands above the centre line at a sample.
+func edge_height(index: int) -> float:
+	return lerpf(DEPTH + LIP_HEIGHT, FLAT_EDGE, flatness[index])
+
+
+## Could a penguin stand at this sample, as far as its surface goes?
+func walkable(index: int) -> bool:
+	return bool(surfaces[surface_names[index]]["walk"])
+
+
+func is_flat(s: float) -> bool:
+	return flatness[index_at(s)] > 0.01
+
+
+## The next step up after `s`, within `reach` metres: how far off it is, or -1.
+func step_up_ahead(s: float, reach: float) -> float:
+	var nearest := -1.0
+	for index: int in breaks:
+		var gap := index * STEP - s
+		if float(breaks[index]) > 0.1 and gap > 0.0 and gap < reach and (nearest < 0.0 or gap < nearest):
+			nearest = gap
+	return nearest
 
 
 ## The sample nearest `position`. Searches near `hint` (where the racer was last frame), so a
@@ -224,28 +324,26 @@ func surface_point(s: float, lat: float, lift := 0.0) -> Vector3:
 	var f := clampf(s / STEP, 0.0, float(count - 1))
 	var i := mini(int(f), count - 2)
 	var t := f - float(i)
-	var center := centers[i].lerp(centers[i + 1], t)
+	# up to a sharp change of level, the ground carries on at the level before it
+	var center := centers[i].lerp(centers[i + 1] - Vector3.UP * float(breaks.get(i + 1, 0.0)), t)
 	# across a ramp's lip the centre line drops: don't blend the two sides of it
-	if absf(centers[i + 1].y - centers[i].y) > 1.2 and tangents[i].y > -0.6:
+	if not breaks.has(i + 1) and absf(centers[i + 1].y - centers[i].y) > 1.2 and tangents[i].y > -0.6:
 		center = centers[i] if t < 0.5 else centers[i + 1]
 	var right := rights[i].lerp(rights[i + 1], t).normalized()
 	var up := ups[i].lerp(ups[i + 1], t).normalized()
-	return center + right * lat + up * (profile(lat) + lift)
+	return center + right * lat + up * (profile(lat, lerpf(flatness[i], flatness[i + 1], t)) + lift)
 
 
 func forward_at(s: float) -> Vector3:
 	return tangents[index_at(s)]
 
 
-## Where racer number `slot` (0-7) lines up: two rows of four behind the start line.
+## Where racer number `slot` (0-7) lines up: side by side, all as far from the edge.
 func grid_transform(slot: int) -> Transform3D:
-	var column := slot % 4
-	var row := slot / 4
-	var lat := (float(column) - 1.5) * minf(half_width * 0.36, 3.0) + (0.7 if row % 2 == 1 else 0.0)
-	var s := start_s - 5.0 - float(row) * 5.0
-	var forward := forward_at(s)
+	var lat := (float(slot) - 3.5) * float(platform["spacing"])
+	var forward := forward_at(grid_s)
 	forward.y = 0.0
-	return Transform3D(Basis.looking_at(forward.normalized(), Vector3.UP), surface_point(s, lat, 0.85))
+	return Transform3D(Basis.looking_at(forward.normalized(), Vector3.UP), surface_point(grid_s, lat, 0.72))
 
 
 func terrain_height(x: float, z: float) -> float:
@@ -325,82 +423,125 @@ func _puff_mesh() -> Mesh:
 
 # ---------------------------------------------------------------- track mesh
 
-## The cross-section, left to right: bank foot, rim, lip top, the trough, lip top, rim, bank foot.
-func _section() -> PackedVector2Array:
+## The cross-section at a sample, left to right: bank foot, rim, lip top, the floor, lip
+## top, rim, bank foot.
+func _section(index: int) -> PackedVector2Array:
 	var points := PackedVector2Array()
-	var top := DEPTH + LIP_HEIGHT
+	var top := edge_height(index)
 	var lip := half_width + LIP_WIDTH
 	var rim := lip + RIM_WIDTH
-	points.append(Vector2(-(rim + BANK_WIDTH), top - BANK_DROP))
+	points.append(Vector2(-(rim + BANK_WIDTH), DEPTH + LIP_HEIGHT - BANK_DROP))
 	points.append(Vector2(-rim, top))
 	points.append(Vector2(-lip, top))
 	for j in TROUGH_COLUMNS + 1:
 		var x := lerpf(-half_width, half_width, float(j) / float(TROUGH_COLUMNS))
-		points.append(Vector2(x, profile(x)))
+		points.append(Vector2(x, profile(x, flatness[index])))
 	points.append(Vector2(lip, top))
 	points.append(Vector2(rim, top))
-	points.append(Vector2(rim + BANK_WIDTH, top - BANK_DROP))
+	points.append(Vector2(rim + BANK_WIDTH, DEPTH + LIP_HEIGHT - BANK_DROP))
 	return points
 
 
 func _build_track() -> void:
-	var section := _section()
-	var columns := section.size()
+	# One row of points a sample, and at a sharp change of level one more at the level
+	# before it, so the step between them is upright. _rows holds each row's sample.
+	var columns := TROUGH_COLUMNS + 7
 	var grid := PackedVector3Array()
-	grid.resize(count * columns)
+	_rows = PackedInt32Array()
 	for i in count:
-		for j in columns:
-			grid[i * columns + j] = centers[i] + rights[i] * section[j].x + ups[i] * section[j].y
-	var first_ice := 3
-	var last_ice := 3 + TROUGH_COLUMNS
-	var ice_mesh := ArrayMesh.new()
-	_add_strip(ice_mesh, grid, columns, first_ice, last_ice, Mats.track_ice())
-	var snow_mesh := ArrayMesh.new()
-	_add_strip(snow_mesh, grid, columns, 0, first_ice, Mats.lip())
-	_add_strip(snow_mesh, grid, columns, last_ice, columns - 1, Mats.lip())
-	_add_body("Ice", ice_mesh, [_faces(grid, columns, first_ice, last_ice)], false)
-	_add_body("Banks", snow_mesh, [_faces(grid, columns, 0, first_ice), _faces(grid, columns, last_ice, columns - 1)], true)
+		if breaks.has(i):
+			_add_row(grid, centers[i] - Vector3.UP * float(breaks[i]), i - 1)
+		_add_row(grid, centers[i], i)
+	var first_floor := 3
+	var last_floor := 3 + TROUGH_COLUMNS
+	# the floor, one piece for each run of one surface
+	var from := 0
+	for row in range(1, _rows.size()):
+		if row < _rows.size() - 1 and surface_names[_rows[row]] == surface_names[_rows[from]]:
+			continue
+		var surface := surface_names[_rows[from]]
+		var mesh := ArrayMesh.new()
+		_add_strip(mesh, grid, columns, first_floor, last_floor, _material(surface), from, row)
+		_add_body("Floor", mesh, [_faces(grid, columns, first_floor, last_floor, from, row)], surface)
+		from = row
+	var last := _rows.size() - 1
+	var edges := ArrayMesh.new()
+	_add_strip(edges, grid, columns, 0, first_floor, _material("edge"), 0, last)
+	_add_strip(edges, grid, columns, last_floor, columns - 1, _material("edge"), 0, last)
+	_add_body("Edges", edges, [_faces(grid, columns, 0, first_floor, 0, last), _faces(grid, columns, last_floor, columns - 1, 0, last)], "edge")
 	# An unseen fence standing on each lip keeps a wild slide (or a boost into the wall) on
-	# the course. Only penguins meet it: the camera and the ground rays look straight through.
+	# the course, and one closes off the back of the platform. Only penguins meet them: the
+	# camera and the ground rays look straight through.
 	var fences: Array = []
 	for column: int in [2, columns - 3]:
+		var side := -1.0 if column == 2 else 1.0
 		var faces := PackedVector3Array()
-		for i in count - 1:
-			var a := grid[i * columns + column]
-			var b := grid[(i + 1) * columns + column]
-			var inward := -rights[i] * signf(section[column].x)
-			var a_top := a + ups[i] * FENCE_HEIGHT + inward * 1.2
-			var b_top := b + ups[i + 1] * FENCE_HEIGHT - rights[i + 1] * signf(section[column].x) * 1.2
+		for row in last:
+			var i := _rows[row]
+			var k := _rows[row + 1]
+			var a := grid[row * columns + column]
+			var b := grid[(row + 1) * columns + column]
+			var a_top := a + ups[i] * FENCE_HEIGHT - rights[i] * side * 1.2
+			var b_top := b + ups[k] * FENCE_HEIGHT - rights[k] * side * 1.2
 			faces.append_array([a, b, a_top, a_top, b, b_top])
 		fences.append(faces)
-	var fence := _add_body("Fence", null, fences, false)
+	var left := grid[2]
+	var right := grid[columns - 3]
+	var tall := Vector3.UP * FENCE_HEIGHT
+	fences.append(PackedVector3Array([left, right, left + tall, left + tall, right, right + tall]))
+	var fence := _add_body("Fence", null, fences, "edge")
 	fence.collision_layer = LAYER_FENCE
 	fence.collision_mask = 0
+	_back_wall()
 
 
-func _add_strip(mesh: ArrayMesh, grid: PackedVector3Array, columns: int, from: int, to: int, material: Material) -> void:
+func _add_row(grid: PackedVector3Array, center: Vector3, index: int) -> void:
+	for point: Vector2 in _section(index):
+		grid.append(center + rights[index] * point.x + ups[index] * point.y)
+	_rows.append(index)
+
+
+func _material(surface: String) -> Material:
+	return Mats.named(str(surfaces[surface]["look"]))
+
+
+## A plain snow wall at the back of the platform, where its fence is.
+func _back_wall() -> void:
+	var box := BoxMesh.new()
+	box.size = Vector3((half_width + LIP_WIDTH) * 2.0, FLAT_EDGE, 0.8)
+	box.material = _material("edge")
+	var wall := MeshInstance3D.new()
+	wall.mesh = box
+	wall.transform = Transform3D(Basis.looking_at(forward_at(0.0), Vector3.UP), centers[0] + Vector3.UP * FLAT_EDGE * 0.5)
+	add_child(wall)
+
+
+func _add_strip(mesh: ArrayMesh, grid: PackedVector3Array, columns: int, from: int, to: int, material: Material, first: int, last: int) -> void:
 	var width := to - from + 1
+	var length := last - first + 1
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
-	vertices.resize(count * width)
-	normals.resize(count * width)
-	uvs.resize(count * width)
-	for i in count:
+	vertices.resize(length * width)
+	normals.resize(length * width)
+	uvs.resize(length * width)
+	var end := _rows.size() - 1
+	for i in length:
+		var row := first + i
 		for j in width:
 			var column := from + j
-			var here := grid[i * columns + column]
-			var along := grid[mini(i + 1, count - 1) * columns + column] - grid[maxi(i - 1, 0) * columns + column]
-			var across := grid[i * columns + mini(column + 1, to)] - grid[i * columns + maxi(column - 1, from)]
+			var here := grid[row * columns + column]
+			var along := grid[mini(row + 1, end) * columns + column] - grid[maxi(row - 1, 0) * columns + column]
+			var across := grid[row * columns + mini(column + 1, to)] - grid[row * columns + maxi(column - 1, from)]
 			var normal := across.cross(along).normalized()
-			if normal.dot(ups[i]) < 0.0:
+			if normal.dot(ups[_rows[row]]) < 0.0:
 				normal = -normal
 			vertices[i * width + j] = here
 			normals[i * width + j] = normal
 			# -1..1 across the trough, metres along it (what the ice shader expects)
-			uvs[i * width + j] = Vector2(lerpf(-1.0, 1.0, float(j) / float(width - 1)), float(i) * STEP)
-	for i in count - 1:
+			uvs[i * width + j] = Vector2(lerpf(-1.0, 1.0, float(j) / float(width - 1)), float(_rows[row]) * STEP)
+	for i in length - 1:
 		for j in width - 1:
 			var a := i * width + j
 			var b := a + 1
@@ -417,9 +558,9 @@ func _add_strip(mesh: ArrayMesh, grid: PackedVector3Array, columns: int, from: i
 	mesh.surface_set_material(mesh.get_surface_count() - 1, material)
 
 
-func _faces(grid: PackedVector3Array, columns: int, from: int, to: int) -> PackedVector3Array:
+func _faces(grid: PackedVector3Array, columns: int, from: int, to: int, first: int, last: int) -> PackedVector3Array:
 	var faces := PackedVector3Array()
-	for i in count - 1:
+	for i in range(first, last):
 		for column in range(from, to):
 			var a := grid[i * columns + column]
 			var b := grid[i * columns + column + 1]
@@ -429,11 +570,10 @@ func _faces(grid: PackedVector3Array, columns: int, from: int, to: int) -> Packe
 	return faces
 
 
-func _add_body(node_name: String, mesh: Mesh, face_sets: Array, is_snow: bool) -> StaticBody3D:
+func _add_body(node_name: String, mesh: Mesh, face_sets: Array, surface: String) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = node_name
-	if is_snow:
-		body.add_to_group(&"snow")
+	body.set_meta(&"surface", surfaces[surface])
 	var material := PhysicsMaterial.new()
 	material.friction = 0.0
 	body.physics_material_override = material
@@ -549,7 +689,7 @@ func _build_terrain() -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, Mats.mountain())
-	_add_body("Mountain", mesh, [faces], true)
+	_add_body("Mountain", mesh, [faces], "ground")
 
 
 # ---------------------------------------------------------------- things on the track
@@ -564,7 +704,7 @@ func _place_features() -> void:
 	var s := start_s + 120.0
 	while s < finish_s - 80.0:
 		var index := index_at(s)
-		if absf(curvature[index]) < 0.003 and not _near_ramp(s, 60.0):
+		if absf(curvature[index]) < 0.003 and not _near_ramp(s, 60.0) and not is_flat(s):
 			pads.append({"s": s, "lat": lanes[rng.randi() % 3] * half_width * 0.8})
 			s += 170.0 + rng.randf() * 60.0
 		else:
@@ -585,7 +725,7 @@ func _place_features() -> void:
 		tries += 1
 		var at := start_s + 140.0 + rng.randf() * (race_length - 220.0)
 		var lat := (rng.randf() * 2.0 - 1.0) * half_width * 0.6
-		if _near_ramp(at, 45.0) or _crowded(at, lat):
+		if _near_ramp(at, 45.0) or _crowded(at, lat) or is_flat(at):
 			continue
 		snowmen.append({"s": at, "lat": lat, "pos": surface_point(at, lat, 0.0), "back": 0.0})
 	# snowballs to pick up, two side by side
@@ -751,7 +891,7 @@ func _arch(s: float, text: String, color: Color, scale_y := 1.0) -> void:
 	var side := half_width + LIP_WIDTH + RIM_WIDTH * 0.5
 	var forward := tangents[index]
 	forward.y = 0.0
-	arch.transform = Transform3D(Basis.looking_at(forward.normalized(), Vector3.UP), centers[index] + Vector3.UP * (DEPTH + LIP_HEIGHT))
+	arch.transform = Transform3D(Basis.looking_at(forward.normalized(), Vector3.UP), centers[index] + Vector3.UP * edge_height(index))
 	add_child(arch)
 	var post := CylinderMesh.new()
 	post.top_radius = 0.28
@@ -825,7 +965,7 @@ func _flags() -> void:
 	for i in range(index_at(start_s + 20.0), index_at(finish_s), 12):
 		k += 1
 		var sign_side := 1.0 if k % 2 == 0 else -1.0
-		var foot := centers[i] + rights[i] * side * sign_side + ups[i] * (DEPTH + LIP_HEIGHT)
+		var foot := centers[i] + rights[i] * side * sign_side + ups[i] * edge_height(i)
 		var forward := tangents[i]
 		forward.y = 0.0
 		var basis := Basis.looking_at(forward.normalized(), Vector3.UP)
@@ -864,7 +1004,7 @@ func _crowd() -> void:
 					continue
 				var i := index_at(s)
 				var out := half_width + LIP_WIDTH + 0.5 + rng.randf() * (RIM_WIDTH - 0.8)
-				var foot := centers[i] + rights[i] * out * sign_side + ups[i] * (DEPTH + LIP_HEIGHT) + tangents[i] * rng.randf_range(-0.8, 0.8)
+				var foot := centers[i] + rights[i] * out * sign_side + ups[i] * edge_height(i) + tangents[i] * rng.randf_range(-0.8, 0.8)
 				var inward := -rights[i] * sign_side
 				inward.y = 0.0
 				var size := rng.randf_range(0.75, 1.1)

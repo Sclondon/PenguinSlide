@@ -2,7 +2,7 @@ extends Node
 ## The on-screen controls: where they are and which finger is on what. It draws nothing
 ## (hud.gd does), so the look can change without touching this. The mouse works them too.
 ##
-##   left half    drag sideways from wherever the thumb lands to steer
+##   left half    a stick, centred wherever the thumb lands
 ##   action       one big button (see penguin.gd for what it does)
 ##   snowball     only while one is held
 ##   pause
@@ -11,7 +11,7 @@ extends Node
 @export var unit_fraction: float = 0.14
 @export var unit_min: float = 64.0
 @export var unit_max: float = 96.0
-## How far a thumb travels for full steering, in units.
+## How far a thumb travels for a full push, in units.
 @export var steer_reach: float = 1.0
 ## A finger this far from the action button's centre (in radii) has slid off it.
 @export var slide_off: float = 1.7
@@ -107,7 +107,7 @@ func _press(index: int, at: Vector2) -> void:
 func _lift(index: int, cancelled: bool) -> void:
 	if index == steer_id:
 		steer_id = -1
-		main.controls.touch_steer = 0.0
+		main.controls.touch_stick = Vector2.ZERO
 	if index == action_id:
 		action_id = -1
 		if cancelled:
@@ -119,8 +119,8 @@ func _lift(index: int, cancelled: bool) -> void:
 func _steer_to(at: Vector2) -> void:
 	steer_at = at
 	var reach := float(layout(hud.screen_size())["unit"]) * steer_reach
-	var pull := (steer_at.x - steer_from.x) / reach
-	# the anchor follows a long drag, so turning back is never a long way to travel
-	if absf(pull) > 1.2:
-		steer_from.x = steer_at.x - signf(pull) * reach * 1.2
-	main.controls.touch_steer = clampf(pull, -1.0, 1.0)
+	var pull := (steer_at - steer_from) / reach
+	# the centre follows a long drag, so turning back is never a long way to travel
+	if pull.length() > 1.2:
+		steer_from = steer_at - pull.normalized() * reach * 1.2
+	main.controls.touch_stick = pull.clamp(-Vector2.ONE, Vector2.ONE)

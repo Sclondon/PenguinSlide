@@ -190,7 +190,7 @@ func _penguin_button() -> Button:
 	frame.add_child(view)
 	var model: Node3D = PenguinModel.instantiate()
 	Look.prepare(model)
-	Look.dress_model(model, main.skin)
+	Look.dress_model(model, main.skin, main.menu_shade)
 	model.rotation.y = PI + 0.5  # it faces -Z: turn it to the camera
 	view.add_child(model)
 	model.get_node("AnimationPlayer").play("stand")

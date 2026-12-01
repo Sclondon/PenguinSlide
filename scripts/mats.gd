@@ -120,3 +120,12 @@ static func cloud() -> ShaderMaterial:
 
 static func pad() -> ShaderMaterial:
 	return _shader("pad", PAD, {})
+
+
+## A ground material by name (the "look" of a surface in surfaces.gd).
+static func named(id: String) -> Material:
+	match id:
+		"track_ice": return track_ice()
+		"lip": return lip()
+		"mountain": return mountain()
+	return snow()
