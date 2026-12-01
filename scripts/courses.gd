@@ -71,10 +71,52 @@ const COURSES := {
 }
 
 
+const TrackData := preload("res://scripts/track/track_data.gd")
+## The new looping tracks, after the old courses. (Turned off, they're gone from every list.)
+const NEW_TRACKS := true
+const LAST := "aurora_highway"
+
+static var _new := {}
+static var _read := false
+
+
+## {id: name} of the new tracks, in order.
+static func new_tracks() -> Dictionary:
+	if not _read:
+		_read = true
+		if NEW_TRACKS:
+			for c: Dictionary in TrackData.list():
+				if c["ready"]:
+					_new[str(c["id"])] = str(c["name"])
+	return _new
+
+
+static func is_new(id: String) -> bool:
+	return new_tracks().has(id)
+
+
+static func has(id: String) -> bool:
+	return COURSES.has(id) or is_new(id)
+
+
+## A course's table. A new track has only its name here: its data is its own.
 static func get_course(id: String) -> Dictionary:
-	return COURSES.get(id, COURSES["bunny"])
+	if is_new(id):
+		return {"name": new_tracks()[id]}
+	return COURSES[id] if COURSES.has(id) else COURSES["bunny"]
 
 
 static func next_id(id: String, step := 1) -> String:
-	var at := ORDER.find(id)
-	return ORDER[posmod(at + step, ORDER.size())]
+	var ids: Array = ORDER + new_tracks().keys()
+	return ids[posmod(ids.find(id) + step, ids.size())]
+
+
+## A Grand Prix: `count` different new tracks, and Aurora Highway last if it's one of them.
+static func pick_tracks(count: int) -> Array:
+	var ids: Array = new_tracks().keys()
+	ids.shuffle()
+	ids = ids.slice(0, count)
+	if ids.has(LAST):
+		ids.erase(LAST)
+		ids.append(LAST)
+	return ids

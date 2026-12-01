@@ -28,9 +28,7 @@ const Warmup := preload("res://scripts/warmup.gd")
 const Account := preload("res://scripts/account.gd")
 
 const Track := preload("res://scripts/track/track.gd")
-## The new tracks. Off until they can replace the old courses: until then, only with `track`
-## after a `--` on the command line, and only the track core's small test course.
-const NEW_TRACKS := false
+## With `track` after a `--` on the command line, only the track core's small test course.
 const TEST_TRACK := ["small", "res://tests/small_course_data.json"]
 const SETTINGS := "user://penguin_slide.cfg"
 ## Nobody can choose their name. It's the signed-in account's (set_account_name), or this.
@@ -180,7 +178,7 @@ func _load_settings() -> void:
 		best_times = file.get_value("race", "best", {})
 	# someone new gets a random look, and a save from before colours gets a colour: once
 	skin = Looks.random() if saved == "" else Looks.from_save(saved)
-	if not Courses.COURSES.has(course_id):
+	if not Courses.has(course_id):
 		course_id = "bunny"
 	if not LEVELS.has(level):
 		level = "normal"
@@ -249,7 +247,7 @@ func set_level(value: String) -> void:
 # ---------------------------------------------------------------- building a race
 
 func on_new_track() -> bool:
-	return NEW_TRACKS or dev != null or OS.get_cmdline_user_args().has("track")
+	return dev != null or OS.get_cmdline_user_args().has("track")
 
 
 func _ensure_course(id: String) -> void:
@@ -262,22 +260,42 @@ func _ensure_course(id: String) -> void:
 			track.build(which[0], which[1])
 			world.hide_far()
 		return
+	if Courses.is_new(id):
+		if track != null and track.data.id == id:
+			return
+		_clear_ground()
+		track = Track.new()
+		track.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(track)
+		track.build(id)
+		world.hide_far()
+		return
 	if course != null and course.id == id:
 		for group: Array in [course.snowmen]:
 			for item: Dictionary in group:
 				item["back"] = 0.0
 				(item["node"] as Node3D).visible = true
 		return
+	_clear_ground()
+	course = Course.new()
+	course.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(course)
+	course.build(id, Courses.get_course(id))
+	world.show_far()
+	world.dress(course)
+
+
+## Takes away the race and whatever it was on, old course or new track.
+func _clear_ground() -> void:
 	if race != null:
 		race.free()
 		race = null
 	if course != null:
 		course.free()
-	course = Course.new()
-	course.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(course)
-	course.build(id, Courses.get_course(id))
-	world.dress(course)
+		course = null
+	if track != null:
+		track.free()
+		track = null
 
 
 func _new_race(grid: Array, my_id: int, host: bool, alone: bool, race_level: String) -> void:
@@ -373,7 +391,7 @@ func start_solo() -> void:
 ## Called by netsync when the host's "start" arrives (and on the host itself).
 func begin_online_race(message: Dictionary) -> void:
 	course_id = str(message.get("course", course_id))
-	if not Courses.COURSES.has(course_id):
+	if not Courses.has(course_id):
 		course_id = "bunny"
 	_ensure_course(course_id)
 	var grid: Array = message["grid"]
@@ -395,7 +413,7 @@ func begin_online_race(message: Dictionary) -> void:
 func to_lobby() -> void:
 	state = "lobby"
 	online = false
-	course_id = net.course if Courses.COURSES.has(net.course) else course_id
+	course_id = net.course if Courses.has(net.course) else course_id
 	_start_demo()
 	menus.show_screen("lobby")
 
@@ -487,8 +505,8 @@ func _on_race_event(kind: String, data: Dictionary) -> void:
 
 
 func _record_best(time: float) -> void:
-	if track != null:
-		return  # the test course isn't one to keep times for
+	if on_new_track():
+		return  # the test courses aren't ones to keep times for
 	var key := course_id
 	if not best_times.has(key) or time < float(best_times[key]):
 		best_times[key] = snappedf(time, 0.001)
@@ -507,7 +525,7 @@ func _on_room_changed() -> void:
 	if state == "online" or state == "title":
 		to_lobby()
 	elif state == "lobby":
-		if Courses.COURSES.has(net.course) and net.course != course_id:
+		if Courses.has(net.course) and net.course != course_id:
 			course_id = net.course
 			_start_demo()
 		menus.refresh()

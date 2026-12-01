@@ -165,7 +165,7 @@ func refresh() -> void:
 			_dress("wardrobe")
 		"course":
 			on.set_course({"name": Courses.get_course(main.course_id)["name"],
-					"map": Link.course_map(main.course), "best": float(main.best_times.get(main.course_id, -1.0))})
+					"map": Link.course_map(main.track if main.track != null else main.course), "best": float(main.best_times.get(main.course_id, -1.0))})
 			on.set_level(main.LEVELS.find(main.level) + 1)
 		"online":
 			on.set_rooms(null if _rooms == null else _rooms.map(func(room: Dictionary) -> Dictionary:
