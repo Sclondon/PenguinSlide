@@ -1,0 +1,705 @@
+extends RefCounted
+## Builds one course's plain meshes and its collision, piece by piece. The floor you see
+## and the floor you slide on are the same triangles, and every corner's height comes from
+## track_map.gd. Where ways share a floor, both use the same corners down the middle.
+
+const TrackData := preload("res://scripts/track/track_data.gd")
+const TrackMap := preload("res://scripts/track/track_map.gd")
+const Piece := TrackData.Piece
+
+const LAYER_WORLD := 1
+const LAYER_FENCE := 4
+const COLUMN := 1.15
+const FINE := 0.5
+const THICK := 1.2
+const LIP := 0.6
+const LEAN := 1.2
+const ROOF_COLUMNS := 12
+## Kept clear under anything that passes over a fence.
+const FENCE_GAP := 1.5
+
+const ICE := Color(0.5, 0.76, 0.92)
+const ROUGH := Color(0.72, 0.7, 0.8)
+const WALK := Color(0.96, 0.96, 0.98)
+const HILLS := Color(0.36, 0.62, 0.86)
+const EDGE := Color(0.8, 0.86, 0.92)
+const UNDER := Color(0.42, 0.45, 0.52)
+const ROOF := Color(0.45, 0.5, 0.62)
+const BLOCK := Color(0.4, 0.36, 0.36)
+const PAD := Color(0.98, 0.74, 0.16)
+const LANDING := Color(0.5, 0.88, 0.6)
+const LAP_LINE := Color(0.9, 0.18, 0.2)
+## A stripe down both sides of each way of a split.
+const WAYS: Array[Color] = [Color(0.95, 0.5, 0.2), Color(0.25, 0.7, 0.4), Color(0.6, 0.4, 0.85)]
+
+
+class Row extends RefCounted:
+	var s := 0.0
+	## The floor's side positions, left (below 0) to right, and its corners.
+	var lats := PackedFloat32Array()
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	## Where the floor stops on each side, where it was worked out with another way.
+	var seam_left := false
+	var seam_right := false
+	var seam_at_left := Vector3.ZERO
+	var seam_at_right := Vector3.ZERO
+	## Left and right: floor edge, lip top, rim, foot.
+	var left := PackedVector3Array()
+	var right := PackedVector3Array()
+	var roof := PackedVector3Array()
+
+
+## Triangles with their own corners, one lot for each thing drawn together.
+class Faces extends RefCounted:
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colours := PackedColorArray()
+
+
+var data: TrackData
+var map: TrackMap
+var parent: Node3D
+## The fence across the slip road (its collision starts off).
+var slip_gate: CollisionShape3D
+
+var _drawn := Faces.new()
+var _roof_drawn := Faces.new()
+## Surface name -> PackedVector3Array of floor triangles.
+var _floors := {}
+var _edges := PackedVector3Array()
+var _fences := PackedVector3Array()
+var _roofs := PackedVector3Array()
+## The seam corners of each apron, one a row.
+var _seams: Array[PackedVector3Array] = []
+var _boxes: Array[AABB] = []
+
+static var _material: StandardMaterial3D
+static var _roof_material: StandardMaterial3D
+
+
+func build(track_map: TrackMap, node: Node3D) -> void:
+	map = track_map
+	data = map.data
+	parent = node
+	for p in data.pieces:
+		var box := AABB()
+		if p.n > 0 and not p.pos.is_empty():
+			box = AABB(p.pos[0], Vector3.ZERO)
+			for at in p.pos:
+				box = box.expand(at)
+		_boxes.append(box.grow(20.0))
+	for apron in data.aprons:
+		var corners := PackedVector3Array()
+		for row: Array in apron.rows:
+			corners.append(map.surface_point(apron.a, row[0], row[1]))
+		_seams.append(corners)
+	for p in data.pieces:
+		if p.launch < 0:
+			_build_piece(p)
+	for b in data.blocks:
+		_add_block(b)
+	_finish()
+
+
+# ---------------------------------------------------------------- one piece
+
+func _build_piece(p: Piece) -> void:
+	var rows := _rows(p)
+	var columns := _columns(p)
+	for row in rows:
+		_fill(p, row, columns)
+	for k in rows.size() - 1:
+		_floor_cells(p, rows[k], rows[k + 1])
+		for side: int in [-1, 1]:
+			_side_strip(p, rows[k], rows[k + 1], side)
+			_fence(p, rows[k], rows[k + 1], side)
+		_quad(_drawn, rows[k].left[3], rows[k].right[3], rows[k + 1].left[3], rows[k + 1].right[3], UNDER, true)
+		_roof(p, rows[k], rows[k + 1])
+	_ends(p, rows)
+	if p.follows >= 0:
+		_make_gate(p)
+
+
+func _rows(p: Piece) -> Array[Row]:
+	var at := {}
+	for i in p.n:
+		at[snappedf(i * p.step, 0.0001)] = true
+	if p.wave_count > 0 or not p.relief.is_empty():
+		for k in int(p.length / FINE):
+			at[snappedf(k * FINE, 0.0001)] = true
+	var must: Array[float] = [0.0, p.length]
+	for box in p.steps:
+		must.append_array([box[0], box[1]])
+	for patch: Dictionary in p.patches:
+		must.append_array([float(patch["from"]), float(patch["to"])])
+	for roof in p.roofs:
+		must.append_array([roof.x, roof.y])
+	# along a shared floor, this way's rows are where the corners down the middle are
+	var seams := {}
+	for share in p.shares:
+		var mine := 0 if share.apron.a == p.index else 2
+		for k in share.apron.rows.size():
+			var s: float = share.apron.rows[k][mine]
+			seams[s] = [share.side, _seams[share.apron.id][k]] + (seams[s] if seams.has(s) else [])
+		for s: float in at.keys():
+			if (s if share.at_start else p.length - s) <= share.reach + 0.05:
+				at.erase(s)
+	var all: Array[float] = []
+	for s: float in seams:
+		all.append(clampf(s, 0.0, p.length))
+	for s in must:
+		_add_apart(all, clampf(s, 0.0, p.length), 0.005)
+	for s: float in at:
+		_add_apart(all, clampf(s, 0.0, p.length), 0.12)
+	all.sort()
+	var rows: Array[Row] = []
+	for s in all:
+		var row := Row.new()
+		row.s = s
+		rows.append(row)
+	for s: float in seams:
+		for row in rows:
+			if absf(row.s - clampf(s, 0.0, p.length)) < 0.0005:
+				var found: Array = seams[s]
+				for k in range(0, found.size(), 2):
+					if int(found[k]) < 0:
+						row.seam_left = true
+						row.seam_at_left = found[k + 1]
+					else:
+						row.seam_right = true
+						row.seam_at_right = found[k + 1]
+	return rows
+
+
+func _add_apart(all: Array[float], s: float, least: float) -> void:
+	for other in all:
+		if absf(other - s) < least:
+			return
+	all.append(s)
+
+
+## The floor's columns: shares of the floor each way, then a soft strip if it has one, and
+## the edges of any steps (as metres). Each is [kind, value].
+func _columns(p: Piece) -> Array[Vector2]:
+	var widest := Vector2.ZERO
+	var soft := Vector2.ZERO
+	for i in p.n:
+		widest = widest.max(Vector2(p.floor_left[i], p.floor_right[i]))
+		soft = soft.max(Vector2(p.soft_left[i], p.soft_right[i]))
+	var out: Array[Vector2] = []
+	var count_left := maxi(7, int(ceil(widest.x / COLUMN)))
+	var count_right := maxi(7, int(ceil(widest.y / COLUMN)))
+	for k in range(count_left, 0, -1):
+		out.append(Vector2(0, -float(k) / count_left))
+	for k in range(0, count_right + 1):
+		out.append(Vector2(0, float(k) / count_right))
+	for box in p.steps:
+		for lat: float in [box[2], box[3]]:
+			if lat > -widest.x + 0.05 and lat < widest.y - 0.05:
+				out.append(Vector2(1, lat))
+	if soft.x > 0.05:
+		for k in range(1, 4):
+			out.append(Vector2(2, -k / 3.0))
+	if soft.y > 0.05:
+		for k in range(1, 4):
+			out.append(Vector2(2, k / 3.0))
+	return out
+
+
+func _fill(p: Piece, row: Row, columns: Array[Vector2]) -> void:
+	var s := row.s
+	var left := map._read(p, p.floor_left, s)
+	var right := map._read(p, p.floor_right, s)
+	var soft_left := map._read(p, p.soft_left, s)
+	var soft_right := map._read(p, p.soft_right, s)
+	for column in columns:
+		match int(column.x):
+			0: row.lats.append(column.y * (left if column.y < 0.0 else right))
+			1: row.lats.append(clampf(column.y, -left, right))
+			2: row.lats.append(-left + column.y * soft_left if column.y < 0.0 else right + column.y * soft_right)
+	row.lats.sort()
+	for lat in row.lats:
+		var at := map._spot(p, s, lat)
+		at.y = map._ground(p, s, lat)
+		row.points.append(at)
+		row.normals.append(map.normal(p.index, clampf(s, 0.02, p.length - 0.02), lat))
+	var last := row.points.size() - 1
+	if row.seam_left:
+		row.points[0] = row.seam_at_left
+	if row.seam_right:
+		row.points[last] = row.seam_at_right
+	var foot := minf(minf(row.points[0].y, row.points[last].y), map._ground(p, s, 0.0)) - THICK
+	row.left = _side(p, row, -1, row.points[0], foot)
+	row.right = _side(p, row, 1, row.points[last], foot)
+	row.roof = _roof_row(p, row)
+
+
+func _side(p: Piece, row: Row, side: int, edge: Vector3, foot: float) -> PackedVector3Array:
+	var ahead := map._heading(p, row.s)
+	var out := Vector3(-ahead.y, 0.0, ahead.x) * float(side)
+	var rim := map._read(p, p.rim_right if side > 0 else p.rim_left, row.s)
+	var lip := map._read(p, p.lip_right if side > 0 else p.lip_left, row.s)
+	var top := edge + out * minf(LIP, rim * 0.5) + Vector3.UP * lip
+	var rim_at := edge + out * rim + Vector3.UP * lip
+	return PackedVector3Array([edge, top, rim_at, Vector3(rim_at.x, foot, rim_at.z)])
+
+
+func _colour(p: Piece, s: float, lat: float, share: float) -> Color:
+	if p.lap and p.from == data.lap_joint and s < 1.2:
+		return LAP_LINE if posmod(int(floor(lat / 1.2)), 2) == 0 else Color.WHITE
+	for k in p.next:
+		if data.pieces[k].launch >= 0 and s > p.length - 4.0:
+			return PAD
+	for k in p.prev:
+		if data.pieces[k].launch >= 0 and s < 8.0:
+			return LANDING
+	if p.split >= 0 and share > 0.86:
+		return WAYS[p.way % WAYS.size()]
+	var settings: Dictionary = data.surfaces[map.surface_name(p.index, s, lat)]
+	if bool(settings["walk"]):
+		return WALK
+	if float(settings["friction"]) > 0.2:
+		return ROUGH
+	if p.wave_count > 0:
+		return HILLS.lerp(Color(0.18, 0.4, 0.7), map.wave_dip(p.index, s))
+	return ICE
+
+
+func _floor_cells(p: Piece, a: Row, b: Row) -> void:
+	var s := (a.s + b.s) * 0.5
+	var last := a.lats.size() - 1
+	var was_lift := Vector2.ZERO
+	var slip_side: Array = []
+	for j in last:
+		var lat := (a.lats[j] + a.lats[j + 1] + b.lats[j] + b.lats[j + 1]) * 0.25
+		# steps are boxes: each cell is wholly in one or out of it
+		var lift := Vector2.ZERO
+		if not p.steps.is_empty():
+			var middle := map.step_height(p, s, lat)
+			lift = Vector2(middle - map._step_along * (s - a.s), middle + map._step_along * (b.s - s))
+			if j > 0 and (absf(lift.x - was_lift.x) > 0.001 or absf(lift.y - was_lift.y) > 0.001):
+				_upright(a.points[j], b.points[j], was_lift, lift)
+			was_lift = lift
+			_front(p, a, j, s, lat, lift.x)
+		var corners := PackedVector3Array([a.points[j] + Vector3.UP * lift.x, a.points[j + 1] + Vector3.UP * lift.x,
+				b.points[j] + Vector3.UP * lift.y, b.points[j + 1] + Vector3.UP * lift.y])
+		var half := (absf(a.lats[0]) if lat < 0.0 else a.lats[last])
+		var colour := _colour(p, s, lat, absf(lat) / maxf(half, 0.1))
+		var surface := map.surface_name(p.index, s, lat)
+		if not _floors.has(surface):
+			_floors[surface] = PackedVector3Array()
+		if p.follows >= 0 and a.s > p.follow_full - 4.0:
+			slip_side = _outside(p, corners)
+			for shape: PackedVector3Array in slip_side:
+				_fan(p, shape, colour, surface)
+			continue
+		var normals := PackedVector3Array([a.normals[j], a.normals[j + 1], b.normals[j], b.normals[j + 1]])
+		for k: int in [0, 2, 1, 1, 2, 3]:
+			_drawn.points.append(corners[k])
+			_drawn.normals.append(normals[k])
+			_drawn.colours.append(colour)
+			_floors[surface].append(corners[k])
+
+
+## The upright face between two cells side by side at different heights.
+func _upright(from: Vector3, to: Vector3, left: Vector2, right: Vector2) -> void:
+	_quad_both(from + Vector3.UP * left.x, to + Vector3.UP * left.y, from + Vector3.UP * right.x, to + Vector3.UP * right.y)
+
+
+## The upright face where a cell starts higher or lower than the one before it.
+func _front(p: Piece, a: Row, j: int, s: float, lat: float, lift: float) -> void:
+	var before := map.step_height(p, a.s - 0.01, lat) if a.s > 0.01 else lift
+	before += map._step_along * 0.01 if a.s > 0.01 else 0.0
+	if absf(before - lift) > 0.001 and s > a.s:
+		_quad_both(a.points[j] + Vector3.UP * before, a.points[j + 1] + Vector3.UP * before,
+				a.points[j] + Vector3.UP * lift, a.points[j + 1] + Vector3.UP * lift)
+
+
+func _quad_both(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	_quad(_drawn, a, b, c, d, EDGE)
+	_quad(_drawn, b, a, d, c, EDGE)
+	_edges.append_array([a, c, b, b, c, d])
+
+
+## What is left of a slip road's cell outside the piece of the loop it runs onto.
+func _outside(p: Piece, corners: PackedVector3Array) -> Array:
+	var host := data.pieces[p.follows]
+	var flat := PackedVector2Array()
+	for k: int in [0, 1, 3, 2]:
+		flat.append(Vector2(corners[k].x, corners[k].z))
+	var found: Array = []
+	for shape in Geometry2D.clip_polygons(flat, _outline(host)):
+		if shape.size() < 3 or absf(_area(shape)) < 0.0005:
+			continue
+		var made := PackedVector3Array()
+		for at in shape:
+			var spot := Vector3(at.x, 0.0, at.y)
+			map._project(p, spot, map._index_at(p, p.length - 5.0))
+			spot.y = map._ground(p, map._s, map._lat)
+			made.append(spot)
+		found.append(made)
+	return found
+
+
+var _outlines := {}
+
+func _outline(p: Piece) -> PackedVector2Array:
+	if not _outlines.has(p.index):
+		var line := PackedVector2Array()
+		for i in p.n:
+			var at := map._spot(p, i * p.step, -p.floor_left[i])
+			line.append(Vector2(at.x, at.z))
+		# (a little past the joint, where both end)
+		var left := map._spot(p, p.length + 0.05, -p.floor_left[p.n - 1])
+		var right := map._spot(p, p.length + 0.05, p.floor_right[p.n - 1])
+		line.append_array([Vector2(left.x, left.z), Vector2(right.x, right.z)])
+		for k in p.n:
+			var i := p.n - 1 - k
+			var at := map._spot(p, i * p.step, p.floor_right[i])
+			line.append(Vector2(at.x, at.z))
+		_outlines[p.index] = line
+	return _outlines[p.index]
+
+
+func _area(shape: PackedVector2Array) -> float:
+	var total := 0.0
+	for k in shape.size():
+		total += shape[k].cross(shape[(k + 1) % shape.size()])
+	return total * 0.5
+
+
+func _fan(p: Piece, shape: PackedVector3Array, colour: Color, surface: String) -> void:
+	var flat := PackedVector2Array()
+	for at in shape:
+		flat.append(Vector2(at.x, at.z))
+	var order := Geometry2D.triangulate_polygon(flat)
+	for k in range(0, order.size(), 3):
+		var a := shape[order[k]]
+		var b := shape[order[k + 1]]
+		var c := shape[order[k + 2]]
+		# front faces wind clockwise as seen from above
+		if (b - a).cross(c - a).y > 0.0:
+			var swap := b
+			b = c
+			c = swap
+		var up := (c - a).cross(b - a).normalized()
+		for at: Vector3 in [a, b, c]:
+			_drawn.points.append(at)
+			_drawn.normals.append(up)
+			_drawn.colours.append(colour)
+			_floors[surface].append(at)
+
+
+func _side_strip(p: Piece, a: Row, b: Row, side: int) -> void:
+	var from := a.right if side > 0 else a.left
+	var to := b.right if side > 0 else b.left
+	var none := from[0].distance_squared_to(from[2]) < 0.0004 and to[0].distance_squared_to(to[2]) < 0.0004
+	for k in 3:
+		# beside another way's floor there is no edge at all, only the two floors
+		if none:
+			break
+		var colour := EDGE if k < 2 else UNDER
+		if side > 0:
+			_quad(_drawn, from[k], from[k + 1], to[k], to[k + 1], colour)
+		else:
+			_quad(_drawn, from[k + 1], from[k], to[k + 1], to[k], colour)
+		_edges.append_array([from[k], to[k], from[k + 1], from[k + 1], to[k], to[k + 1]])
+
+
+## An unseen fence on each lip, leaning in, that only racers meet. It stops below a roof,
+## and below anything that passes over.
+func _fence(p: Piece, a: Row, b: Row, side: int) -> void:
+	var values := p.fence_right if side > 0 else p.fence_left
+	var tall := Vector2(map._read(p, values, a.s), map._read(p, values, b.s))
+	if minf(tall.x, tall.y) < 0.3:
+		return
+	var from := (a.right if side > 0 else a.left)[1]
+	var to := (b.right if side > 0 else b.left)[1]
+	var ends := PackedVector3Array()
+	for k in 2:
+		var row := a if k == 0 else b
+		var base := from if k == 0 else to
+		var height := minf(tall.x if k == 0 else tall.y, _headroom(p, row, base) - 0.1)
+		if height < 0.2:
+			return
+		var ahead := map._heading(p, row.s)
+		ends.append(base + Vector3.UP * height - Vector3(-ahead.y, 0.0, ahead.x) * float(side) * LEAN * height / 9.0)
+	_fences.append_array([from, to, ends[0], ends[0], to, ends[1]])
+
+
+## How much open space there is above a point beside a piece's track.
+func _headroom(p: Piece, row: Row, at: Vector3) -> float:
+	var most := INF
+	for k in row.roof.size() - 1:
+		var d := row.roof[k + 1] - row.roof[k]
+		var along := Vector2(d.x, d.z)
+		var t := Vector2(at.x - row.roof[k].x, at.z - row.roof[k].z).dot(along) / maxf(along.length_squared(), 0.0001)
+		if t >= 0.0 and t <= 1.0:
+			most = minf(most, row.roof[k].y + d.y * t - at.y)
+	for q in data.pieces:
+		if q == p:
+			continue
+		if q.launch >= 0:
+			most = minf(most, _under_flight(data.launches[q.launch], at))
+			continue
+		if not _boxes[q.index].has_point(Vector3(at.x, _boxes[q.index].get_center().y, at.z)):
+			continue
+		var near := 0
+		var nearest := INF
+		for i in range(0, q.n, 6):
+			var d := Vector2(q.pos[i].x - at.x, q.pos[i].z - at.z).length_squared()
+			if d < nearest and q.pos[i].y > at.y - 4.0:
+				nearest = d
+				near = i
+		map._project(q, at, near)
+		var s := map._s
+		var lat := map._lat
+		if s < -1.0 or s > q.length + 1.0 or lat > map._read(q, q.floor_right, s) + 4.0 or lat < -map._read(q, q.floor_left, s) - 4.0:
+			continue
+		var over := map._ground(q, s, clampf(lat, -map._read(q, q.floor_left, s), map._read(q, q.floor_right, s))) - at.y
+		if over > 4.0:
+			most = minf(most, over - THICK - FENCE_GAP)
+	return most
+
+
+func _under_flight(L: TrackData.Launch, at: Vector3) -> float:
+	var from: Vector3 = data.joints[L.pad]["pos"]
+	var off := at - from
+	var along := off.dot(L.direction)
+	if along < 0.0 or along > L.distance:
+		return INF
+	var across := absf(off.x * -L.direction.z + off.z * L.direction.x)
+	if across > TrackMap.Launch.MOST_SIDE + 2.0:
+		return INF
+	var t := along / L.along
+	return maxf(0.0, from.y + L.up * t - data.gravity * t * t * 0.5 - at.y - FENCE_GAP)
+
+
+# ---------------------------------------------------------------- roofs
+
+func _roof_at(p: Piece, s: float) -> float:
+	for roof in p.roofs:
+		if s >= roof.x - 0.001 and s <= roof.y + 0.001:
+			return roof.z
+	return 0.0
+
+
+## A plain arch over the whole width. Over a shared floor it stays up at the line down the
+## middle, where the other way's arch carries on.
+func _roof_row(p: Piece, row: Row) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var high := _roof_at(p, row.s)
+	if high <= 0.0:
+		return out
+	var crown := map._ground(p, row.s, 0.0) + high
+	for k in range(-ROOF_COLUMNS / 2, ROOF_COLUMNS / 2 + 1):
+		var u := absf(k) / (ROOF_COLUMNS / 2.0)
+		# closer together near the foot, where it turns down
+		u = 1.0 - (1.0 - u) * (1.0 - u)
+		var foot := (row.right if k > 0 else row.left)[2]
+		var joined := _joined(p, row, 1 if k > 0 else -1)
+		var lat := u * (row.lats[row.lats.size() - 1] if k > 0 else -row.lats[0]) + u * Vector2(foot.x, foot.z).distance_to(
+				Vector2((row.right if k > 0 else row.left)[0].x, (row.right if k > 0 else row.left)[0].z))
+		var at := map._spot(p, row.s, lat if k > 0 else -lat)
+		if joined > 0.0:
+			at.y = lerpf(crown, joined, smoothstep(0.0, 1.0, u))
+		else:
+			at.y = foot.y + (crown - foot.y) * pow(maxf(0.0, 1.0 - u * u * u), 1.0 / 3.0)
+		out.append(at)
+	return out
+
+
+## The height the roof meets another way's at on this side, or 0.
+func _joined(p: Piece, row: Row, side: int) -> float:
+	if not (row.seam_right if side > 0 else row.seam_left):
+		return 0.0
+	for share in p.shares:
+		if share.side == side and (row.s if share.at_start else p.length - row.s) < share.reach - 0.01:
+			var mine := 0 if share.apron.a == p.index else 2
+			for found: Array in share.apron.rows:
+				if absf(float(found[mine]) - row.s) < 0.001:
+					var mate := data.pieces[share.mate]
+					var there: float = found[2 - mine]
+					if _roof_at(mate, there) > 0.0:
+						return (map._ground(p, row.s, 0.0) + _roof_at(p, row.s) + map._ground(mate, there, 0.0) + _roof_at(mate, there)) * 0.5
+	return 0.0
+
+
+func _roof(p: Piece, a: Row, b: Row) -> void:
+	if a.roof.is_empty() or b.roof.is_empty() or _roof_at(p, (a.s + b.s) * 0.5) <= 0.0:
+		return
+	for k in a.roof.size() - 1:
+		_quad(_roof_drawn, a.roof[k + 1], a.roof[k], b.roof[k + 1], b.roof[k], ROOF)
+		_roofs.append_array([a.roof[k], b.roof[k], a.roof[k + 1], a.roof[k + 1], b.roof[k], b.roof[k + 1]])
+	# where a shared roof comes apart, down to the ground either side of the wedge
+	for side: int in [-1, 1]:
+		if (_joined(p, a, side) > 0.0) != (_joined(p, b, side) > 0.0):
+			var end := a.roof.size() - 1 if side > 0 else 0
+			var foot_a := (a.right if side > 0 else a.left)[2]
+			var foot_b := (b.right if side > 0 else b.left)[2]
+			_quad(_roof_drawn, foot_a, a.roof[end], foot_b, b.roof[end], ROOF)
+			_roofs.append_array([foot_a, foot_b, a.roof[end], a.roof[end], foot_b, b.roof[end]])
+
+
+# ---------------------------------------------------------------- ends and things
+
+func _ends(p: Piece, rows: Array[Row]) -> void:
+	var first := rows[0]
+	var last := rows[rows.size() - 1]
+	var has_before := false
+	for k in p.prev:
+		has_before = has_before or (data.pieces[k].launch < 0 and data.pieces[k].to == p.from)
+	var has_after := false
+	for k in p.next:
+		has_after = has_after or (data.pieces[k].launch < 0 and data.pieces[k].from == p.to)
+	if not has_before:
+		_cap(first, THICK, true)
+	if not has_after:
+		var deep := THICK
+		for drop: Dictionary in data.drops:
+			if int(drop["piece"]) == p.index:
+				deep = float(drop["height"]) + THICK
+		_cap(last, deep, false)
+	if p.type == "start" and not has_before:
+		var left := first.left[1]
+		var right := first.right[1]
+		var tall := Vector3.UP * 9.0
+		_fences.append_array([left, right, left + tall, left + tall, right, right + tall])
+		_quad_both(first.left[0], first.right[0], left, right)
+
+
+func _cap(row: Row, deep: float, at_start: bool) -> void:
+	for j in row.points.size() - 1:
+		var a := row.points[j]
+		var b := row.points[j + 1]
+		var down := Vector3.DOWN * deep
+		if at_start:
+			_quad(_drawn, a, b, a + down, b + down, UNDER, true)
+		else:
+			_quad(_drawn, a, b, a + down, b + down, UNDER)
+		_edges.append_array([a, a + down, b, b, a + down, b + down])
+
+
+## Across the slip road, just before it reaches the loop.
+func _make_gate(p: Piece) -> void:
+	var s := maxf(1.0, p.follow_full - 2.0)
+	var left := map.surface_point(p.index, s, -map._read(p, p.floor_left, s) - LIP)
+	var right := map.surface_point(p.index, s, map._read(p, p.floor_right, s) + LIP)
+	var tall := Vector3.UP * 9.0
+	var body := _body("SlipGate", [PackedVector3Array([left, right, left + tall, left + tall, right, right + tall])], "edge", LAYER_FENCE)
+	slip_gate = body.get_child(0)
+	slip_gate.disabled = true
+
+
+func _add_block(b: TrackData.Block) -> void:
+	var shape := CylinderShape3D.new()
+	shape.radius = b.radius
+	shape.height = b.height + 2.0
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	var body := StaticBody3D.new()
+	body.name = "Block%d" % b.id
+	body.collision_layer = LAYER_WORLD
+	body.set_meta(&"surface", data.surfaces.get(b.surface, data.surfaces["ground"]))
+	body.set_meta(&"kind", b.kind)
+	var slippy := PhysicsMaterial.new()
+	slippy.friction = 0.0
+	body.physics_material_override = slippy
+	body.add_child(collider)
+	var drawn := MeshInstance3D.new()
+	drawn.mesh = _block_mesh()
+	drawn.scale = Vector3(b.radius, shape.height, b.radius)
+	body.add_child(drawn)
+	# sunk in, so there's no gap under it on a slope
+	body.position = map.surface_point(b.piece, b.s, b.lat, b.height - shape.height * 0.5)
+	parent.add_child(body)
+
+
+static var _block: CylinderMesh
+
+static func _block_mesh() -> Mesh:
+	if _block == null:
+		_block = CylinderMesh.new()
+		_block.top_radius = 1.0
+		_block.bottom_radius = 1.0
+		_block.height = 1.0
+		_block.radial_segments = 10
+		_block.rings = 1
+		var material := StandardMaterial3D.new()
+		material.albedo_color = BLOCK
+		_block.material = material
+	return _block
+
+
+# ---------------------------------------------------------------- putting it together
+
+## a and b are one edge, left to right; c and d the next. Seen from above going from a to c,
+## this faces up (or, with `down`, down).
+func _quad(to: Faces, a: Vector3, b: Vector3, c: Vector3, d: Vector3, colour: Color, down := false) -> void:
+	var corners: Array[Vector3] = [a, c, b, b, c, d]
+	if down:
+		corners = [a, b, c, b, d, c]
+	for k: int in [0, 3]:
+		var normal := (corners[k + 2] - corners[k]).cross(corners[k + 1] - corners[k])
+		if normal.length_squared() < 0.0000001:
+			continue
+		normal = normal.normalized()
+		for j in 3:
+			to.points.append(corners[k + j])
+			to.normals.append(normal)
+			to.colours.append(colour)
+
+
+func _finish() -> void:
+	if _material == null:
+		_material = StandardMaterial3D.new()
+		_material.vertex_color_use_as_albedo = true
+		_material.roughness = 0.9
+		_roof_material = _material.duplicate()
+		_roof_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_draw("Drawn", _drawn, _material)
+	_draw("Roofs", _roof_drawn, _roof_material)
+	for surface: String in _floors:
+		_body("Floor_" + surface, [_floors[surface]], surface, LAYER_WORLD)
+	_body("Edges", [_edges], "edge", LAYER_WORLD)
+	_body("Fences", [_fences], "edge", LAYER_FENCE)
+	if not _roofs.is_empty():
+		_body("Roof", [_roofs], "edge", LAYER_WORLD)
+
+
+func _draw(title: String, faces: Faces, material: Material) -> void:
+	if faces.points.is_empty():
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = faces.points
+	arrays[Mesh.ARRAY_NORMAL] = faces.normals
+	arrays[Mesh.ARRAY_COLOR] = faces.colours
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, material)
+	var instance := MeshInstance3D.new()
+	instance.name = title
+	instance.mesh = mesh
+	parent.add_child(instance)
+
+
+func _body(title: String, face_sets: Array, surface: String, layer: int) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = title
+	body.collision_layer = layer
+	body.collision_mask = 0
+	body.set_meta(&"surface", data.surfaces[surface])
+	var slippy := PhysicsMaterial.new()
+	slippy.friction = 0.0
+	body.physics_material_override = slippy
+	for faces: PackedVector3Array in face_sets:
+		var shape := ConcavePolygonShape3D.new()
+		shape.backface_collision = true
+		shape.set_faces(faces)
+		var collider := CollisionShape3D.new()
+		collider.shape = shape
+		body.add_child(collider)
+	parent.add_child(body)
+	return body

@@ -1,0 +1,423 @@
+extends RefCounted
+## One course's data, read once from data/courses/courses.json (made by
+## tools/make_courses.mjs) into arrays that are quick to look things up in. Nothing here
+## depends on which courses there are. See README.md beside this file.
+
+const PATH := "res://data/courses/courses.json"
+const Surfaces := preload("res://scripts/surfaces.gd")
+
+static var _files := {}
+
+
+## A launch's numbers (a set arc, see launch.gd).
+class Launch extends RefCounted:
+	var piece := -1
+	## The joints it leaves from and lands on, and the piece it lands on.
+	var pad := -1
+	var landing := -1
+	var onto := -1
+	## The piece that runs up to it.
+	var before := -1
+	var how := ""
+	var time := 1.0
+	var up := 0.0
+	var along := 0.0
+	var direction := Vector3.FORWARD
+	var distance := 0.0
+	var land_speed := 0.0
+
+
+## Something standing on the track to steer round.
+class Block extends RefCounted:
+	var id := 0
+	var kind := ""
+	var surface := "ground"
+	var piece := 0
+	var s := 0.0
+	var lat := 0.0
+	var radius := 1.0
+	var height := 2.0
+
+
+## Where two pieces share one floor.
+class Apron extends RefCounted:
+	var id := 0
+	## "ways" side by side (a and b), or a "slip" road (b) running onto the loop (a).
+	var slip := false
+	var at_start := true
+	var a := 0
+	var b := 0
+	## Which side of `a` the other is on.
+	var side := 1
+	## [distance on a, side on a, distance on b, side on b] along the line down the middle.
+	var rows: Array = []
+	var whole := false
+	var decide := Vector2.ZERO
+	## How far from the joint each of the two is shared.
+	var nose := Vector2.ZERO
+
+
+## A stretch of one side of a piece that shares its floor with another piece.
+class Share extends RefCounted:
+	var apron: Apron
+	var mate := 0
+	var side := 1
+	var at_start := true
+	var reach := 0.0
+	## Past this distance a racer is on this way for good.
+	var decided := 0.0
+
+
+class Piece extends RefCounted:
+	var index := 0
+	var id := ""
+	var type := "slide"
+	var lap := true
+	var launch := -1
+	var next := PackedInt32Array()
+	var prev := PackedInt32Array()
+	var from := 0
+	var to := 0
+	var from_offset := 0.0
+	var to_offset := 0.0
+	var split := -1
+	var way := -1
+	var progress := Vector2.ZERO
+	var seconds := 0.0
+	var clock := PackedFloat32Array()
+	var length := 1.0
+	var surface := ""
+	var n := 0
+	var step := 1.0
+	## The centre line at each sample: place, level direction (x, z), heading, rise per
+	## level metre, bend (1/m, + right).
+	var pos := PackedVector3Array()
+	var ahead := PackedVector2Array()
+	var heading := PackedFloat32Array()
+	var grade := PackedFloat32Array()
+	var bend := PackedFloat32Array()
+	## The cross-section (tools/course_shape.mjs has what each number does).
+	var tilt := PackedFloat32Array()
+	var crown := PackedFloat32Array()
+	var wall_left := PackedFloat32Array()
+	var wall_right := PackedFloat32Array()
+	var side_left := PackedFloat32Array()
+	var side_right := PackedFloat32Array()
+	var half_left := PackedFloat32Array()
+	var half_right := PackedFloat32Array()
+	## How far the floor goes each way (more or less than the half width beside another way),
+	## then the soft strip, then the edge.
+	var floor_left := PackedFloat32Array()
+	var floor_right := PackedFloat32Array()
+	var soft_left := PackedFloat32Array()
+	var soft_right := PackedFloat32Array()
+	var lip_left := PackedFloat32Array()
+	var lip_right := PackedFloat32Array()
+	var rim_left := PackedFloat32Array()
+	var rim_right := PackedFloat32Array()
+	var fence_left := PackedFloat32Array()
+	var fence_right := PackedFloat32Array()
+	## 1 where a slip road or the loop carries the floor on past this side (may be empty).
+	var open_left := PackedFloat32Array()
+	var open_right := PackedFloat32Array()
+	var edge_left := "wall"
+	var edge_right := "wall"
+	var patches: Array = []
+	## [from, to (metres), height] of each roofed stretch.
+	var roofs: Array[Vector3] = []
+	var raised := false
+	var gates := PackedFloat32Array()
+	var bubbles: Array = []
+	var pads: Array = []
+	var waves := {}
+	var wave_count := 0
+	var wave_height := 0.0
+	var wave_grow := 0.0
+	var wave_broad := 0.0
+	## Raised or lowered boxes: [from, to, left, right (metres), height at each end].
+	var steps: Array[PackedFloat32Array] = []
+	## Mounds [0, distance, side, half length, half width, height] and rolls [1, distance,
+	## -, length, count, height].
+	var relief: Array[PackedFloat32Array] = []
+	var blocks: Array[Block] = []
+	var shares: Array[Share] = []
+	## A slip road's floor follows this piece of the loop from `follow_from` to `follow_full`.
+	var follows := -1
+	var follow_from := 0.0
+	var follow_full := 0.0
+	## Where to aim for at each sample (metres to the side).
+	var best := PackedFloat32Array()
+
+
+var id := ""
+var name := ""
+var laps := 3
+var lap_time := 1.0
+var gravity := 19.0
+var fingerprint := ""
+var surfaces := {}
+## [{id, pos, heading, grade, half_width, progress}]
+var joints: Array = []
+var lap_joint := 0
+var lap := PackedInt32Array()
+var start := PackedInt32Array()
+## [{piece, next, height}]: where racers jump down from one piece to the next.
+var drops: Array = []
+## [{id, from, to, ways: [{id, risk, pieces, seconds, metres, width, surfaces}]}]
+var splits: Array = []
+## The way each split's route is taken to be when nobody has said.
+var usual := PackedInt32Array()
+var pieces: Array[Piece] = []
+var launches: Array[Launch] = []
+var blocks: Array[Block] = []
+var aprons: Array[Apron] = []
+## As the planner wrote it ({} if there isn't one yet).
+var chick := {}
+var missing := PackedStringArray()
+var problems := PackedStringArray()
+var bounds := AABB()
+
+
+## [{id, name, fingerprint, ready}] for every course in the file, in its order. `ready` is
+## false while the data has problems.
+static func list(path := PATH) -> Array:
+	var out: Array = []
+	for c: Dictionary in _read(path):
+		out.append({"id": c["id"], "name": c["name"], "fingerprint": c["fingerprint"], "ready": (c["problems"] as Array).is_empty()})
+	return out
+
+
+static func load_course(course_id: String, path := PATH) -> RefCounted:
+	for c: Dictionary in _read(path):
+		if str(c["id"]) == course_id:
+			var made: RefCounted = new()
+			made._fill(c)
+			return made
+	push_error("No course called %s in %s" % [course_id, path])
+	return null
+
+
+static func _read(path: String) -> Array:
+	if not _files.has(path):
+		var json := load(path) as JSON
+		_files[path] = json.data["courses"] if json != null and json.data is Dictionary else []
+		if (_files[path] as Array).is_empty():
+			push_error("No courses in %s: run tools/make_courses.mjs" % path)
+	return _files[path]
+
+
+func _fill(c: Dictionary) -> void:
+	id = c["id"]
+	name = c["name"]
+	laps = int(c["laps"])
+	lap_time = float(c["lap_time"])
+	gravity = float(c["gravity"])
+	fingerprint = c["fingerprint"]
+	surfaces = Surfaces.merged(c["surfaces"])
+	for j: Dictionary in c["joints"]:
+		joints.append({"id": j["id"], "pos": Vector3(j["pos"][0], j["pos"][1], j["pos"][2]), "heading": float(j["heading"]),
+				"grade": float(j["grade"]), "half_width": float(j["half_width"]), "progress": float(j["progress"])})
+	lap_joint = int(c["lap_joint"])
+	lap = PackedInt32Array(c["lap"])
+	start = PackedInt32Array(c["start"])
+	for d: Dictionary in c["drops"]:
+		drops.append({"piece": int(d["piece"]), "next": int(d["next"]), "height": float(d["height"])})
+	chick = c["chick"] if c["chick"] is Dictionary else {}
+	missing = PackedStringArray(c["missing"])
+	problems = PackedStringArray(c["problems"])
+	for p: Dictionary in c["pieces"]:
+		_add_piece(p)
+	for p in pieces:
+		for k in p.next:
+			pieces[k].prev.append(p.index)
+	for L in launches:
+		L.onto = pieces[L.piece].next[0]
+		L.before = pieces[L.piece].prev[0]
+	_add_aprons(c["aprons"])
+	_add_splits(c["splits"])
+	for p in pieces:
+		if p.launch < 0:
+			_find_best(p)
+
+
+func _add_piece(d: Dictionary) -> void:
+	var p := Piece.new()
+	p.index = pieces.size()
+	for key: String in ["id", "type", "surface"]:
+		p.set(key, str(d[key]))
+	p.lap = d["lap"]
+	p.next = PackedInt32Array(d["next"])
+	for key: String in ["from", "to", "split", "way"]:
+		p.set(key, int(d[key]))
+	p.from_offset = d["from_offset"]
+	p.to_offset = d["to_offset"]
+	if not (d["progress"] as Array).is_empty():
+		p.progress = Vector2(d["progress"][0], d["progress"][1])
+	p.seconds = d["seconds"]
+	p.clock = PackedFloat32Array(d["clock"])
+	p.length = d["length"]
+	for share: float in d["gates"]:
+		p.gates.append(share * p.length)
+	pieces.append(p)
+	p.n = p.clock.size()
+	p.step = p.length / float(p.n - 1)
+	if p.type == "launch":
+		p.launch = launches.size()
+		var L := Launch.new()
+		L.piece = p.index
+		L.pad = p.from
+		L.landing = p.to
+		L.how = d["launch"]["how"]
+		L.time = maxf(0.1, float(d["launch"]["time"]))
+		L.up = d["launch"]["up"]
+		L.along = d["launch"]["along"]
+		L.distance = p.length
+		L.land_speed = d["launch"]["land_speed"]
+		var turn := float(d["launch"]["heading"])
+		L.direction = Vector3(sin(turn), 0.0, -cos(turn))
+		launches.append(L)
+		return
+	for key: String in ["heading", "grade", "bend", "half_left", "half_right", "floor_left", "floor_right",
+			"soft_left", "soft_right", "lip_left", "lip_right", "rim_left", "rim_right",
+			"fence_left", "fence_right", "open_left", "open_right"]:
+		p.set(key, PackedFloat32Array(d[key]))
+	for key: String in d["shape"]:
+		p.set(key, PackedFloat32Array(d["shape"][key]))
+	var flat := PackedFloat32Array(d["pos"])
+	p.pos.resize(p.n)
+	p.ahead.resize(p.n)
+	for i in p.n:
+		p.pos[i] = Vector3(flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2])
+		p.ahead[i] = Vector2(sin(p.heading[i]), -cos(p.heading[i]))
+		if bounds.size == Vector3.ZERO and bounds.position == Vector3.ZERO:
+			bounds = AABB(p.pos[i], Vector3.ONE * 0.01)
+		bounds = bounds.expand(p.pos[i])
+	p.edge_left = d["edge_left"]
+	p.edge_right = d["edge_right"]
+	for patch: Dictionary in d["patches"]:
+		p.patches.append({"from": float(patch["from"]) * p.length, "to": float(patch["to"]) * p.length, "surface": str(patch["surface"])})
+	for roof: Dictionary in d["roof"]:
+		p.roofs.append(Vector3(float(roof["from"]) * p.length, float(roof["to"]) * p.length, float(roof["height"])))
+	p.raised = d["raised"]
+	p.bubbles = d["bubbles"]
+	p.pads = d["pads"]
+	if d["waves"] is Dictionary:
+		p.waves = d["waves"]
+		p.wave_count = int(p.waves.get("count", 0))
+		p.wave_height = float(p.waves.get("height", 0.0))
+		p.wave_grow = float(p.waves.get("grow", 0.0))
+		p.wave_broad = float(p.waves.get("broad", 0.0))
+	for box: Array in d["steps"]:
+		p.steps.append(PackedFloat32Array(box))
+	for lump: Array in d["relief"]:
+		p.relief.append(PackedFloat32Array(lump))
+	for b: Dictionary in d["blocks"]:
+		var block := Block.new()
+		block.id = blocks.size()
+		block.piece = p.index
+		for key: String in ["kind", "surface", "s", "lat", "radius", "height"]:
+			block.set(key, b[key])
+		p.blocks.append(block)
+		blocks.append(block)
+	if d["best_line"] is Array:
+		for i in p.n:
+			p.best.append(_table(d["best_line"], float(i) / float(p.n - 1)))
+
+
+## [[share of the length, value], ...], straight between entries.
+func _table(entries: Array, u: float) -> float:
+	for i in range(1, entries.size()):
+		if u <= float(entries[i][0]):
+			return lerpf(entries[i - 1][1], entries[i][1], clampf(inverse_lerp(entries[i - 1][0], entries[i][0], u), 0.0, 1.0))
+	return float(entries[entries.size() - 1][1])
+
+
+func _add_aprons(list_of: Array) -> void:
+	for d: Dictionary in list_of:
+		var apron := Apron.new()
+		apron.id = int(d["id"])
+		apron.slip = str(d["kind"]) == "slip"
+		apron.at_start = str(d["end"]) == "from"
+		apron.a = int(d["a"])
+		apron.b = int(d["b"])
+		apron.side = int(d["side"])
+		apron.rows = d["rows"]
+		apron.whole = d["whole"]
+		apron.nose = Vector2(d["nose"][0], d["nose"][1])
+		if not (d["decide"] as Array).is_empty():
+			apron.decide = Vector2(d["decide"][0], d["decide"][1])
+		aprons.append(apron)
+		if apron.slip:
+			var slip := pieces[apron.b]
+			slip.follows = apron.a
+			slip.follow_full = maxf(0.0, slip.length - apron.nose.y - 1.0)
+			slip.follow_from = maxf(0.0, slip.follow_full - 12.0)
+			continue
+		_share(apron, apron.a, apron.b, apron.side, apron.nose.x, apron.decide.x)
+		_share(apron, apron.b, apron.a, -apron.side, apron.nose.y, apron.decide.y)
+
+
+func _share(apron: Apron, me: int, mate: int, side: int, reach: float, decided: float) -> void:
+	var share := Share.new()
+	share.apron = apron
+	share.mate = mate
+	share.side = side
+	share.at_start = apron.at_start
+	share.reach = reach
+	share.decided = decided
+	var p := pieces[me]
+	p.shares.append(share)
+	# a gate where racers can still change ways could be missed by doing so: move it out
+	for k in p.gates.size():
+		if share.at_start and p.gates[k] < decided + 2.0:
+			p.gates[k] = minf(decided + 2.0 + k, p.length - 1.0)
+		elif not share.at_start and p.gates[k] > p.length - reach - 2.0:
+			p.gates[k] = maxf(p.length - reach - 2.0 - (p.gates.size() - k), 1.0)
+
+
+func _add_splits(list_of: Array) -> void:
+	for d: Dictionary in list_of:
+		var ways: Array = []
+		var best := 0
+		for w: Dictionary in d["ways"]:
+			var made := {"id": w["id"], "risk": w["risk"], "pieces": PackedInt32Array(w["pieces"]), "seconds": 0.0, "metres": 0.0, "width": INF, "surfaces": PackedStringArray()}
+			for k: int in made["pieces"]:
+				var p := pieces[k]
+				made["seconds"] = float(made["seconds"]) + p.seconds
+				made["metres"] = float(made["metres"]) + p.length
+				for i in p.n:
+					made["width"] = minf(float(made["width"]), p.half_left[i] + p.half_right[i])
+				var seen: PackedStringArray = made["surfaces"]
+				for surface: String in [p.surface] + p.patches.map(func(patch: Dictionary) -> String: return patch["surface"]):
+					if not seen.has(surface):
+						seen.append(surface)
+				made["surfaces"] = seen
+			if str(made["risk"]) == "safe" and (str((ways[best] as Dictionary)["risk"]) if not ways.is_empty() else "") != "safe":
+				best = ways.size()
+			ways.append(made)
+		splits.append({"id": d["id"], "from": int(d["from"]), "to": int(d["to"]), "ways": ways})
+		usual.append(best)
+
+
+## Where the data doesn't say: the middle of the widest clear gap past whatever stands there.
+func _find_best(p: Piece) -> void:
+	if not p.best.is_empty():
+		return
+	for i in p.n:
+		var s := i * p.step
+		var from := -p.half_left[i] + 1.0
+		var to := p.half_right[i] - 1.0
+		var edges: Array[Vector2] = []
+		for b in p.blocks:
+			if s > b.s - 20.0 and s < b.s + b.radius + 2.0:
+				edges.append(Vector2(b.lat - b.radius - 0.6, b.lat + b.radius + 0.6))
+		edges.sort()
+		var widest := 0.0
+		var middle := (from + to) * 0.5
+		var at := from
+		for e: Vector2 in edges + [Vector2(to, to)]:
+			if minf(e.x, to) - at > widest:
+				widest = minf(e.x, to) - at
+				middle = at + widest * 0.5
+			at = maxf(at, e.y)
+		p.best.append(middle)

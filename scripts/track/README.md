@@ -1,0 +1,102 @@
+# The track core
+
+The new looping courses: laps, split routes, launches, and plain meshes with matching collision. A course is a graph of
+*pieces* that meet at *joints*. Once reported, a call here keeps its name and meaning. Any change is listed at the end.
+
+- `track.gd`: the node. `track_data.gd`: one course's data. `track_map.gd`: **nearly every call**. `launch.gd`: the arcs.
+  `track_mesh.gd`: meshes and collision.
+- Data: `art/courses/courses.json` (the planner's) -> `node tools/make_courses.mjs` -> `data/courses/courses.json`. All
+  the reading of shapes, edges, mounds and obstacles is in `tools/course_shape.mjs`. Both print whatever a plan lacks
+  ("missing") and whatever doesn't join up ("problems"). Progress is the planner's own timings, sample by sample.
+- `piece` is a number into `data.pieces`, `s` is metres along it, `lat` is metres right of its middle (level, not along
+  the slope). Every height comes from one function, `_ground()`, plus `step_height()`. An edge is never higher or lower
+  than the middle by rule, and the two halves needn't match.
+
+## Calls
+
+    const Track := preload("res://scripts/track/track.gd")
+    const TrackMap := preload("res://scripts/track/track_map.gd")     # State, Frame, Place, the event numbers
+    const Launch := preload("res://scripts/track/launch.gd")          # Flight, BODY, KEEP_SIDE, MOST_SIDE
+    var track := Track.new(); add_child(track); track.build(id); var map := track.map; var data := track.data
+
+Make each racer's `State`, `Frame`, `Flight` and `Place` once and pass them in: the calls fill them in and return them.
+
+| # | Call | Gives |
+| --- | --- | --- |
+| 1 | `map.start(slot)` -> State, `map.grid_place(slot)` -> Transform3D | Grid place 0 to 7 (the penguin's middle, facing forward) |
+| 2 | `map.advance(state, position, velocity, delta)` -> int | Once a physics step. Adds up `GATE LAP SPLIT LAUNCH LANDED MISSED FINISH`. Also sets `state.off`, `missed` and `height` (from the ground to `position`, straight out; a resting penguin is about 0.7). After `FINISH` it keeps following, and counts nothing |
+| 3 | `map.where(position, hint = null, velocity = zero, out = null)` -> State | The same search without counting anything. With no hint it looks at the whole course (slower: not every step). `map.fits(piece, s, position, out)` checks a piece received online |
+| 4 | `map.progress(state)`, `data.lap_time` | Laps done + 0 to 1 by expected time; below 0 before the line, `data.laps` at the finish, right in flights, held at a gate that was missed. Multiply by `lap_time` for seconds |
+| 5 | `map.frame(piece, s, out)` -> Frame | `forward up right bend left_width right_width surface settings walkable`, without cross-slope, mounds or hills |
+| 6 | `map.surface_point(piece, s, lat, lift = 0)`, `map.normal(piece, s, lat)`, `map.surface_height(...)`, `map.surface_name(piece, s, lat)`, `map.clearance(state, position)`, `map.roof_height(piece, s)` (INF outside), `map.limits(piece, s)` (left, right), `map.is_off(piece, s, lat, height)` | With everything. `lift` is straight up |
+| | `map.gravity_side(piece, s, lat)` (m/s2, + right), `map.best_line(piece, s)`, `map.obstacles_ahead(piece, s, route, reach, found)` | `found` (an `Array[Vector3]`) gets [number in `data.blocks`, metres ahead, lat] |
+| 7 | `map.ahead(piece, s, route, metres, out)` | Fills in out's `piece`, `s`, `index`; metres may be below 0. A launch is a piece: its length is the level distance, and `surface_point` on it is on the arc. `out` may be the state you read from |
+| | `map.gap(a, b, reach = 80)` | Metres b is ahead of a (below 0: behind), or INF: too far, or on different ways. No route needed: it finds the way to b. It works across a shared floor |
+| 8 | `map.next_split(state, reach)`, `map.next_launch(state, reach)` -> Vector2 | [number, metres], or [-1, 0]. `data.splits[n]["ways"]` has `id risk pieces seconds metres width surfaces`; `data.launches[n]` has its numbers |
+| | `map.next_step_up(state, reach)`, `map.platform_gap(state)` | Metres, or -1; metres to the edge of the start platform, or -INF |
+| 9 | `map.wave_at(piece, s, past = 0)` -> bool, `map.wave_shape(piece, s)`, `map.wave_dip(piece, s)` | From `scripts/waves.gd`. `past` carries on over a join. To look ahead, use `ahead()`, then `wave_shape(out.piece, out.s)` |
+| 10 | (collision) | Layer 1: one body a surface, `Edges`, `Roof`, and one for each obstacle (also has `kind` metadata). Layer 3 (value 4): `Fences`, `SlipGate`. All have `surface` metadata with their full settings |
+| 11 | `map.flight(launch, side, time, out)` -> Flight | `position` (the penguin's middle), `velocity`, `up`, `landed`. It depends only on its inputs |
+| 12 | `map.safe_place(state, further = false, out = null)` -> Place | `transform standing speed`, **and moves `state` there**, with laps and gates unchanged. `further` is for the second reset in 8 s: the last gate. In a flight (`state.launch >= 0`) it's back before the launch, so there's no `was_flying` |
+| 14 | `track.set_slip_open(open)` | The slip road's fence. The race decides when |
+| 15 | `Track.courses()`, `Track.first_course()`, `track.bounds()`, `data.fingerprint`, `data.id`, `data.name`, `data.laps` | See "Course list" |
+
+**13 (bubbles and pads) and 16 (minimap) aren't built yet.**
+
+**A launch:** `advance()` returns `LAUNCH` and sets `state.launch`, `flight_time` and `side` (limited to `KEEP_SIDE`). From
+then on it ignores the position and counts `flight_time` up by itself, so touching the pad again does nothing. Each step,
+put the racer where `flight(state.launch, state.side, state.flight_time, out)` says. To steer, move `state.side`
+(`advance()` limits it to `MOST_SIDE`). On `LANDED`, `state.launch` is already -1, so keep its number from the step before,
+and call `flight()` with a time past its end (99 will do) to get the landing's place and speed. The 0.15 s blend, tricks and
+no-pushing are `penguin.gd`'s. Online copies only need the launch, time and side.
+
+**Splits:** `state.split` is the split whose ways haven't come apart yet, or -1. `SPLIT` is reported once, past the wedge or
+outcrop. `state.route[n]` is the way taken (-1: not yet). Set it beforehand to say which way to look ahead. -1 means the
+usual way, and it's cleared after the rejoin. On a shared floor each point belongs to one way, split by the line down the
+middle. `state.apron` is the shared floor's number, the same on both ways, or -1.
+
+**Gates:** at each joint on the lap, and on each piece, across everything inside `limits()`. Being off the course, or moving
+more than 10 m in one step, passes none. Gates where racers can still change ways are moved to after the wedge. Going
+back never un-passes a gate or takes off a lap. `MISSED` means a racer is 0.3 s past a gate they haven't passed. The race
+decides when to put them back.
+
+## What each thing in `course.gd` becomes
+
+| Today | Now |
+| --- | --- |
+| `index`, `s`, `lat`, `height`, `cp` in race.gd's rows | one `State` a racer |
+| `locate`, `coords`, `where` | `advance()` for racers, `where()` for anything else |
+| `tangents[i]`, `ups[i]`, `curvature[i]`, `forward_at`, `walkable`, `half_width` | `frame()` |
+| `height - profile() - 0.7` (`ground_clear`) | `state.height - Launch.BODY` |
+| `surface_point`, `normal_at`, `grid_transform` | `surface_point`, `normal`, `grid_place` |
+| `platform_edge - s` | `platform_gap(state)` |
+| `step_up_ahead`, `waves_at(s, past)`, `wave_shape(s)` | `next_step_up(state, reach)`, `wave_at(piece, s, past)`, `wave_shape(piece, s)` |
+| `s + metres`, `s_a - s_b` | `ahead()`, `gap()` |
+| `checkpoints`, `finish_s`, `start_s`, `race_length` | what `advance()` returns, and `progress()` |
+| `SEA_LEVEL`, the `lost` rule | `track.sea_level`, `state.off` |
+| respawn's sums | `safe_place()` |
+| `centers` (world.gd) | `track.bounds()` |
+| `snowmen`, `take`, `items` | Gone: there are no snowmen on the new courses |
+| `is_flat`, `flatness`, `edge_height`, `profile`, `ramps` | No single number now: use `normal()`, `limits()` and `surface_height()` |
+| `terrain_height`, decor, arches | None: plain stages don't have them |
+
+`tests/track_test.gd` has a short example (`_penguin()`): a real penguin doing laps with these calls. The small class `Hills`
+in it stands in for a course in `penguin.gd`'s three calls about hills.
+
+## Course list
+
+`Track.courses()` is `[{id, name, fingerprint, ready}]`, in the data's order. `ready` is false if the converter found a
+problem. Check it before showing a course.
+
+## Checks
+
+    node tests/make_small_course.mjs && node tools/make_courses.mjs tests/small_course.json tests/small_course_data.json
+    godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/track_test.gd -- small penguin
+
+The small course isn't in the game. After the `--`, use any of: `small`, `all`, a course id, `map` (no rolling bodies), or
+`penguin`.
+Web export: the data is loaded as a JSON resource, which "all resources" should include. Not yet checked in an export.
+
+## Changes to calls since they were reported
+
+None.
