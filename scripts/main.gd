@@ -25,7 +25,6 @@ const Looks := preload("res://scripts/looks.gd")
 const BotNames := preload("res://scripts/bot_names.gd")
 const Items := preload("res://scripts/items.gd")
 const Warmup := preload("res://scripts/warmup.gd")
-const Flags := preload("res://scripts/flags.gd")
 
 const Track := preload("res://scripts/track/track.gd")
 ## The new tracks. Off until they can replace the old courses: until then, only with `track`
@@ -33,8 +32,10 @@ const Track := preload("res://scripts/track/track.gd")
 const NEW_TRACKS := false
 const TEST_TRACK := ["small", "res://tests/small_course_data.json"]
 const SETTINGS := "user://penguin_slide.cfg"
-## Nobody can choose their name. It's the signed-in account's, once the site sends it, or this.
+## Nobody can choose their name. It's the signed-in account's (set_account_name), or this.
 const GUEST := "Guest"
+## As much of a name as the rooms server keeps.
+const NAME_MOST := 12
 const LEVELS: Array[String] = ["easy", "normal", "hard"]
 const SOLO_FIELD := 8
 const LANDSCAPE := Vector2i(1152, 648)
@@ -173,9 +174,6 @@ func _load_settings() -> void:
 		level = str(file.get_value("race", "level", level))
 		swapped = bool(file.get_value("controls", "swapped", false))
 		best_times = file.get_value("race", "best", {})
-	# for tests on a PC only: a web address can't choose a name
-	if Flags.value("name") != "" and not OS.has_feature("web"):
-		player_name = Flags.value("name").substr(0, 12)
 	# someone new gets a random look, and a save from before colours gets a colour: once
 	skin = Looks.random() if saved == "" else Looks.from_save(saved)
 	if not Courses.COURSES.has(course_id):
@@ -197,6 +195,24 @@ func save_settings() -> void:
 	file.set_value("race", "best", best_times)
 	file.set_value("controls", "swapped", swapped)
 	file.save(settings_path)
+
+
+## The signed-in account's name, from the site. Empty (or nothing usable) is a guest.
+func set_account_name(text: String) -> void:
+	var clean := ""
+	for letter in text:
+		var code := letter.unicode_at(0)
+		# no control characters, and no invisible ones that reorder or join text
+		if code < 0x20 or (code >= 0x7f and code < 0xa0) or code == 0xad or code == 0xfeff \
+				or (code >= 0x200b and code <= 0x200f) or (code >= 0x2028 and code <= 0x202e) or (code >= 0x2060 and code <= 0x206f):
+			continue
+		clean += letter
+	clean = clean.strip_edges().left(NAME_MOST).strip_edges()
+	player_name = clean if clean != "" else GUEST
+	if net != null and net.active():
+		net.set_room({"name": player_name, "skin": skin})
+	if menus != null:
+		menus.refresh()
 
 
 func set_skin(new_skin: String) -> void:

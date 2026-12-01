@@ -38,9 +38,10 @@ static func course_map(ground: Node3D) -> Dictionary:
 	var path := PackedVector2Array()
 	for k in range(0, ground.centers.size(), 6):
 		path.append(_flat(ground.centers[k], turned))
-	var grid: Transform3D = ground.grid_transform(0)
-	var here := _flat(grid.origin, turned)
-	return {"lines": [path], "start": {"at": here, "way": _flat(grid.origin - grid.basis.z, turned) - here}, "turned": turned}
+	# these aren't laps, so it marks the finish
+	var last: int = clampi(ground.locate(ground.surface_point(ground.finish_s, 0.0)), 1, ground.centers.size() - 1)
+	var here := _flat(ground.centers[last], turned)
+	return {"lines": [path], "finish": {"at": here, "way": here - _flat(ground.centers[last - 1], turned)}, "turned": turned}
 
 
 ## Where a racer is on that map.

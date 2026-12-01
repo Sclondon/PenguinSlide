@@ -4,6 +4,7 @@ extends CanvasLayer
 
 const RaceScreen := preload("res://scripts/ui/race.gd")
 const Kit := preload("res://scripts/ui/kit.gd")
+const Features := preload("res://scripts/features.gd")
 const Link := preload("res://scripts/ui_link.gd")
 const Flags := preload("res://scripts/flags.gd")
 const Items := preload("res://scripts/items.gd")
@@ -139,7 +140,7 @@ func _show() -> void:
 	var node: Node3D = mine["node"]
 	var laps: int = race.map.data.laps
 	var item: Variant = null
-	if node.item != "":
+	if Features.item_shown(node.item):
 		item = Items.icon(node.item)
 		if item == null:
 			# a bare board that still works

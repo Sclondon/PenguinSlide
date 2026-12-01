@@ -1,8 +1,7 @@
 extends "res://scripts/ui/screen.gd"
 ## Picking a course and how fast the rivals are, for a race on your own.
 ##
-## set_course({name, picture: Texture2D or null, window: bool (see the game through the
-## frame instead of a picture), map: a minimap course, best: seconds or -1}).
+## set_course({name, picture: Texture2D (leave it out for a large map instead), map: a minimap course, best: seconds or -1}).
 ## The caller answers stepped(-1 or 1) with another set_course(). set_level(1 to 3).
 
 const Sign := preload("res://scripts/ui/sign.gd")
@@ -23,7 +22,6 @@ var after: UiButton
 var play: UiButton
 
 var _picture: Texture2D
-var _window := false
 var _frame := Rect2()
 
 
@@ -76,13 +74,12 @@ func set_course(data: Dictionary) -> void:
 	name_sign.visible = name_sign.text != ""
 	name_sign.queue_redraw()
 	_picture = data.get("picture")
-	_window = data.get("window", false)
 	map.set_course(data.get("map", {}))
 	map.queue_redraw()
 	var time := float(data.get("best", -1.0))
 	best.visible = time >= 0.0
 	best.set_text(Kit.clock(time))
-	queue_redraw()
+	measure()
 
 
 func set_level(now: int) -> void:
@@ -93,6 +90,10 @@ func arrange() -> void:
 	var x := area.position.x
 	var y := area.position.y
 	place(leave, x, y, 72, 60)
+	map.centred = _picture == null
+	if _picture == null:
+		_arrange_map(x, y)
+		return
 	if wide:
 		var tall := area.size.y
 		var left := area.size.x * 0.47
@@ -118,6 +119,31 @@ func arrange() -> void:
 		_play_row(x, play_y, area.size.x)
 
 
+## With no picture, the route has the space.
+func _arrange_map(x: float, y: float) -> void:
+	if wide:
+		var left := area.size.x * 0.52
+		place(name_sign, x + 80, y + 8, left - 80, 54)
+		place(map, x, y + 70, left, area.size.y - 74)
+		var from := x + left + 8.0
+		var room := area.end.x - from
+		var middle := from + room * 0.5
+		place(best, middle - 92, y + 12, 184, 54)
+		place(levels, middle - 92, y + 84, 184, 66)
+		_play_row(middle - minf(room, 352.0) * 0.5, area.end.y - 112.0, minf(room, 352.0))
+		return
+	place(name_sign, x + 82, y + 8, area.size.x - 82, 56)
+	var play_y := area.end.y - 112.0
+	var low := play_y - 84.0
+	place(map, x + 12, y + 84, area.size.x - 24, low - y - 96.0)
+	if best.visible:
+		place(best, x + 2, low, 168, 60)
+		place(levels, area.end.x - 174, low, 172, 64)
+	else:
+		place(levels, whole.x * 0.5 - 100, low, 200, 66)
+	_play_row(x, play_y, area.size.x)
+
+
 func _play_row(x: float, y: float, across: float) -> void:
 	var side := minf(72.0, across * 0.21)
 	var fish := across - side * 2.0 - 8.0
@@ -127,23 +153,15 @@ func _play_row(x: float, y: float, across: float) -> void:
 
 
 func _draw() -> void:
+	if _picture == null:
+		return
 	var box := Rect2(_frame.position * u, _frame.size * u)
 	var edge := 16.0 * u
 	var inside := box.grow(-edge * 0.7)
-	if _picture != null:
-		var shape := _picture.get_size()
-		var k := minf(shape.x / inside.size.x, shape.y / inside.size.y)
-		var part := inside.size * k
-		draw_texture_rect_region(_picture, inside, Rect2((shape - part) * 0.5, part))
-	elif not _window:
-		# bare boards until there's a picture
-		var count := 5
-		var p: Array = Kit.Atlas.PIECES["wall_a"]
-		for k in count:
-			draw_texture_rect_region(Kit.PAGES[p[0]], Rect2(inside.position.x + inside.size.x * k / count, inside.position.y, inside.size.x / count + 0.5, inside.size.y),
-					Rect2(p[1], p[2], p[3], p[4]))
-		var side := minf(84.0 * u, inside.size.y * 0.5)
-		Kit.fit(self, "i_flag", Rect2(inside.get_center() - Vector2.ONE * side * 0.5, Vector2.ONE * side))
+	var shape := _picture.get_size()
+	var k := minf(shape.x / inside.size.x, shape.y / inside.size.y)
+	var part := inside.size * k
+	draw_texture_rect_region(_picture, inside, Rect2((shape - part) * 0.5, part))
 	# four boards crossing at the corners
 	var wood := edge * 1.5
 	for right: bool in [false, true]:

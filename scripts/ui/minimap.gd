@@ -6,6 +6,7 @@ extends Control
 ##   "lines": [PackedVector2Array, ...],      lowest first, already cut where they cross
 ##   "dots": PackedVector2Array,              along the launches
 ##   "start": {"at": Vector2, "way": Vector2} the lap line, and which way you race
+##   "finish": {"at": Vector2, "way": Vector2} on a course without laps, a bar with no arrow
 ##   "line", "edge", "dot", "mark": Color     optional
 ## }) in any units. set_racers() uses the same units, so a head is always on its line:
 ## set_racers([{"at": Vector2, "look": {...}, "me": bool, "rim": Color (optional)}, ...]),
@@ -19,6 +20,9 @@ const RIVAL := 12.5
 const ME := 19.0
 
 var u := 1.0
+
+## In the middle of its space, instead of at the top right.
+var centred := false
 
 var _course := {}
 var _racers: Array = []
@@ -68,6 +72,8 @@ func _fit() -> void:
 	_k = minf(room.x / maxf(box.size.x, 0.001), room.y / maxf(box.size.y, 0.001))
 	# against the right edge and the top, where it's furthest from the track
 	_move = Vector2(size.x - ME * 0.62 * u - box.end.x * _k, ME * 0.62 * u - box.position.y * _k)
+	if centred:
+		_move = size * 0.5 - box.get_center() * _k
 	queue_redraw()
 	_heads.queue_redraw()
 
@@ -104,6 +110,12 @@ func _draw() -> void:
 			list.append({"path": path, "wide": 6.6 * u, "color": dark})
 		for path: PackedVector2Array in [bar, arrow]:
 			list.append({"path": path, "wide": 3.4 * u, "color": mark})
+	if _course.has("finish"):
+		var middle := spot(_course["finish"]["at"])
+		var side := (_course["finish"]["way"] as Vector2).normalized().orthogonal() * 7.0 * u
+		var bar := PackedVector2Array([middle - side, middle + side])
+		list.append({"path": bar, "wide": 6.6 * u, "color": dark})
+		list.append({"path": bar, "wide": 3.4 * u, "color": mark})
 	Kit.lines(self, list)
 
 

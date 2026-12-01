@@ -33,21 +33,8 @@ func _initialize() -> void:
 	# a whole room of players who each have one of them
 	var most := BotNames.pick(7, BotNames.NAMES.slice(0, 8))
 	check("still enough with eight players using them", most.size() == 7)
-	var old: Array = main_script.get_script_constant_map()["NEW_PLAYER_NAMES"]
-	var shared := false
-	for id: String in old:
-		shared = shared or all.has(id.to_lower())
-	check("the plain names are only what new players start with", not shared and old.size() == 12 and not sync_script.get_script_constant_map().has("BOT_NAMES"))
-	var left: Array = []
-	for dir: String in ["res://scripts", "res://tests"]:
-		for file in DirAccess.get_files_at(dir):
-			if file.ends_with(".gd") and file != "names_test.gd":
-				for line in FileAccess.get_file_as_string(dir.path_join(file)).split("\n"):
-					if not line.begins_with("const NEW_PLAYER_NAMES"):
-						for id: String in old:
-							if line.contains("\"%s\"" % id):
-								left.append("%s: %s" % [file, id])
-	check("nothing else uses the plain names", left.is_empty(), str(left))
+	check("players have an account name or Guest, never a made-up one", main_script.get_script_constant_map()["GUEST"] == "Guest"
+			and not main_script.get_script_constant_map().has("NEW_PLAYER_NAMES") and not sync_script.get_script_constant_map().has("BOT_NAMES"))
 	# the widest, against the longest name a player can have (12 letters), as tags and results
 	var font := ThemeDB.fallback_font
 	var widest := 0.0

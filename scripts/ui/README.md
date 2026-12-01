@@ -6,7 +6,7 @@ to the game, and `scripts/ui_link.gd` turns looks and courses into their data.
 
 **Not used yet:** other kinds of penguin, the Grand Prix, jelly marks, held items (`controls.gd` still reads the "throw"
 key itself, so don't use `item_key()` until it stops), tap to hold, ready in the lobby (the server doesn't keep it), and
-pictures on the course screen: you see the game through its frame.
+pictures on the course screen, which shows the route large instead. `scripts/features.gd` has the switches.
 
 - **Pieces:** `tools/build_ui.py` (Blender) makes `textures/ui/atlas_*.png`, `wardrobe_tall.png` and `wardrobe_wide.png`
   (the hut), `atlas.gd` and `tools/ui.blend`. **Rerun it all when a penguin's model, clips, colours or clothes change:**
@@ -44,12 +44,12 @@ Add it to a `CanvasLayer`, then call its functions: its parts only exist once it
 | `race` | `show_race(data)`, `map.set_course()`, `map.set_racers()`, `countdown(3, 2, 1, then 0 for GO)`, `finish(place)`, `clear_finish()`, `set_live(bool)`, `set_swapped(bool)`, `let_go()`, `item_key(down)`, `set_tap_to_hold(bool)` | `steered(Vector2)`, `action_pressed`, `action_released`, `action_cancelled`, `item_used`, `item_hold_started`, `item_hold_ended`, `pause_pressed` |
 | `title` | `stage.set_model(node)`, `set_player_name(the account's name, or "" for Guest)`, `show_grand_prix(bool)` (off) | `play_pressed`, `friends_pressed`, `wardrobe_pressed`, `grand_prix_pressed` |
 | `wardrobe` | `stage.set_model(node)`, `set_look(look)`, `set_kinds(["ours"])` | `changed(look)`: dress the model to match, or give the stage a new one if the kind changed |
-| `course` | `set_course({name, picture, map, best})`, `set_level(1 to 3)` | `stepped(-1 or 1)`, `level_picked(level)`, `play_pressed` |
+| `course` | `set_course({name, picture (leave it out for a large map), map, best})`, `set_level(1 to 3)` | `stepped(-1 or 1)`, `level_picked(level)`, `play_pressed` |
 | `friends` | `set_rooms(null while looking, or [{code, host, look, course, players, max, racing}])`, `set_problem("", "lost", "full" or "gone")` | `quick_pressed`, `make_pressed`, `code_pressed`, `refresh_pressed`, `room_pressed(code)` |
 | `keypad` | `open(text)`, for room codes only | `done(code)` |
 | `lobby` | `set_room({code, players: [{name, look, host, me, ready, away}], host, open, ready, racing, can_start, course, level})` | `start_pressed`, `ready_changed(bool)`, `open_changed(bool)`, `course_stepped(by)`, `level_picked(level)`, `wardrobe_pressed`; `back` is leaving |
 | `pause` | `set_state({alone, grand_prix, swapped})` | `track_pressed`, `restart_pressed`, `leave_pressed`, `swap_changed(bool)`; `back` is carrying on |
-| `results` | `set_results({rows: [{name, look, time, me}], alone, host})`, with a time of -1 for not finishing | `again_pressed`, `lobby_pressed`; `back` is going home or leaving |
+| `results` | `set_results({rows: [{name, look, time, me}], alone, host})`, with a time of -1 for not finishing | `again_pressed`, `next_pressed`, `lobby_pressed`; `back` is going home or leaving |
 | `grand_prix` | `set_standings({race, races, rows: [{name, look, me, points, total, was}]})` or `set_podium([{name, look, model}])`, `set_can_go(bool)` | `next_pressed` |
 | `dialog` | `ask([piece names])` | `answered(bool)`; `back` means no |
 

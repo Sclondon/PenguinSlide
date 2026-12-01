@@ -1,14 +1,16 @@
 extends "res://scripts/ui/screen.gd"
 ## Who finished where. set_results({rows: [{name, look, time (seconds, or -1), me}],
-##   alone: bool, host: bool}). Home (or leaving the room) is `back`.
+##   alone: bool, host: bool}). The next course is only for a race on your own. Home (or leaving the room) is `back`.
 
 const Row := preload("res://scripts/ui/row.gd")
 
 signal again_pressed
 signal lobby_pressed
+signal next_pressed
 
 var again: UiButton
 var lobby: UiButton
+var next: UiButton
 var leave: UiButton
 var wait: Plate
 
@@ -28,6 +30,8 @@ func build() -> void:
 	again.icon_size = 0.7
 	lobby = button("wide_a", "i_friends", func() -> void: lobby_pressed.emit())
 	lobby.icon_size = 0.74
+	next = button("block_c", "i_next", func() -> void: next_pressed.emit())
+	next.icon_size = 0.62
 	leave = button("block_d", "i_home", func() -> void: back.emit())
 	leave.icon_size = 0.72
 	wait = Plate.new()
@@ -51,6 +55,7 @@ func set_results(data: Dictionary) -> void:
 	_host = data.get("host", true)
 	again.visible = _alone or _host
 	lobby.visible = not _alone and _host
+	next.visible = _alone
 	wait.visible = not again.visible
 	leave.icon = "i_home" if _alone else "i_leave"
 	first = again if again.visible else leave
@@ -67,7 +72,7 @@ func arrange() -> void:
 			place(_rows[n], x, y + (area.size.y - tall * _count) * 0.5 + n * tall, left, tall - 2.0)
 		var middle := (x + left + area.end.x) * 0.5
 		var across := minf(140.0, area.end.x - x - left - 16.0)
-		var shown: Array = [again, lobby, leave].filter(func(part: Control) -> bool: return part.visible)
+		var shown: Array = [again, next, lobby, leave].filter(func(part: Control) -> bool: return part.visible)
 		if wait.visible:
 			shown = [wait, leave]
 		var step := minf(106.0, area.size.y / shown.size())
@@ -89,5 +94,6 @@ func arrange() -> void:
 		place(lobby, x + 132, low, 126, 84)
 		place(leave, area.end.x - 84, low, 84, 84)
 	else:
-		place(again, middle - 128, low, 150, 88)
-		place(leave, middle + 40, low, 88, 88)
+		place(again, x + 4, low, 140, 84)
+		place(next, x + 156, low, 84, 84)
+		place(leave, area.end.x - 88, low, 84, 84)

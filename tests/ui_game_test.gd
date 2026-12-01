@@ -87,14 +87,45 @@ func page() -> Control:
 	return main.menus._made[main.menus.screen]
 
 
+## A save from version 4, read and written by another copy of main.gd with its own file.
+func _save_test() -> void:
+	var file := ConfigFile.new()
+	var path := "user://ui_game_test.cfg"
+	file.set_value("player", "name", "Oldname")
+	file.set_value("player", "skin", "l_2_1_3")
+	file.set_value("race", "course", "summit")
+	file.set_value("race", "level", "hard")
+	file.set_value("race", "best", {"bunny": 61.25})
+	file.save(path)
+	var copy: Node = load("res://scripts/main.gd").new()
+	copy.settings_path = path
+	copy._load_settings()
+	check("a version 4 save: its look, course, level and times are kept, and its name isn't used", copy.skin == "l_2_1_3" and copy.course_id == "summit"
+			and copy.level == "hard" and copy.best_times == {"bunny": 61.25} and copy.player_name == "Guest" and not copy.swapped)
+	copy.swapped = true
+	copy.save_settings()
+	var again := ConfigFile.new()
+	again.load(path)
+	check("and saving loses nothing", again.get_value("player", "name") == "Oldname" and again.get_value("player", "skin") == "l_2_1_3"
+			and again.get_value("race", "best") == {"bunny": 61.25} and again.get_value("controls", "swapped"))
+	copy.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
 func _run() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	main.autopilot = true
+	_save_test()
 	root.add_child(main)
 	main.hud.touch = true
 	await seconds(2.0)
 	check("it opens on the title, as a guest", main.menus.screen == "title" and page().name_sign.text == "Guest" and not page().cup.visible)
 	await shot("1_title")
+
+	for pair: Array in [["Sam", "Sam"], ["  A\nB\u202e\u200bC\u0007 ", "ABC"], ["", "Guest"], [" \t\u200b ", "Guest"], ["Zoë Müller-Østergård", "Zoë Müller-Ø"]]:
+		main.set_account_name(pair[0])
+		check("account name: \"%s\"" % pair[1], main.player_name == pair[1] and page().name_sign.text == pair[1], main.player_name)
+	main.set_account_name("")
 
 	var before: String = main.skin
 	await tap(page().wardrobe)
@@ -167,6 +198,27 @@ func _run() -> void:
 		await process_frame
 	check("the results show", main.state == "results" and main.menus.screen == "results" and not main.hud.visible)
 	await shot("7_results")
+	await tap(page().next)
+	check("the next course, as before", main.state == "race")
+	main.race.end_race()
+	for k in 300:
+		if main.state == "results":
+			break
+		await process_frame
+	for size: Vector2i in [Vector2i(844, 390)]:
+		root.size = size
+		await shot("8_results_wide")
+		page().back.emit()
+		await shot("9_title_wide")
+		main.menus.show_screen("course")
+		await shot("10_course_wide")
+		main.start_solo()
+		await seconds(4.5)
+		await shot("11_race_wide")
+		main.set_paused(true)
+		await shot("12_pause_wide")
+		main.quit_race()
+	main.menus.show_screen("wardrobe")
 	await button(JOY_BUTTON_B)
 	check("the gamepad's B goes back to the title", main.state == "title" and main.menus.screen == "title")
 	print("RESULT  %s" % ("all passed" if failed == 0 else "%d failed" % failed))

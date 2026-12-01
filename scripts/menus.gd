@@ -6,6 +6,7 @@ extends CanvasLayer
 ##   title or lobby -> wardrobe               pause, results
 
 const Courses := preload("res://scripts/courses.gd")
+const Features := preload("res://scripts/features.gd")
 const Link := preload("res://scripts/ui_link.gd")
 const Look := preload("res://scripts/penguin_look.gd")
 const PenguinModel := preload("res://models/penguin/penguin.glb")
@@ -130,13 +131,13 @@ func refresh() -> void:
 	var alone: bool = not main.net.active()
 	match screen:
 		"title":
-			on.set_player_name("" if main.player_name == main.GUEST else main.player_name)
+			on.set_player_name(main.player_name)
 			_dress("title")
 		"wardrobe":
 			on.set_look(Link.look_of(main.skin))
 			_dress("wardrobe")
 		"course":
-			on.set_course({"name": Courses.get_course(main.course_id)["name"], "window": true,
+			on.set_course({"name": Courses.get_course(main.course_id)["name"],
 					"map": Link.course_map(main.course), "best": float(main.best_times.get(main.course_id, -1.0))})
 			on.set_level(main.LEVELS.find(main.level) + 1)
 		"online":
@@ -213,6 +214,7 @@ func _open_wardrobe() -> void:
 
 
 func _connect_title(on: Control) -> void:
+	on.show_grand_prix(Features.GRAND_PRIX)
 	on.play_pressed.connect(show_screen.bind("course"))
 	on.friends_pressed.connect(main.open_online)
 	on.wardrobe_pressed.connect(_open_wardrobe)
@@ -232,6 +234,7 @@ func _pick_level(level: int) -> void:
 
 
 func _connect_wardrobe(on: Control) -> void:
+	on.set_kinds(Features.KINDS)
 	on.changed.connect(func(look: Dictionary) -> void:
 		main.set_skin(Link.id_of(look))
 		_dress("wardrobe"))
@@ -287,4 +290,5 @@ func _connect_pause(on: Control) -> void:
 func _connect_results(on: Control) -> void:
 	on.again_pressed.connect(main.rematch)
 	on.lobby_pressed.connect(func() -> void: main.sync.host_lobby())
+	on.next_pressed.connect(main.next_course)
 	on.back.connect(main.quit_race)
