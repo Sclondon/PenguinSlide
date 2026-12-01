@@ -27,6 +27,7 @@ const Items := preload("res://scripts/items.gd")
 const Warmup := preload("res://scripts/warmup.gd")
 const Account := preload("res://scripts/account.gd")
 
+const GrandPrix := preload("res://scripts/grand_prix.gd")
 const Track := preload("res://scripts/track/track.gd")
 ## With `track` after a `--` on the command line, only the track core's small test course.
 const TEST_TRACK := ["small", "res://tests/small_course_data.json"]
@@ -62,6 +63,8 @@ var course: Node3D
 ## The dev page's tools (scripts/dev/), and nothing at all in the real game.
 var dev: Node
 var track: Node3D
+## The Grand Prix being raced, or null.
+var grand_prix: GrandPrix
 var settings_path := SETTINGS
 var race: Node3D
 var cam: Camera3D
@@ -344,6 +347,9 @@ func show_title() -> void:
 	if dev != null:
 		dev.begin()
 		return
+	grand_prix = null
+	if not Courses.has(course_id):
+		course_id = "bunny"
 	if net.active() or net.ws != null:
 		net.leave()
 	state = "title"
@@ -369,13 +375,37 @@ func _solo_field() -> Array:
 	return grid
 
 
+func start_grand_prix() -> void:
+	if Courses.new_tracks().is_empty():
+		return
+	grand_prix = GrandPrix.new()
+	grand_prix.begin(_solo_field())
+	_start_alone(grand_prix.next_course(), grand_prix.grid.duplicate(true))
+
+
+## The standings' one button: the next race, then the podium, then the title.
+func next_in_grand_prix() -> void:
+	if grand_prix == null:
+		show_title()
+	elif not grand_prix.over():
+		_start_alone(grand_prix.next_course(), grand_prix.grid.duplicate(true))
+	elif menus.podium_shown():
+		show_title()
+	else:
+		menus.show_podium(grand_prix.rows.slice(0, 3))
+
+
 func start_solo() -> void:
 	if dev != null:
 		dev.begin()
 		return
+	_start_alone(course_id, _solo_field())
+
+
+## (A Grand Prix's courses aren't the one chosen on the course screen.)
+func _start_alone(id: String, grid: Array) -> void:
 	online = false
-	_ensure_course(course_id)
-	var grid := _solo_field()
+	_ensure_course(id)
 	var me := 0
 	for entry: Dictionary in grid:
 		if int(entry["seat"]) == 0:
@@ -390,6 +420,7 @@ func start_solo() -> void:
 
 ## Called by netsync when the host's "start" arrives (and on the host itself).
 func begin_online_race(message: Dictionary) -> void:
+	grand_prix = null
 	course_id = str(message.get("course", course_id))
 	if not Courses.has(course_id):
 		course_id = "bunny"
@@ -468,7 +499,10 @@ func reset_racer() -> void:
 
 func restart_race() -> void:
 	set_paused(false)
-	start_solo()
+	if grand_prix != null:
+		_start_alone(grand_prix.next_course(), grand_prix.grid.duplicate(true))
+	else:
+		start_solo()
 
 
 func quit_race() -> void:
@@ -505,8 +539,8 @@ func _on_race_event(kind: String, data: Dictionary) -> void:
 
 
 func _record_best(time: float) -> void:
-	if on_new_track():
-		return  # the test courses aren't ones to keep times for
+	if on_new_track() or grand_prix != null:
+		return  # (a Grand Prix only keeps points)
 	var key := course_id
 	if not best_times.has(key) or time < float(best_times[key]):
 		best_times[key] = snappedf(time, 0.001)
@@ -516,6 +550,10 @@ func _record_best(time: float) -> void:
 func _show_results() -> void:
 	state = "results"
 	hud.visible = false
+	if grand_prix != null:
+		grand_prix.add(race.results)
+		menus.show_standings(grand_prix, race.my_id)
+		return
 	menus.show_results(race.results, race.my_id)
 
 

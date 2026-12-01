@@ -22,6 +22,7 @@ const SCREENS := {
 	"lobby": preload("res://scripts/ui/lobby.gd"),
 	"results": preload("res://scripts/ui/results.gd"),
 	"pause": preload("res://scripts/ui/pause.gd"),
+	"grand_prix": preload("res://scripts/ui/grand_prix.gd"),
 }
 ## What notice() can show, as symbols.
 const NOTICES := {"lost": "i_lost", "closed": "i_leave", "version": "i_again"}
@@ -29,6 +30,7 @@ const NOTICES := {"lost": "i_lost", "closed": "i_leave", "version": "i_again"}
 var main: Node
 ## The one that's showing, or "" in a race.
 var screen := ""
+var _podium := false
 
 var _made := {}
 var _wardrobe_from := "title"
@@ -150,6 +152,34 @@ func show_results(rows: Array, my_id: int) -> void:
 	show_screen("results")
 
 
+## A Grand Prix's points after a race.
+func show_standings(cup: RefCounted, my_id: int) -> void:
+	_podium = false
+	var on := _page("grand_prix")
+	on.set_standings({"race": cup.done, "races": cup.courses.size(), "rows": cup.rows.map(func(row: Dictionary) -> Dictionary:
+		return {"name": str(row["name"]), "look": Link.look_of(str(row["skin"])), "me": int(row["id"]) == my_id,
+				"points": row["points"], "total": row["total"], "was": row["was"]})})
+	show_screen("grand_prix")
+
+
+## Its top three, cheering.
+func show_podium(rows: Array) -> void:
+	_podium = true
+	var three: Array = []
+	for row: Dictionary in rows:
+		var model: Node3D = Look.new_model(str(row["skin"]))
+		Look.prepare(model)
+		Look.dress_model(model, str(row["skin"]))
+		three.append({"name": str(row["name"]), "look": Link.look_of(str(row["skin"])), "model": model})
+	_page("grand_prix").set_podium(three)
+	for one: Dictionary in three:
+		(one["model"].get_node("AnimationPlayer") as AnimationPlayer).play("stand")
+
+
+func podium_shown() -> bool:
+	return _podium
+
+
 ## Gives the showing screen its data again.
 func refresh() -> void:
 	if screen == "":
@@ -175,7 +205,7 @@ func refresh() -> void:
 		"lobby":
 			_fill_lobby(on)
 		"pause":
-			on.set_state({"alone": alone, "swapped": main.swapped})
+			on.set_state({"alone": alone, "grand_prix": main.grand_prix != null, "swapped": main.swapped})
 		"results":
 			on.set_results({"alone": alone, "host": alone or main.net.is_host, "rows": _results.map(func(row: Dictionary) -> Dictionary:
 				return {"name": str(row["name"]), "look": Link.look_of(str(row["skin"])), "time": float(row["time"]), "me": int(row["id"]) == _results_me})})
@@ -244,6 +274,7 @@ func _open_wardrobe() -> void:
 
 func _connect_title(on: Control) -> void:
 	on.show_grand_prix(Features.GRAND_PRIX)
+	on.grand_prix_pressed.connect(main.start_grand_prix)
 	on.play_pressed.connect(show_screen.bind("course"))
 	on.friends_pressed.connect(main.open_online)
 	on.wardrobe_pressed.connect(_open_wardrobe)
@@ -314,6 +345,11 @@ func _connect_pause(on: Control) -> void:
 	on.restart_pressed.connect(main.restart_race)
 	on.leave_pressed.connect(main.quit_race)
 	on.swap_changed.connect(main.set_swapped)
+
+
+func _connect_grand_prix(on: Control) -> void:
+	on.next_pressed.connect(main.next_in_grand_prix)
+	on.back.connect(main.quit_race)
 
 
 func _connect_results(on: Control) -> void:
