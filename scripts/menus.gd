@@ -12,6 +12,7 @@ const Look := preload("res://scripts/penguin_look.gd")
 const PenguinModel := preload("res://models/penguin/penguin.glb")
 const Kit := preload("res://scripts/ui/kit.gd")
 const Plate := preload("res://scripts/ui/plate.gd")
+const PushButton := preload("res://scripts/ui/button.gd")
 const SCREENS := {
 	"title": preload("res://scripts/ui/title.gd"),
 	"course": preload("res://scripts/ui/course.gd"),
@@ -38,6 +39,8 @@ var _results: Array = []
 var _results_me := -1
 var _notice: Plate
 var _notice_left := 0.0
+## A big button, there until it's pressed or they leave: the room is on another version.
+var _reload: PushButton
 ## The penguins on the title and in the wardrobe: {model, cloth, worn}, by screen.
 var _penguins := {}
 
@@ -52,6 +55,15 @@ func _ready() -> void:
 	_notice.z_index = 10
 	_notice.visible = false
 	add_child(_notice)
+	_reload = PushButton.new()
+	_reload.icon = "i_again"
+	_reload.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_reload.z_index = 11
+	_reload.visible = false
+	_reload.pressed.connect(func() -> void:
+		_reload.visible = false
+		main.reload())
+	add_child(_reload)
 
 
 func _process(delta: float) -> void:
@@ -69,6 +81,9 @@ func _physics_process(_delta: float) -> void:
 
 ## A symbol at the top for a few seconds (see NOTICES).
 func toast(what: String) -> void:
+	if what == "version":
+		_show_reload()
+		return
 	_notice.icon = NOTICES.get(what, "i_lost")
 	var size := get_viewport().get_visible_rect().size
 	var u := Kit.unit(size)
@@ -81,9 +96,21 @@ func toast(what: String) -> void:
 	_notice_left = 4.0
 
 
+func _show_reload() -> void:
+	var size := get_viewport().get_visible_rect().size
+	var u := Kit.unit(size)
+	_reload.u = u
+	_reload.size = Vector2.ONE * 150.0 * u
+	_reload.position = (size - _reload.size) * 0.5
+	_reload.queue_redraw()
+	_reload.visible = true
+
+
 # ---------------------------------------------------------------- showing
 
 func show_screen(which: String) -> void:
+	if which != "lobby":
+		_reload.visible = false
 	if which == screen and which != "":
 		refresh()
 		return

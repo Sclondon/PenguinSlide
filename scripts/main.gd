@@ -25,6 +25,7 @@ const Looks := preload("res://scripts/looks.gd")
 const BotNames := preload("res://scripts/bot_names.gd")
 const Items := preload("res://scripts/items.gd")
 const Warmup := preload("res://scripts/warmup.gd")
+const Account := preload("res://scripts/account.gd")
 
 const Track := preload("res://scripts/track/track.gd")
 ## The new tracks. Off until they can replace the old courses: until then, only with `track`
@@ -120,6 +121,9 @@ func _ready() -> void:
 	menus = Menus.new()
 	menus.main = self
 	add_child(menus)
+	var account := Account.new()
+	account.main = self
+	add_child(account)
 	net.room_changed.connect(_on_room_changed)
 	net.failed.connect(func(message: String) -> void: menus.show_error(message))
 	net.closed.connect(_on_room_closed)
@@ -414,7 +418,13 @@ func leave_room() -> void:
 	show_title()
 
 
-## A symbol for a few seconds: "lost", "closed" or "version" (reload the page).
+## A symbol for a few seconds, "lost" or "closed", or "version": a big reload button.
+## Loads the game again, in the arcade's frame as well: only the game's own page.
+func reload() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.location.reload()", true)
+
+
 func notice(what: String) -> void:
 	menus.toast(what)
 
