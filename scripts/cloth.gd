@@ -175,7 +175,8 @@ func feed(velocity: Vector3, wind: Vector3, size: float, ground_normal: Vector3,
 	_air = wind - velocity
 	_size = maxf(size, 0.05)
 	_floor_n = _floor_n.lerp(ground_normal, 0.35).normalized()
-	_floor_gap = maxf(gap, 0.0)
+	# (a little below 0 is for a wearer leaning over)
+	_floor_gap = maxf(gap, -0.3)
 
 
 func set_ice(on: bool) -> void:

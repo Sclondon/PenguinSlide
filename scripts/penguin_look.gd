@@ -8,6 +8,7 @@ const Looks := preload("res://scripts/looks.gd")
 const Anim := preload("res://scripts/penguin_anim.gd")
 const Items := preload("res://scripts/items.gd")
 const LeanFold := preload("res://scripts/lean_fold.gd")
+const Flap := preload("res://scripts/flap.gd")
 const Cloth := preload("res://scripts/cloth.gd")
 const ClothPieces := preload("res://scripts/cloth_pieces.gd")
 const CourseWind := preload("res://scripts/course_wind.gd")
@@ -66,6 +67,26 @@ const GROUND := 0.7
 @export var lean_foot_lift: float = 0.38
 ## How far the flipper on the inside folds up, against how far the body is rolled.
 @export var lean_fold: float = 1.6
+## How far the cloth's floor is raised as it leans on its butt, for the cape's hem (metres,
+## at a right angle).
+@export var cape_rise: float = 0.2
+@export_group("Flapping")
+## While sliding: how far the flippers flap each way (degrees), and how often, at
+## sweep_from and slower and at sweep_full and faster (flaps a second).
+@export var flap_size: float = 8.0
+@export var flap_rate_slow: float = 4.0
+@export var flap_rate_fast: float = 1.0
+## They point further back the faster it goes: from this speed, to all the way at this one
+## (m/s), by this much (degrees).
+@export var sweep_from: float = 8.0
+@export var sweep_full: float = 45.0
+@export var sweep_most: float = 45.0
+## The share of both on its butt, and of the flap in the hardest turns.
+@export var flap_butt: float = 0.5
+@export var flap_turn: float = 0.5
+## How long both take to start and stop, and the sweep to follow its speed (seconds).
+@export var flap_ease: float = 0.15
+@export var sweep_time: float = 0.25
 @export_group("")
 ## Changing between its butt and its belly happens in a small hop, so its feet clear the
 ## ground. Only how it's drawn: the physics doesn't hop.
@@ -122,6 +143,11 @@ var _tilt_lift := 0.0
 var _hop := 0.0
 var cloth: SkeletonModifier3D
 var _fold: SkeletonModifier3D
+var _flap: SkeletonModifier3D
+var _flap_phase := 0.0
+var _flap_share := 0.0
+var _flap_butt := 0.0
+var _flap_speed := 0.0
 ## The way up it was last posed by, for the cloth too.
 var _up := Vector3.UP
 var _wind := Vector3.ZERO
@@ -170,6 +196,9 @@ func setup(penguin: RigidBody3D) -> void:
 	spray.amount = 30
 	spray.lifetime = 0.45
 	_dress()
+	_flap = Flap.new()
+	_flap_phase = float(body.racer_id) * 1.7
+	model.get_node("penguin_rig/Skeleton3D").add_child(_flap)
 	_fold = LeanFold.new()
 	model.get_node("penguin_rig/Skeleton3D").add_child(_fold)
 	cloth = add_cloth(model, body.skin, body.controls != null, body.racer_id)
@@ -387,6 +416,7 @@ func update(delta: float) -> void:
 	_play(standing, Vector2(v.x, v.z).length(), delta)
 	anim.lean(_turn)
 	_tilt_over(v, standing, delta)
+	_flap_flippers(v, delta)
 	_move_flash(delta)
 	_wear()
 	var want := clampf(trick_reach - body.ground_clear, 0.0, trick_reach) if anim.clip.begins_with("trick") and anim.tricks else 0.0
@@ -426,6 +456,27 @@ func _pose() -> void:
 	pivot.position = up * (CAPSULE_HALF * (1.0 - up.y) - (prone_drop + tuck_drop * _tuck) * _lean + _raise + sin(_hop * PI) * hop_height
 			# however big it is drawn, it lies on the ground
 			- GROUND * (1.0 - body.size)) + shift
+
+
+## Both only while it slides on its belly or butt, with the flippers out to the sides.
+func _flap_flippers(v: Vector3, delta: float) -> void:
+	_flap_speed = lerpf(_flap_speed, v.length(), 1.0 - exp(-2.0 * delta / maxf(0.01, sweep_time)))
+	var sliding: bool = (anim.clip == "slide" or anim.clip == "butt_slide") and body.grounded and body.stunned <= 0.0 \
+			and not body.tucked and not body.on_foot and not body.locked and body.braking <= 0.1
+	var step := delta / maxf(0.01, flap_ease)
+	_flap_share = move_toward(_flap_share, smoothstep(0.5, 2.0, _flap_speed) if sliding else 0.0, step)
+	_flap_butt = move_toward(_flap_butt, 1.0 if body.on_butt else 0.0, step)
+	var fast := clampf((_flap_speed - sweep_from) / maxf(0.1, sweep_full - sweep_from), 0.0, 1.0)
+	# a little uneven, and no two racers the same
+	var own := float(body.racer_id) * 2.3
+	var rate := lerpf(flap_rate_slow, flap_rate_fast, fast) * (1.0 + 0.1 * sin(_wobble_clock * 1.3 + own))
+	_flap_phase = fmod(_flap_phase + rate * TAU * delta, TAU)
+	var share := _flap_share * lerpf(1.0, flap_butt, _flap_butt)
+	var size := flap_size * (1.0 + 0.15 * sin(_wobble_clock * 0.9 + own))
+	var turning := clampf(absf(_tilt) / maxf(1.0, lean_most), 0.0, 1.0)
+	_flap.flap = deg_to_rad(size) * share * lerpf(1.0, flap_turn, turning) * sin(_flap_phase)
+	# quickly at first, then less
+	_flap.sweep = deg_to_rad(sweep_most) * share * pow(fast, 0.75)
 
 
 ## How far it leans into the turn it's making: by the stick, and by how fast it's really
@@ -549,6 +600,8 @@ func _move_cloth(v: Vector3) -> void:
 		_wind_in = 3
 		_wind = CourseWind.at(wind, body.global_position, Time.get_ticks_msec() * 0.001)
 	var gap := 0.0 if body.grounded else maxf(0.0, body.ground_clear)
+	# on its butt or on foot the cape hangs to the ground: its floor is raised as it leans
+	gap -= cape_rise * _on_base * absf(sin(deg_to_rad(_tilt - _clip_tilt))) * body.size
 	cloth.feed(v, _wind, body.size, _up, gap + _raise + _tilt_lift + sin(_hop * PI) * hop_height)
 	# (not the flicker near its end, or it would loosen and stiffen)
 	cloth.set_ice(body.ice_left > 0.0)

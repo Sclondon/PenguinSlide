@@ -11,7 +11,7 @@ const Look := preload("res://scripts/penguin_look.gd")
 const ClothPieces := preload("res://scripts/cloth_pieces.gd")
 const AiBrain := preload("res://scripts/ai_brain.gd")
 
-const TABS: Array[String] = ["Slide", "Leaning", "Tuck and brake", "Jump and tricks", "On foot", "Start", "Waves", "Launches",
+const TABS: Array[String] = ["Slide", "Leaning", "Flapping", "Tuck and brake", "Jump and tricks", "On foot", "Start", "Waves", "Launches",
 	"Surfaces", "Edges and bumps", "Items", "Protection and flash", "Cloth", "Camera", "Computer racers"]
 
 const ROWS := [
@@ -51,6 +51,17 @@ const ROWS := [
 	["Leaning", "look.lean_slow", "Lean when slow", "x", 1, "How much of the lean there is when you're going slowly. 0: hardly any lean until you speed up. 1: the same at every speed."],
 	["Leaning", "look.lean_full_speed", "Full lean from", "m/s", 0, "The speed where you get the whole lean. Low: leans fully even when slow. High: only when fast."],
 	["Leaning", "look.lean_fold", "Inside flipper folds up", "x", 5, "How far the flipper on the inside of a turn folds up out of the ground. Low: it goes into the ground in hard turns. High: it sticks right up."],
+
+	["Flapping", "look.flap_size", "Flap size", "degrees", 45, "How far the flippers flap each way while sliding. 0: still. High: looks like it's trying to fly."],
+	["Flapping", "look.flap_rate_slow", "Flaps when slow", "flaps/s", 10, "How fast it flaps at the slower speed below. Low: lazy. High: a blur."],
+	["Flapping", "look.flap_rate_fast", "Flaps when fast", "flaps/s", 10, "How fast it flaps at the faster speed below. Less than the one before means it calms down at speed."],
+	["Flapping", "look.sweep_most", "Flippers point back", "degrees", 90, "How far back towards the feet the flippers point at full speed. 0: always straight out to the sides. High: flat against the body."],
+	["Flapping", "look.sweep_from", "They start moving back at", "m/s", 0, "Slower than this, they stick straight out and flap at the slow rate. High: only fast slides sweep them back."],
+	["Flapping", "look.sweep_full", "They're all the way back at", "m/s", 0, "At this speed and above, they're fully back and flap at the fast rate. Keep it above the one before."],
+	["Flapping", "look.flap_turn", "Flapping in hard turns", "share", 2, "How much of the flap is left in the hardest turns. Low: the lean is easier to see. 1: the same as going straight."],
+	["Flapping", "look.flap_butt", "Flapping on its butt", "share", 2, "How much of both the flap and pointing back there is on its butt. 0: none. 1: the same as on its belly."],
+	["Flapping", "look.sweep_time", "Time to point back", "s", 3, "How long the flippers take to follow a change of speed. Low: they can twitch over bumps. High: slow and smooth."],
+	["Flapping", "look.flap_ease", "Time to start and stop", "s", 2, "How long flapping and pointing back take to start and stop. Low: sudden. High: gentle."],
 
 	["Tuck and brake", "pen.tuck_drag", "Tuck: drag", "x", 0, "Air drag while tucked, as a share of normal. Low: tucking makes you much faster. 1: tucking changes nothing. Above 1: it slows you down."],
 	["Tuck and brake", "pen.tuck_turn", "Tuck: steering", "x", 0, "Steering while tucked, as a share of normal. Low: you can hardly turn. 1: no loss, so you'd always tuck."],
@@ -273,6 +284,12 @@ const LIMITS := {
 	"items.swing_rate": [0.0, 3.0, "faster could bother people sensitive to flickering"],
 	"bubble.pop_time": [0.02, INF, "the game divides by it"],
 	"look.flash_rate": [0.0, 3.0, "more than 3 flashes a second can be dangerous for some people"],
+	"look.flap_size": [0.0, 90.0, "more would go through the body"],
+	"look.flap_rate_slow": [0.0, 10.0, "faster is only a blur"],
+	"look.flap_rate_fast": [0.0, 10.0, "faster is only a blur"],
+	"look.sweep_most": [0.0, 90.0, "more would go through the body"],
+	"look.flap_turn": [0.0, 2.0, "more would go through the body"],
+	"look.flap_butt": [0.0, 2.0, "more would go through the body"],
 	"look.flash_peak": [0.0, 1.0, "it's a share"],
 	"look.flash_share": [0.01, 1.0, "the game divides by it"],
 	"look.flash_end": [0.01, INF, "the game divides by it"],
