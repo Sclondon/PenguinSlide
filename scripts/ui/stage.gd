@@ -23,6 +23,7 @@ var _view: SubViewport
 var _camera: Camera3D
 var _turn := 0.0
 var _drag := false
+var _last := 0.0
 
 
 func _init() -> void:
@@ -103,8 +104,10 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_drag = event.pressed
+		_last = event.position.x
 	elif event is InputEventMouseMotion and _drag:
 		if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
-			turn(event.relative.x * drag_turn / u * 1.6)
+			turn((event.position.x - _last) * drag_turn / u * 1.6)
+			_last = event.position.x
 		else:
 			_drag = false

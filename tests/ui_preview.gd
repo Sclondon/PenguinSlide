@@ -224,6 +224,44 @@ static func fill(screen: Control, what: String, n: int) -> void:
 				screen.set_kinds(["ours", "emperor", "magellanic", "macaroni", "chinstrap"])
 			screen.set_look(now)
 			screen.changed.connect(func(look: Dictionary) -> void: dress(screen.stage.model, look))
+		"course":
+			screen.set_course({"name": ["Shiverstone Peak", "Glacial Pass", "", "Aurora Highway"][n % 4], "picture": null, "map": course(), "best": 83.42 if n != 1 else -1.0})
+			screen.set_level(2)
+		"friends":
+			var rooms: Array = []
+			for k in 4:
+				rooms.append({"code": "ABC%d" % (k + 2), "host": NAMES[k + 1], "look": LOOKS[k], "course": ["Shiverstone Peak", "Glacial Pass", "Aurora Highway", ""][k], "players": k * 2 + 1, "max": 8, "racing": k == 1})
+			screen.set_rooms([rooms, null, []][n % 3])
+			screen.set_problem(["", "gone", "lost"][n % 3])
+		"keypad":
+			screen.open("code" if n == 0 else "name", "K7Q" if n == 0 else "WADDLESWORTH")
+			if n == 0:
+				screen._type("2")
+		"lobby":
+			var players: Array = []
+			for k in 8:
+				players.append({"name": NAMES[k], "look": LOOKS[k], "host": k == 0, "me": k == (0 if n == 0 else 2), "ready": k in [1, 2, 4, 7], "away": k == 5})
+			screen.set_room({"code": "K7Q2", "players": players, "host": n == 0, "open": true, "ready": n == 1, "racing": n == 2, "can_start": true, "course": "Shiverstone Peak", "level": 2})
+		"pause":
+			screen.set_state({"alone": n != 2, "grand_prix": n == 1, "swapped": n == 2})
+		"dialog":
+			screen.ask(["i_leave", "i_cup"])
+		"results":
+			var rows: Array = []
+			for k in 8:
+				rows.append({"name": NAMES[k], "look": LOOKS[k], "time": 81.37 + k * 1.93 if k < 7 else -1.0, "me": k == 2})
+			screen.set_results({"rows": rows, "alone": n == 0, "host": n != 2})
+		"grand_prix":
+			if n == 0:
+				var rows: Array = []
+				for k in 8:
+					rows.append({"name": NAMES[k], "look": LOOKS[k], "me": k == 2, "points": [10, 8, 6, 5, 4, 3, 2, 1][(k + 2) % 8], "total": 36 - k * 4, "was": (k + 1) % 8})
+				screen.set_standings({"race": 3, "races": 4, "rows": rows})
+			else:
+				var three: Array = []
+				for k in 3:
+					three.append({"name": NAMES[k], "look": LOOKS[k], "model": penguin(LOOKS[k], "cheer_stand")})
+				screen.set_podium(three)
 
 
 # ---------------------------------------------------------------- something to put behind

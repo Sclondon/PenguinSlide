@@ -153,7 +153,7 @@ static func write(on: CanvasItem, text: String, box: Rect2, tall: float, color :
 		return
 	var f := font()
 	var size := maxi(6, int(tall))
-	var least := maxi(6, int(tall * 0.62))
+	var least := maxi(6, int(tall * 0.5))
 	while size > least and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > box.size.x:
 		size -= 1
 	var shown := text

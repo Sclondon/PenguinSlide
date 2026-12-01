@@ -22,6 +22,9 @@ var snowy := false
 var snow_at := Vector3(0.5, 0.12, 0.8)
 var tilt := 0.0
 var u := 1.0
+## Called as paint.call(plate) after everything else, with the middle of the plate at zero.
+## (The draw signal comes before _draw, so it would be under the board.)
+var paint := Callable()
 
 var _bump := 0.0
 
@@ -74,3 +77,5 @@ func _draw() -> void:
 		var tall := size.y * number_size
 		tall *= minf(1.0, size.x * 0.8 / Kit.number_width(number, tall))
 		Kit.number(self, number, number_move * u, tall * (1.0 + 0.22 * sin(_bump * PI)))
+	if paint.is_valid():
+		paint.call(self)

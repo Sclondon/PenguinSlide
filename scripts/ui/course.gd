@@ -1,0 +1,153 @@
+extends "res://scripts/ui/screen.gd"
+## Picking a course and how fast the rivals are, for a race on your own.
+##
+## set_course({name, picture: Texture2D or null, map: a minimap course, best: seconds or -1}).
+## The caller answers stepped(-1 or 1) with another set_course(). set_level(1 to 3).
+
+const Sign := preload("res://scripts/ui/sign.gd")
+const Minimap := preload("res://scripts/ui/minimap.gd")
+const Levels := preload("res://scripts/ui/levels.gd")
+
+signal stepped(by: int)
+signal level_picked(level: int)
+signal play_pressed
+
+var leave: UiButton
+var name_sign: Sign
+var map: Minimap
+var best: Plate
+var levels: Levels
+var before: UiButton
+var after: UiButton
+var play: UiButton
+
+var _picture: Texture2D
+var _frame := Rect2()
+
+
+func build() -> void:
+	name_sign = Sign.new()
+	name_sign.art = "plate"
+	name_sign.cords = [0.2, 0.8]
+	name_sign.cord_up = 24.0
+	name_sign.text_size = 25.0
+	add_child(name_sign)
+	map = Minimap.new()
+	add_child(map)
+	best = Plate.new()
+	best.board = "row_b"
+	best.icon = "i_clock"
+	best.icon_x = 0.17
+	best.icon_size = 0.74
+	best.text_pad = Vector2(46, 12)
+	best.text_size = 23.0
+	add_child(best)
+	levels = Levels.new()
+	levels.picked.connect(func(now: int) -> void: level_picked.emit(now))
+	add_child(levels)
+	before = button("block_c", "", func() -> void: stepped.emit(-1))
+	before.paint = _paint_arrow.bind(true)
+	after = button("block_c", "", func() -> void: stepped.emit(1))
+	after.paint = _paint_arrow.bind(false)
+	play = button("play", "i_play", func() -> void: play_pressed.emit())
+	play.icon_size = 0.56
+	play.icon_move = Vector2(12, 0)
+	leave = back_button()
+	first = play
+
+
+static func paint_arrow(on: UiButton, flip: bool, points: float) -> void:
+	var side := on.size.y * 0.62
+	if flip:
+		on.draw_set_transform(on.size * 0.5 + Vector2(0.0, on.sink() * 3.0 * points), 0.0, Vector2(-1.0, 1.0))
+	Kit.fit(on, "i_next", Rect2(-side * 0.5, -side * 0.5 - 2.0 * points, side, side))
+	if flip:
+		on.draw_set_transform(on.size * 0.5)
+
+
+func _paint_arrow(on: UiButton, flip: bool) -> void:
+	paint_arrow(on, flip, u)
+
+
+func set_course(data: Dictionary) -> void:
+	name_sign.text = str(data.get("name", ""))
+	name_sign.visible = name_sign.text != ""
+	name_sign.queue_redraw()
+	_picture = data.get("picture")
+	map.set_course(data.get("map", {}))
+	map.queue_redraw()
+	var time := float(data.get("best", -1.0))
+	best.visible = time >= 0.0
+	best.set_text(Kit.clock(time))
+	queue_redraw()
+
+
+func set_level(now: int) -> void:
+	levels.set_level(now)
+
+
+func arrange() -> void:
+	var x := area.position.x
+	var y := area.position.y
+	place(leave, x, y, 72, 60)
+	if wide:
+		var tall := area.size.y
+		var left := area.size.x * 0.47
+		place(name_sign, x + 80, y + 8, left - 80, 54)
+		_frame = Rect2(x + 4, y + 72, left - 8, tall - 76)
+		var from := x + left + 14.0
+		var room := area.end.x - from
+		place(map, from, y + 2, room - 182.0, tall - 122.0)
+		place(best, area.end.x - 168, y + 12, 168, 50)
+		place(levels, area.end.x - 168, y + 72, 168, 62)
+		_play_row(from + (room - 352.0) * 0.5 if room > 352.0 else from, area.end.y - 100.0, minf(room, 352.0))
+	else:
+		place(name_sign, x + 82, y + 8, area.size.x - 82, 56)
+		var spare := clampf((area.size.y - 645.0) / 160.0, 0.0, 1.0)
+		var frame_y := y + 76.0 + spare * 14.0
+		_frame = Rect2(x + 4, frame_y, area.size.x - 8, 216.0 + spare * 60.0)
+		var low := _frame.end.y + 16.0 + spare * 14.0
+		var play_y := area.end.y - 112.0
+		var map_room := play_y - low - 10.0
+		place(map, x + 16, low, 140, minf(map_room, 220.0))
+		place(best, area.end.x - 180, low + 12, 176, 54)
+		place(levels, area.end.x - 180, low + 84, 176, 64)
+		_play_row(x, play_y, area.size.x)
+
+
+func _play_row(x: float, y: float, across: float) -> void:
+	var side := minf(72.0, across * 0.21)
+	var fish := across - side * 2.0 - 8.0
+	place(before, x, y + 16, side, 72)
+	place(play, x + side + 4, y, fish, 104)
+	place(after, x + across - side, y + 16, side, 72)
+
+
+func _draw() -> void:
+	var box := Rect2(_frame.position * u, _frame.size * u)
+	var edge := 16.0 * u
+	var inside := box.grow(-edge * 0.7)
+	if _picture != null:
+		var shape := _picture.get_size()
+		var k := minf(shape.x / inside.size.x, shape.y / inside.size.y)
+		var part := inside.size * k
+		draw_texture_rect_region(_picture, inside, Rect2((shape - part) * 0.5, part))
+	else:
+		# bare boards until there's a picture
+		var count := 5
+		var p: Array = Kit.Atlas.PIECES["wall_a"]
+		for k in count:
+			draw_texture_rect_region(Kit.PAGES[p[0]], Rect2(inside.position.x + inside.size.x * k / count, inside.position.y, inside.size.x / count + 0.5, inside.size.y),
+					Rect2(p[1], p[2], p[3], p[4]))
+		var side := minf(84.0 * u, inside.size.y * 0.5)
+		Kit.fit(self, "i_flag", Rect2(inside.get_center() - Vector2.ONE * side * 0.5, Vector2.ONE * side))
+	# four boards crossing at the corners
+	var wood := edge * 1.5
+	for right: bool in [false, true]:
+		draw_set_transform(Vector2(box.end.x - edge * 0.5 if right else box.position.x + edge * 0.5, box.get_center().y), PI * 0.5 + (0.012 if right else -0.01))
+		Kit.board(self, "shelf", Rect2(-box.size.y * 0.5 - 4.0 * u, -wood * 0.5, box.size.y + 8.0 * u, wood))
+	for low: bool in [false, true]:
+		draw_set_transform(Vector2(box.get_center().x, box.end.y - edge * 0.5 if low else box.position.y + edge * 0.5), 0.008 if low else -0.008)
+		Kit.board(self, "shelf", Rect2(-box.size.x * 0.5 - 5.0 * u, -wood * 0.5, box.size.x + 10.0 * u, wood))
+	draw_set_transform(Vector2.ZERO)
+	Kit.snow_on(self, box.position.x + box.size.x * 0.68, box.position.y + 1.0 * u, box.size.x * 0.45, u)

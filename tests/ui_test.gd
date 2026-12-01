@@ -123,6 +123,7 @@ func _run() -> void:
 	for what in MENUS:
 		if ResourceLoader.exists("res://scripts/ui/%s.gd" % what.split(":")[0]):
 			await _test_menu(what)
+	await _test_details()
 	await _test_layouts()
 	print("RESULT  %s" % ("all passed" if failed == 0 else "%d failed" % failed))
 	quit(failed)
@@ -369,6 +370,72 @@ func _test_menu(what: String) -> void:
 ## Presses that only change the screen itself, or choose what's already chosen.
 func _quiet(what: String, button: BaseButton) -> bool:
 	return button.has_meta("quiet") or button.is_picked()
+
+
+func tap(part: Control) -> void:
+	await touch(0, middle(part), true)
+	await touch(0, middle(part), false)
+
+
+## What the buttons say, where pressing them once isn't enough to tell.
+func _test_details() -> void:
+	await open("pause:1")
+	await tap(screen.leave)
+	check("pause: leaving a Grand Prix asks first", screen.dialog.visible and heard.is_empty() and buttons().size() == 2, str(heard))
+	await tap(screen.dialog.no)
+	check("pause: the cross goes back to the buttons", not screen.dialog.visible and heard.is_empty() and buttons().size() == 5, str(heard))
+	await tap(screen.leave)
+	await key(KEY_ESCAPE)
+	check("pause: Escape does the same, and doesn't unpause", not screen.dialog.visible and heard.is_empty(), str(heard))
+	await tap(screen.leave)
+	await tap(screen.dialog.yes)
+	check("pause: the tick leaves, once", names() == ["leave_pressed"], str(heard))
+	heard = []
+	await tap(screen.swap)
+	await tap(screen.swap)
+	check("pause: the switch says which way it is now", heard == [["swap_changed", true], ["swap_changed", false]], str(heard))
+
+	await open("keypad")
+	screen.open("code", "")
+	await frames()
+	heard = []
+	for code: Key in [KEY_K, KEY_7, KEY_X, KEY_BACKSPACE, KEY_Q, KEY_2]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.unicode = 0 if code == KEY_BACKSPACE else int(code)
+		event.pressed = true
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+		await frames(2)
+	await key(KEY_ENTER)
+	check("keypad: a real keyboard types, and Enter is the tick", heard == [["done", "K7Q2"]], str(heard))
+
+	await open("wardrobe")
+	var row: Array = screen._rows[1]["buttons"]
+	await tap(row[2]["button"])
+	await tap(row[2]["button"])
+	check("wardrobe: putting goggles on, then taking them off", heard.size() == 2 and heard[0][1]["head"] == "goggles" and heard[1][1]["head"] == ""
+			and heard[0][1]["body"] == "scarf", str(heard))
+	var before: float = screen.stage.model.rotation.y
+	var at := middle(screen.stage)
+	await touch(0, at, true)
+	for k in 5:
+		await move(0, at + Vector2(20 * k, 0))
+	await touch(0, at + Vector2(80, 0), false)
+	check("wardrobe: dragging turns the penguin", absf(screen.stage.model.rotation.y - before) > 0.2, str(screen.stage.model.rotation.y - before))
+
+	await open("lobby:1")
+	await tap(screen.ready_button)
+	check("lobby: pressing ready again takes it back", heard == [["ready_changed", false]], str(heard))
+	await open("lobby")
+	await tap(screen.door)
+	check("lobby: the door says what it should change to", heard == [["open_changed", false]], str(heard))
+	await open("friends")
+	await tap(screen._rows[2])
+	check("friends: a room gives its own code", heard == [["room_pressed", "ABC4"]], str(heard))
+	await open("course")
+	await tap(screen.levels._fish[2])
+	check("course: the third fish is level 3", heard == [["level_picked", 3]] and screen.levels.level == 3, str(heard))
 
 
 # ---------------------------------------------------------------- sizes
