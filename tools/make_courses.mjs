@@ -16,6 +16,11 @@ import { load, build, laps, rideLap, ride, arc, end, RAD, angle } from '../art/c
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const plans = load();
+// the stages the planner hasn't laid out (tools/make_more_courses.mjs), unless it now has
+if (!process.argv[2]) {
+  const more = JSON.parse(fs.readFileSync(path.join(here, 'more_courses.json'), 'utf8')).courses;
+  plans.courses.push(...more.filter(c => !plans.courses.some(p => p.id === c.id)));
+}
 const data = process.argv[2] ? { ...plans, ...JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) } : plans;
 if (data.numbers_extra) data.numbers = { ...plans.numbers, ...data.numbers_extra };
 const out = process.argv[3] || path.join(here, '../data/courses/courses.json');
