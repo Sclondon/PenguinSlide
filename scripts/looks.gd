@@ -12,6 +12,10 @@ const COLOURS: Array[String] = ["", "penguin_blue_1", "penguin_blue_2", "penguin
 ## Mesh names; "" is nothing.
 const HEADS: Array[String] = ["", "hat", "goggles", "earmuffs"]
 const BODIES: Array[String] = ["", "scarf", "jumper", "cape"]
+## The kinds of penguin. Ours is never written in an id; the others are a fifth number, as in
+## l_2_1_3_4. A copy from before there were kinds reads those as the plain penguin. Only add
+## to the end.
+const KINDS: Array[String] = ["ours", "emperor", "magellanic", "macaroni", "chinstrap"]
 const PLAIN := "l_0_0_0"
 ## The ids used before this, as [head, body]. The server still gives "classic" to anyone
 ## whose id it can't take, so every copy must read these the same way: always colour 0.
@@ -21,8 +25,16 @@ const OLD := {
 }
 
 
-static func make(colour: int, head: int, body: int) -> String:
-	return "l_%d_%d_%d" % [colour, head, body]
+static func make(colour: int, head: int, body: int, which := 0) -> String:
+	return "l_%d_%d_%d" % [colour, head, body] + ("_%d" % which if which > 0 else "")
+
+
+## Which of KINDS an id is: ours if it's old, or can't be read.
+static func kind(id: String) -> int:
+	var parts := id.split("_")
+	if parts.size() != 5 or parts[0] != "l" or parts[4].length() > 2 or not parts[4].is_valid_int():
+		return 0
+	return int(parts[4]) if int(parts[4]) > 0 and int(parts[4]) < KINDS.size() else 0
 
 
 ## [colour, head, body] for any id at all. One that can't be read is the plain penguin.
@@ -30,7 +42,7 @@ static func read(id: String) -> Array:
 	if OLD.has(id):
 		return [0, OLD[id][0], OLD[id][1]]
 	var parts := id.split("_")
-	if parts.size() != 4 or parts[0] != "l":
+	if (parts.size() != 4 and parts.size() != 5) or parts[0] != "l":
 		return [0, 0, 0]
 	var out: Array = []
 	var sizes := [COLOURS.size(), HEADS.size(), BODIES.size()]
@@ -45,7 +57,7 @@ static func read(id: String) -> Array:
 ## The same look as a tidy id.
 static func clean(id: String) -> String:
 	var look := read(id)
-	return make(look[0], look[1], look[2])
+	return make(look[0], look[1], look[2], kind(id))
 
 
 static func random() -> String:
@@ -61,14 +73,20 @@ static func from_save(id: String) -> String:
 
 static func with_colour(id: String, colour: int) -> String:
 	var look := read(id)
-	return make(clampi(colour, 0, COLOURS.size() - 1), look[1], look[2])
+	return make(clampi(colour, 0, COLOURS.size() - 1), look[1], look[2], kind(id))
 
 
 ## Puts a piece on, or takes it off if it is being worn. `group` is 1 (head) or 2 (body).
 static func toggled(id: String, group: int, piece: int) -> String:
 	var look := read(id)
 	look[group] = 0 if look[group] == piece else piece
-	return clean(make(look[0], look[1], look[2]))
+	return clean(make(look[0], look[1], look[2], kind(id)))
+
+
+## The same colour and clothes on another kind.
+static func with_kind(id: String, which: int) -> String:
+	var look := read(id)
+	return clean(make(look[0], look[1], look[2], which))
 
 
 ## Looks for `count` computer racers beside the players' looks in `taken`. Colours nobody has
@@ -79,17 +97,24 @@ static func for_bots(count: int, taken: Array) -> Array:
 	var times: Array = []
 	times.resize(COLOURS.size())
 	times.fill(0)
+	var kinds: Array = []
+	kinds.resize(KINDS.size())
+	kinds.fill(0)
 	for id: String in taken:
 		used[clean(id)] = true
+		kinds[kind(id)] += 1
 		times[read(id)[0]] += 1
 	var out: Array = []
 	for i in count:
 		var fewest: int = times.min()
 		var colours: Array = range(COLOURS.size()).filter(func(c: int) -> bool: return times[c] == fewest)
 		var colour: int = colours.pick_random()
+		var rarest: int = kinds.min()
+		var which: int = range(KINDS.size()).filter(func(k: int) -> bool: return kinds[k] == rarest).pick_random()
+		kinds[which] += 1
 		var id := ""
 		while id == "" or used.has(id):
-			id = make(colour, randi() % HEADS.size(), randi() % BODIES.size())
+			id = make(colour, randi() % HEADS.size(), randi() % BODIES.size(), which)
 		used[id] = true
 		times[colour] += 1
 		out.append(id)

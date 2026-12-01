@@ -40,9 +40,9 @@ CLOTHES = {
     "strap":  ((112, 176, 222), (112, 176, 222), 0.35, 2.4),
     "cape":   ((84, 150, 210), (116, 176, 222), 1.00, 2.0),
 }
-# The goggle lens has the face painted on it: was eye, charcoal, cream (by brightness). Its two thin
-# shine streaks are left out.
-LENS = [(12, 26, 66), (36, 102, 178), (146, 190, 224)]
+# The goggles' lens is plain glass: its colour at its foot, at its top, and in its glow and its two
+# thin streaks (by how much brighter they are than the glass round them)
+LENS = [(30, 88, 164), (64, 138, 206), (166, 208, 238)]
 
 # ---- the layouts: BODY_CELLS and CLOTH_CELLS in build_penguin.py (x, y, width, height, y up)
 BODY_CELLS = {"body": (0, 0, 364, 512), "flipper": (384, 0, 112, 160), "foot": (384, 160, 112, 176),
@@ -208,10 +208,11 @@ def clothes_ice(px):
         part = px[y:y + h, x:x + w].astype(float)
         light = part @ LUM
         if name == "lens":
-            tint = np.array([255, 176, 92]) / 255      # as lens_colour() in build_penguin.py mixes it
-            marks = [float(((np.array(c) / 255 * tint * 0.8 + tint * 0.2) * 255) @ LUM)
-                     for c in (BLACK, (84, 77, 82), CREAM)]
-            c = np.stack([np.interp(light, marks, [k[i] for k in LENS]) for i in range(3)], axis=2)
+            # the glass itself is one brightness along each row: the middle one of them
+            glass = np.median(light, axis=1)[:, None]
+            glow = np.clip((light - glass - 2) / 90, 0, 0.8)[..., None]
+            c = ramp([(0.0, LENS[0]), (1.0, LENS[1])], cell_uv(name, w, h)[1])
+            c = c * (1 - glow) + np.array(LENS[2]) * glow
         else:
             low, high, keep, soft = CLOTHES[name]
             v = cell_uv(name, w, h)[1]

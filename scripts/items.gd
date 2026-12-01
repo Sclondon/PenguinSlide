@@ -69,19 +69,23 @@ static func icon(id: String) -> Texture2D:
 
 
 ## What a penguin turned to ice is drawn with: two opaque materials, shared by all of them.
-static func ice(body: bool) -> Material:
-	if not _ice.has(body):
+## `kind` is another kind's file name ("" for ours): each body has its own picture.
+static func ice(body: bool, kind := "") -> Material:
+	var key := "body" + kind if body else "clothes"
+	if not _ice.has(key):
 		var material := StandardMaterial3D.new()
 		material.roughness = 0.3
 		material.metallic_specular = 0.5
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		var path := ICE_BODY if body else ICE_CLOTHES
+		var path := ICE_CLOTHES
+		if body:
+			path = ICE_BODY if kind == "" else "res://models/penguin/penguin_%s_ice.png" % kind
 		if ResourceLoader.exists(path):
 			material.albedo_texture = load(path)
 		else:
 			material.albedo_color = Color(0.5, 0.8, 0.95) if body else Color(0.68, 0.9, 1.0)
-		_ice[body] = material
-	return _ice[body]
+		_ice[key] = material
+	return _ice[key]
 
 
 static func number(id: String) -> int:

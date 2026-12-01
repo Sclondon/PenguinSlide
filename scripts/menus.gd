@@ -9,7 +9,7 @@ const Courses := preload("res://scripts/courses.gd")
 const Features := preload("res://scripts/features.gd")
 const Link := preload("res://scripts/ui_link.gd")
 const Look := preload("res://scripts/penguin_look.gd")
-const PenguinModel := preload("res://models/penguin/penguin.glb")
+const Looks := preload("res://scripts/looks.gd")
 const Kit := preload("res://scripts/ui/kit.gd")
 const Plate := preload("res://scripts/ui/plate.gd")
 const PushButton := preload("res://scripts/ui/button.gd")
@@ -204,8 +204,10 @@ func _fill_lobby(on: Control) -> void:
 ## The player's own penguin, as it's dressed now, on that screen's stage.
 func _dress(where: String) -> void:
 	var stage: Control = _page(where).stage
-	if not _penguins.has(where):
-		var model: Node3D = PenguinModel.instantiate()
+	var old: Dictionary = _penguins.get(where, {})
+	if old.is_empty() or Looks.kind(old["worn"]) != Looks.kind(main.skin):
+		# another kind is another model
+		var model: Node3D = Look.new_model(main.skin)
 		Look.prepare(model)
 		Look.dress_model(model, main.skin)
 		stage.set_model(model)

@@ -9,6 +9,7 @@ extends Control
 
 const Settings := preload("res://scripts/dev/dev_settings.gd")
 const Items := preload("res://scripts/items.gd")
+const Looks := preload("res://scripts/looks.gd")
 
 const TOOLS: Array[String] = ["Go to", "Me", "Item tools", "Dummies", "Time and race", "Numbers and lines", "Presets"]
 const BACK := Color(0.04, 0.14, 0.21, 0.9)
@@ -240,6 +241,11 @@ func _rows() -> Array:
 				out.append(["note", "These don't work during a race. Turn off “Race from the start” in Time and race."])
 			out.append(["buttons", 2, all])
 		"Me":
+			out.append(["note", "Kind of penguin (changing it starts again where you are)"])
+			var kinds: Array = []
+			for k in Looks.KINDS.size():
+				kinds.append([Looks.KINDS[k].capitalize(), d.set_kind.bind(k), Looks.kind(d.main.skin) == k, true])
+			out.append(["buttons", 2, kinds])
 			out.append(["note", "Pose. The game's own rules still apply: it may stand up or slip over again."])
 			out.append(["buttons", 3, [["Belly", d.pose.bind("belly"), false, true], ["Butt", d.pose.bind("butt"), false, true], ["On foot", d.pose.bind("foot"), false, true]]])
 			out.append(["note", "State. Small, ice and flashing end as usual, or with another tap."])

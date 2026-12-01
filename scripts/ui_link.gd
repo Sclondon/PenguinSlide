@@ -4,14 +4,15 @@ extends RefCounted
 const Looks := preload("res://scripts/looks.gd")
 
 
-## A look id as {kind, colour, head, body}. There's only one kind of penguin for now.
+## A look id as {kind, colour, head, body}.
 static func look_of(id: String) -> Dictionary:
 	var look := Looks.read(id)
-	return {"kind": "ours", "colour": look[0], "head": Looks.HEADS[look[1]], "body": Looks.BODIES[look[2]]}
+	return {"kind": Looks.KINDS[Looks.kind(id)], "colour": look[0], "head": Looks.HEADS[look[1]], "body": Looks.BODIES[look[2]]}
 
 
 static func id_of(look: Dictionary) -> String:
-	return Looks.make(int(look["colour"]), maxi(0, Looks.HEADS.find(look["head"])), maxi(0, Looks.BODIES.find(look["body"])))
+	return Looks.make(int(look["colour"]), maxi(0, Looks.HEADS.find(look["head"])), maxi(0, Looks.BODIES.find(look["body"])),
+			maxi(0, Looks.KINDS.find(look.get("kind", "ours"))))
 
 
 ## The minimap of a track or one of the old courses, as scripts/ui/minimap.gd takes it.

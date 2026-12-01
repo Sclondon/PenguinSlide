@@ -17,6 +17,17 @@ const ICE_RATE := 2.0
 const PEAKS_APART := 0.5
 ## A gentle wind for every course, until each has its own.
 static var wind: Dictionary = CourseWind.BREEZE.duplicate()
+## Everything that's different about each kind (in Looks.KINDS' order): its files' name, its
+## cloth's, how far below the body its tricks reach, and the line it leans round.
+const KINDS := [
+	{"file": "", "cloth": "first", "trick_reach": 0.28, "lean_axis": 0.250},
+	{"file": "emperor", "cloth": "emperor", "trick_reach": 0.38, "lean_axis": 0.268},
+	{"file": "magellanic", "cloth": "magellanic", "trick_reach": 0.28, "lean_axis": 0.325},
+	{"file": "macaroni", "cloth": "macaroni", "trick_reach": 0.32, "lean_axis": 0.233},
+	{"file": "chinstrap", "cloth": "chinstrap", "trick_reach": 0.28, "lean_axis": 0.308},
+]
+## The macaroni's crest, one for each kind of headwear. They wear the body's colours.
+const CRESTS: Array[StringName] = [&"crest", &"crest_tucked_hat", &"crest_tucked_band"]
 const COLOUR_PATH := "res://models/penguin/%s.png"
 ## From the capsule's centre to the middle of its round end.
 const CAPSULE_HALF := 0.25
@@ -129,7 +140,9 @@ var _hidden := false
 var _wobble_clock := 0.0
 const FLASH := preload("res://shaders/flash.gdshader")
 
+## By kind * 100 + colour.
 static var _colour_made := {}
+static var _clothes: Material
 ## The flashing version of each normal material (they share one program).
 static var _flash_made := {}
 var _label: Label3D
@@ -142,6 +155,16 @@ func setup(penguin: RigidBody3D) -> void:
 	body = penguin
 	pivot = body.get_node("MeshPivot")
 	model = body.get_node("MeshPivot/Model")
+	var kind := Looks.kind(body.skin)
+	if kind > 0:
+		var other := new_model(body.skin)
+		other.transform = model.transform
+		model.free()
+		other.name = "Model"
+		pivot.add_child(other)
+		model = other
+	trick_reach = KINDS[kind]["trick_reach"]
+	lean_axis = KINDS[kind]["lean_axis"]
 	spray = body.get_node("SnowSpray")
 	spray.mesh = _soft_quad()
 	spray.amount = 30
@@ -154,6 +177,27 @@ func setup(penguin: RigidBody3D) -> void:
 	anim.setup(model)
 	anim.play("stand")
 	face(body.face_dir)
+
+
+## A model of the kind of penguin a look is. dress_model() still has to dress it.
+static func new_model(id: String) -> Node3D:
+	var kind := Looks.kind(id)
+	var file: String = KINDS[kind]["file"]
+	var made: Node3D = (load("res://models/penguin/penguin%s.glb" % ("" if file == "" else "_" + file)) as PackedScene).instantiate()
+	made.set_meta(&"kind", kind)
+	return made
+
+
+static func kind_of(penguin_model: Node3D) -> int:
+	return int(penguin_model.get_meta(&"kind", 0))
+
+
+static func is_body(mesh: Node) -> bool:
+	return mesh.name == &"penguin" or CRESTS.has(mesh.name)
+
+
+static func ice_for(mesh: Node, kind: int) -> Material:
+	return Items.ice(is_body(mesh), KINDS[kind]["file"])
 
 
 ## Loops the clips (they come in without it).
@@ -182,7 +226,23 @@ static func load_colours() -> void:
 		_flash_for(_colour_made[k])
 	for mesh in meshes_of(sample):
 		_flash_for(mesh.mesh.surface_get_material(0))
+		if mesh.name == &"hat":
+			_clothes = mesh.mesh.surface_get_material(0)
 	sample.free()
+
+
+## The same for another kind, the first time one is dressed (before a race, or in the
+## wardrobe). Their models come without pictures: their clothes wear our clothes' material.
+static func _load_kind(kind: int) -> void:
+	if _colour_made.has(kind * 100):
+		return
+	var file := "penguin_" + str(KINDS[kind]["file"])
+	for k in Looks.COLOURS.size():
+		var material: BaseMaterial3D = _colour_made[0].duplicate()
+		material.albedo_texture = load(COLOUR_PATH % (file + Looks.COLOURS[k].trim_prefix("penguin")))
+		_colour_made[kind * 100 + k] = material
+		_flash_for(material)
+	_flash_for(Items.ice(true, KINDS[kind]["file"]))
 
 
 ## The flashing version of a normal material: the same picture and shine.
@@ -218,7 +278,7 @@ static func meshes_of(penguin_model: Node3D) -> Array[MeshInstance3D]:
 static func add_cloth(penguin_model: Node3D, id: String, main: bool, number := 0) -> SkeletonModifier3D:
 	if not cloth_on:
 		return null
-	var kind := ClothPieces.of("first")
+	var kind := ClothPieces.of(KINDS[kind_of(penguin_model)]["cloth"])
 	var made: SkeletonModifier3D = Cloth.new()
 	penguin_model.get_node("penguin_rig/Skeleton3D").add_child(made)
 	made.setup(kind["table"], kind["shapes"], kind["feet"], main, number)
@@ -230,7 +290,11 @@ static func add_cloth(penguin_model: Node3D, id: String, main: bool, number := 0
 static func wear_cloth(made: SkeletonModifier3D, id: String) -> void:
 	if made != null:
 		var look := Looks.read(id)
-		made.wear([Looks.HEADS[look[1]], Looks.BODIES[look[2]]])
+		var worn: Array = [Looks.HEADS[look[1]], Looks.BODIES[look[2]]]
+		# only the loose crest moves, never a tucked one
+		if look[1] == 0 and made.get_parent().has_node("crest"):
+			worn.append("crest")
+		made.wear(worn)
 		made.reset()
 
 
@@ -253,7 +317,17 @@ static func dress_model(penguin_model: Node3D, id: String) -> void:
 	load_colours()
 	var look := Looks.read(id)
 	var skeleton := penguin_model.get_node("penguin_rig/Skeleton3D")
-	skeleton.get_node("penguin").set_surface_override_material(0, _colour_made[look[0]])
+	var kind := kind_of(penguin_model)
+	if kind == 0:
+		skeleton.get_node("penguin").set_surface_override_material(0, _colour_made[look[0]])
+	else:
+		_load_kind(kind)
+		for mesh in meshes_of(penguin_model):
+			mesh.set_surface_override_material(0, _colour_made[kind * 100 + look[0]] if is_body(mesh) else _clothes)
+	if skeleton.has_node("crest"):
+		skeleton.get_node("crest").visible = look[1] == 0
+		skeleton.get_node("crest_tucked_hat").visible = Looks.HEADS[look[1]] == "hat"
+		skeleton.get_node("crest_tucked_band").visible = Looks.HEADS[look[1]] in ["goggles", "earmuffs"]
 	for piece in Looks.HEADS:
 		if piece != "":
 			skeleton.get_node(piece).visible = piece == Looks.HEADS[look[1]]
@@ -557,9 +631,9 @@ func _wear() -> void:
 		for mesh: MeshInstance3D in meshes:
 			match want:
 				"ice":
-					mesh.material_override = Items.ice(mesh.name == &"penguin")
+					mesh.material_override = ice_for(mesh, kind_of(model))
 				"ice_flash":
-					mesh.material_override = _flash_for(Items.ice(mesh.name == &"penguin"))
+					mesh.material_override = _flash_for(ice_for(mesh, kind_of(model)))
 				"flash":
 					mesh.material_override = flash_material(mesh)
 				_:

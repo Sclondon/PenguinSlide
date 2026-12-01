@@ -319,6 +319,15 @@ func place(r: Dictionary, piece: int, s: float, lat: float, speed: float) -> voi
 
 # ---------------------------------------------------------------- the player
 
+## Starts again where you are as another kind of penguin, in the same colour and clothes.
+func set_kind(which: int) -> void:
+	var r := mine()
+	if not r.is_empty() and not from_start and r["at"].launch < 0:
+		last_go = [r["at"].piece, r["at"].s, r["at"].lat, r["node"].get_speed()]
+	main.set_skin(Look.Looks.with_kind(main.skin, which))
+	begin()
+
+
 func pose(which: String) -> void:
 	var node: RigidBody3D = mine()["node"]
 	match which:

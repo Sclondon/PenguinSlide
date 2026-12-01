@@ -1,9 +1,11 @@
 """Builds the player penguin and its six pieces of clothing (design: art/concepts/04_penguin.jpg,
 without the white line round the back of the head).
 
-    blender -b --factory-startup --python tools/build_penguin.py [-- --check]
+    blender -b --factory-startup --python tools/build_penguin.py [-- --kind=first] [--check]
 
-Saves tools/penguin.blend (the textures are packed in it) and models/penguin/penguin.glb.
+Saves tools/penguin.blend (the textures are packed in it) and models/penguin/penguin.glb. The
+other kinds (penguin_kinds.py) save penguin_<kind>.blend and penguin_<kind>.glb, which has no
+pictures in it: the game puts on make_penguin_kinds.py's body textures and our clothes' one.
 --check also poses every clip and prints the gaps between body, flippers and clothes.
 
 Shapes are given in the sheet's own pixels: x to the penguin's right, f forward, y DOWN the
@@ -28,8 +30,82 @@ SEG = 28
 TEX = 512
 
 
-def P(x, f, y):
+def plain(x, f, y):
     return Vector((x * S, f * S, (522.0 - y) * S + GROUND))
+
+
+def steady(keys):
+    """A smooth curve through (y, value) that never turns back, straight beyond its ends. Gives
+    the value and its slope. Its slopes are weighted as Fritsch and Butland do."""
+    keys = sorted(keys)
+    xs, vs = [float(k[0]) for k in keys], [float(k[1]) for k in keys]
+    h = [b - a for a, b in zip(xs, xs[1:])]
+    d = [(b - a) / c for a, b, c in zip(vs, vs[1:], h)]
+    m = [d[0]]
+    for k in range(1, len(d)):
+        if d[k - 1] * d[k] <= 0:
+            m.append(0.0)
+        else:
+            w1, w2 = 2 * h[k] + h[k - 1], h[k] + 2 * h[k - 1]
+            m.append((w1 + w2) / (w1 / d[k - 1] + w2 / d[k]))
+    m.append(d[-1])
+
+    def at(x):
+        if x <= xs[0]:
+            return vs[0] + (x - xs[0]) * m[0], m[0]
+        if x >= xs[-1]:
+            return vs[-1] + (x - xs[-1]) * m[-1], m[-1]
+        i = int(np.searchsorted(xs, x, side="right")) - 1
+        u = (x - xs[i]) / h[i]
+        v = ((2 * u ** 3 - 3 * u * u + 1) * vs[i] + (u ** 3 - 2 * u * u + u) * h[i] * m[i]
+             + (3 * u * u - 2 * u ** 3) * vs[i + 1] + (u ** 3 - u * u) * h[i] * m[i + 1])
+        s = ((6 * u * u - 6 * u) * (vs[i] - vs[i + 1]) / h[i]
+             + (3 * u * u - 4 * u + 1) * m[i] + (3 * u * u - 2 * u) * m[i + 1])
+        return v, s
+    return at
+
+
+def warp(x, f, y):
+    """Where a point of the first penguin's sheet is on this kind's. One map for everything
+    (body, clothes, bones, cloth.gd's capsules): it never folds, so what is outside the body
+    stays outside it. It only moves heights, and widths and depths at each height."""
+    if MAP is None:
+        return x, f, y
+    heights, wide, deep = MAP
+    return x * max(0.3, wide(y)[0]), f * max(0.3, deep(y)[0]), heights(y)[0]
+
+
+def P(x, f, y):
+    return plain(*warp(x, f, y))
+
+
+def unwarp_height(new):
+    lo, hi = -600.0, 900.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if MAP[0](mid)[0] < new:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def sheet(p):
+    """The point of the first penguin's sheet that P() puts at p."""
+    x, f, y = p.x / S, p.y / S, 522 - (p.z - GROUND) / S
+    if MAP is None:
+        return x, f, y
+    y = unwarp_height(y)
+    return x / max(0.3, MAP[1](y)[0]), f / max(0.3, MAP[2](y)[0]), y
+
+
+def carried(point, loc):
+    """A move in metres that starts at a point of the sheet, as this kind's body makes it: to
+    the same place on the body, so the clips' reaches and lifts fit every shape."""
+    if MAP is None or loc is None:
+        return loc
+    x, f, y = point
+    return P(x + loc[0] / S, f + loc[1] / S, y - loc[2] / S) - P(x, f, y)
 
 
 def smooth(a, b, v):
@@ -69,6 +145,69 @@ FIRST = {
     "flipper_tip": (170, -20, 410),
     "nape": [(385, 0.0), (345, 0.18), (310, 0.45), (278, 0.60), (250, 0.66), (225, 0.66), (205, 0.57),
         (185, 0.43), (165, 0.25), (145, 0.0)],
+    # (y, how far round (degrees) and up and down it spreads, how far it is pulled out, down, and in)
+    "tail": {"y": 440, "wide": 21.0, "above": 23.0, "below": 16.0, "out": 54, "drop": 3, "pinch": 0.25,
+             "share": (28.4, 31.0, 21.6)},      # the same, for how much of the skin goes with the tail bone
+    # (forward, half width, up, down, y) for each ring, then the tip
+    "beak": [(92, 27.5, 18.5, 19, 201), (106, 26.5, 18, 17.5, 201.6), (120, 21.5, 14.5, 13.5, 202.2),
+             (133, 14.5, 9.5, 8.5, 201 + 3 * 0.6), (143, 7, 5, 4.5, 203.4)],
+    "beak_tip": (0, 148.5, 204.5),
+    "beak_point": (1, 1),       # how pointed its top and its underside are from the front: 1 is round
+    # where they are (degrees round, y), half width and height, (size, off the skin) of each ring, the top
+    "eyes": {"at": (31.2, 181), "size": (10.8, 15.8), "rings": [(1.0, -1.5), (1.0, 1.0), (0.72, 3.4)], "top": 4.6},
+    # where they stand, how big, how far they turn out. The outline is (out, forward, how much of a dip
+    # between two toes it is) from the heel round the outer side to the middle toe; the inner side
+    # mirrors it. The ankle is an oval: its middle (out, forward), half its width and length. Then
+    # how thick the toes are, how high the foot has risen at the ankle, and how far up it goes
+    # into the body.
+    "feet": {"at": (52, 1), "size": 1, "turn": 31,
+             "outline": [(0, -36, 0), (13, -32.5, 0), (22, -21.5, 0), (25.5, -2, 0), (31, 30, 0), (37, 48, 0),
+                         (39.5, 59.5, 0), (36.5, 68.5, 0), (29, 70.5, 0), (22.5, 66, 0.3), (18.5, 59.5, 1.0), (14.5, 69.5, 0.3),
+                         (8.5, 78.5, 0), (0, 81.5, 0)],
+             "ankle": (-0.5, -8.5, 22.5, 25.5), "toe": 20, "rise": 46, "top": 68,
+             "held": (0.08, 0.5, 1.0)},     # how much the body carries the top three rings
+    # the underside: (out, forward) of each leg, how far its soft swelling goes down and how wide it
+    # is, and how far the middle between them is raised and how wide that is
+    "legs": {"at": (48, -6), "down": 0.8, "wide": 27, "notch": 0.0, "notch_wide": 18},
+    # the cream front: (theta, y) down one side, from under the beak, up beside the dark forehead,
+    # over the eye patch, and down the belly.
+    "face": [(0, 207), (8.5, 200), (10, 185), (11, 168), (12.5, 152), (16, 137), (23, 123), (34, 111.5),
+             (48, 105.5), (62, 107), (73, 115), (78.5, 129), (78, 150), (75.5, 172), (71, 197),
+             (64, 221), (57.5, 243), (55.5, 260), (57.5, 284), (62, 315), (65.5, 352), (66.5, 390),
+             (64, 424), (55, 452), (36, 468), (16, 474), (0, 475)],
+    # The cream underneath, as it slides on the sheet: (degrees round, y) along the edge of the dark.
+    # One smooth curve: it leaves the belly's side edge the way that edge is going, turns on the
+    # flank, goes round outside the foot and up to an arch below the tail. Only ours uses it.
+    "under": [(63.6, 424), (63.1, 428), (62.2, 432), (61.4, 436), (61.0, 440), (61.2, 444.5), (62.4, 449.5), (65, 455),
+              (69.5, 460.4), (76, 465), (84.5, 468.6), (95, 471), (107, 472), (120, 471.9), (134, 470.8), (149, 469.3),
+              (165, 468), (180, 467.6)],
+    # the other clothes. Where a pair is (y, more), the second is how much lower it is in front
+    # than at the sides (the hat's and the jumper's collar's, and the scarf's)
+    "scarf_wrap": {"y": (236, 14), "tall": 0.92, "rolls": [(0, -3), (24, -3), (30, 8), (27, 19), (15, 24), (2, 18),
+                                                           (-12, 25), (-26, 20), (-31, 8), (-24, -3)]},
+    "hat": {"up": 0, "low": (155, -9), "crown": [(99, 138), (105, 112), (104, 96), (96, 78), (79, 60), (51, 45)], "top": 39.0,
+            "brim": [(2, -2), (6, 8), (1, 17), (-18, 21), (-37, 22), (-42, 14), (-38, 5), (-18, 3)],
+            "stem": [50, 42, 34, 24], "bobble": (30, 30, 29)},
+    "goggles": {"half": [(0, 138), (34, 136), (66, 137), (84, 143), (91, 158), (91, 180), (86, 200), (72, 211), (48, 213),
+                         (34, 206), (22, 190), (0, 181)], "up": 0.0, "curve": 112.0, "strap": 171},
+    "jumper": {"hem": (430, 17), "top": 258, "off": 9,
+               "collar": [(262, 18, 0.80), (245, 24, 0.86), (226, 20, 0.93), (221, 10, 0.97), (230, -3, 1.0)]},
+    "earmuffs": {"band": (114, 112, 186), "puff": (126, -4, 163), "puff_size": (33, 44, 46)},
+    "cape_band": {"y": (244, 22), "knot": (267, 11)},
+    # cloth.gd's capsules, as in cloth_pieces.gd: (bone, a, radius, b, radius, the bone for b)
+    "capsules": {
+        "body": ("body", (0.0, -0.137, 0.0), 0.469, (0.0, 0.133, 0.0), 0.443, None),
+        "chest": ("neck", (0.0, 0.133, 0.0), 0.439, (0.0, 0.377, 0.0), 0.398, None),
+        "nape": ("nape", (0.0, 0.276, 0.083), 0.308, (0.0, 0.490, 0.083), 0.293, None),
+        "back": ("body", (0.0, 0.00, 0.15), 0.33, (0.0, 0.40, 0.11), 0.30, "nape"),
+        "rump": ("body", (0.0, -0.200, 0.360), 0.170, (0.0, -0.460, 0.360), 0.170, None),
+        "hips": ("body", (-0.16, -0.260, 0.290), 0.230, (0.16, -0.260, 0.290), 0.230, None),
+        "tail": ("tail", (-0.06, -0.350, 0.530), 0.145, (0.06, -0.350, 0.530), 0.145, None),
+        "flipper_l": ("flipper_l", (-0.413, 0.238, 0.060), 0.098, (-0.612, -0.186, 0.075), 0.075, None),
+        "flipper_r": ("flipper_r", (0.413, 0.238, 0.060), 0.098, (0.612, -0.186, 0.075), 0.075, None),
+        "foot_l": ("foot_l", (-0.218, -0.617, 0.030), 0.098, (-0.300, -0.655, -0.188), 0.083, None),
+        "foot_r": ("foot_r", (0.218, -0.617, 0.030), 0.098, (0.300, -0.655, -0.188), 0.083, None),
+    },
     "bones": {   # head (x, f, y), tail, parent
     "root": ((0, 0, 522 + GROUND / S), (0, 0, 522 + GROUND / S - 40), None),
     "body": ((0, 0, 400), (0, 0, 330), "root"),
@@ -93,7 +232,14 @@ FIRST = {
     "cape_back": [118, 125, 131, 135, 141, 160, 186, 200],
     "cape_edge": [62, 64, 76, 80, 82, 84, 88, 92],
 }
-KIND = FIRST
+KIND_ID = next((a[7:] for a in sys.argv if a.startswith("--kind=")), "first")
+KIND, MAP, PAINT = FIRST, None, None
+if KIND_ID != "first":
+    sys.path.insert(0, HERE)
+    import penguin_kinds as PAINT
+    # (its map, and everything the sheet gives in its own pixels, come from fit())
+    MAP, KIND = PAINT.fit(KIND_ID, FIRST, steady, spline)
+FILE = "penguin" if KIND_ID == "first" else "penguin_" + KIND_ID
 
 # ------------------------------------------------------------------ the body's surface
 
@@ -102,6 +248,21 @@ PROFILE = spline(KIND["profile"])
 ARC = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(PROFILE, axis=0).T))])
 ARC /= ARC[-1]
 YS = np.minimum.accumulate(PROFILE[:, 1])
+
+
+# How far up the body each height is in its texture. A kind whose base has changed shape keeps the
+# numbers it was painted with, so nothing above the base moves.
+_UV = spline(KIND.get("profile_paint", KIND["profile"]))
+UV_ARC = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(_UV, axis=0).T))])
+UV_ARC /= UV_ARC[-1]
+UV_YS = np.minimum.accumulate(_UV[:, 1])
+
+
+def painted(a):
+    """The v of the body's texture for a place along its outline."""
+    if "profile_paint" not in KIND:
+        return a
+    return 0.0 if a <= 0 else 1.0 if a >= 1 else float(np.interp(-at_arc(a)[1], -UV_YS, UV_ARC))
 
 
 def arc_of(y):
@@ -118,8 +279,16 @@ def skin_arc(theta, a):
     t = math.radians(theta)
     x, f = r * math.sin(t), r * math.cos(t)
     off = abs((theta - 180 + 180) % 360 - 180) if theta >= 0 else abs(abs(theta) - 180)
-    w = math.exp(-(off / 21.0) ** 2) * math.exp(-((y - 440) / (23.0 if y < 440 else 16.0)) ** 2)
-    return np.array([x * (1 - 0.25 * w), f - 54 * w, y + 3 * w])
+    k = KIND["tail"]
+    w = math.exp(-(off / k["wide"]) ** 2) * math.exp(-((y - k["y"]) / (k["above"] if y < k["y"] else k["below"])) ** 2)
+    q = np.array([x * (1 - k["pinch"] * w), f - k["out"] * w, y + k["drop"] * w])
+    if y > 452:
+        # the legs' soft swellings under the body
+        g = KIND["legs"]
+        low = smooth(452, 482, y)
+        near = math.exp(-((abs(x) - g["at"][0]) ** 2 + (f - g["at"][1]) ** 2) / g["wide"] ** 2)
+        q[2] += low * (g["down"] * near - g["notch"] * math.exp(-(x / g["notch_wide"]) ** 2))
+    return q
 
 
 def skin(theta, y, d=0.0):
@@ -148,14 +317,16 @@ def tail_share(theta, y):
     """1 at the tail's tip, fading out over the rump: wider than the tail skin_arc() pulls out,
     so that it folds without a crease."""
     off = abs((theta + 180) % 360 - 180)
-    return math.exp(-((180 - off) / 28.4) ** 2) * math.exp(-((y - 440) / (31.0 if y < 440 else 21.6)) ** 2)
+    at, (wide, above, below) = KIND["tail"]["y"], KIND["tail"]["share"]
+    return math.exp(-((180 - off) / wide) ** 2) * math.exp(-((y - at) / (above if y < at else below)) ** 2)
 
 
 def tail_only(theta, y):
     """As tail_share, but no wider than the tail itself: the rump beside it stays where it is, so
     it has no dents when the tail is folded back."""
     off = abs((theta + 180) % 360 - 180)
-    out = math.exp(-((180 - off) / 21.0) ** 2) * math.exp(-((y - 440) / (23.0 if y < 440 else 16.0)) ** 2)
+    k = KIND["tail"]
+    out = math.exp(-((180 - off) / k["wide"]) ** 2) * math.exp(-((y - k["y"]) / (k["above"] if y < k["y"] else k["below"])) ** 2)
     return smooth(TAIL_FROM, TAIL_TO, out)
 
 
@@ -198,6 +369,7 @@ CLOTH_CELLS = {"jumper": (0, 0, 256, 208), "sleeve": (256, 0, 128, 128), "scarf"
                "puff": (384, 0, 128, 128), "band": (384, 128, 128, 32), "lens": (384, 160, 128, 128),
                "frame": (384, 288, 128, 32), "strap": (384, 320, 128, 80), "cape": (384, 400, 128, 112),
                "brim": (0, 464, 384, 48)}
+BODY_CELLS = {**BODY_CELLS, **KIND.get("cells", {})}
 CELLS = {**BODY_CELLS, **CLOTH_CELLS}
 BACK_GUARD, FRONT_GUARD = (364, 384), (496, 512)
 
@@ -229,16 +401,26 @@ BLACK = np.array([24, 21, 23]) / 255
 RED = np.array([196, 40, 48]) / 255
 YELLOW = np.array([247, 190, 52]) / 255
 ORANGE = np.array([255, 122, 20]) / 255
+LENS_LOW, LENS_HIGH = np.array([196, 92, 30]) / 255, np.array([244, 158, 66]) / 255
 GREEN = np.array([62, 152, 74]) / 255
 PURPLE = np.array([152, 98, 218]) / 255
 BLUE = np.array([38, 96, 214]) / 255
 
-# The cream front: (theta, y) down one side, from under the beak, up beside the dark
-# forehead, over the eye patch, and down the belly. The other side mirrors it.
-PATCH = spline([(0, 207), (8.5, 200), (10, 185), (11, 168), (12.5, 152), (16, 137), (23, 123), (34, 111.5),
-                (48, 105.5), (62, 107), (73, 115), (78.5, 129), (78, 150), (75.5, 172), (71, 197),
-                (64, 221), (57.5, 243), (55.5, 260), (57.5, 284), (62, 315), (65.5, 352), (66.5, 390),
-                (64, 424), (55, 452), (36, 468), (16, 474), (0, 475)], per=8)
+PATCH = spline(KIND["face"], per=8)
+
+
+# closed round everything below it, starting from inside the belly's own patch
+UNDER = np.vstack([spline(KIND["under"], per=8), [(185, 467.6), (185, 520), (-5, 520), (-5, 424)]])
+
+
+def within(line, theta, y):
+    inside, j = np.zeros(theta.shape, bool), len(line) - 1
+    for i in range(len(line)):
+        (xi, yi), (xj, yj) = line[i], line[j]
+        if yi != yj:
+            inside ^= ((yi > y) != (yj > y)) & (theta < (xj - xi) * (y - yi) / (yj - yi) + xi)
+        j = i
+    return inside
 
 
 def in_patch(theta, y):
@@ -256,7 +438,7 @@ def in_patch(theta, y):
 def body_colour(theta, y):
     """The body's paint at theta 0..180 and sheet height y (arrays)."""
     theta, k = np.abs(theta), None
-    cream = in_patch(theta, y) | (y > 480.5)
+    cream = in_patch(theta, y) | within(UNDER, theta, y)
     low = np.clip((y - 330) / 150, 0, 1)
     top = np.clip((200 - y) / 115, 0, 1)
     dark = CHARCOAL * (1.0 + 0.10 * top - 0.10 * low)[..., None]
@@ -290,29 +472,36 @@ def knit(u, v, ribs, rows, base):
 
 
 def lens_colour(u, v):
+    """Tinted glass, lighter toward the top, with a soft glow in each half and two thin streaks.
+    There is no face on it: every kind wears the same one."""
     x, y = (u - 0.5) * 200, 218 - v * 94
-    theta = np.degrees(np.arcsin(np.clip(x / 104, -1, 1)))
-    c = body_colour(theta, y)
-    eye = ((np.abs(x) - 53) / 10.5) ** 2 + ((y - 181) / 16) ** 2 < 1
-    c = np.where(eye[..., None], BLACK, c)
-    tint = np.array([255, 176, 92]) / 255
-    c = c * tint * 0.80 + tint * 0.20
+    up = np.clip(v, 0, 1)[..., None]
+    c = LENS_LOW * (1 - up) + LENS_HIGH * up
+    glow = np.exp(-((np.abs(x) - 50) / 26) ** 2 - ((y - 166) / 15) ** 2)[..., None] * 0.30
+    c = c * (1 - glow) + np.array([255, 226, 160]) / 255 * glow
     shine = ((np.abs(x + 0.5 * y - 152) < 5) | (np.abs(x + 0.5 * y - 137) < 2.2)) & (y < 168) & (y > 142)
     return np.where(shine[..., None], c * 0.4 + 0.6, c)
 
 
+def foot_shade(u, v):
+    """Soft dips between the toes, lighter toes, and a little darker up at the ankle."""
+    dip = sum(np.exp(-((u - 0.5 - side * 0.20 * (0.45 + 0.55 * v)) / 0.032) ** 2) for side in (-1, 1)) * np.clip((v - 0.42) / 0.40, 0, 1)
+    toes = np.clip((v - 0.70) / 0.2, 0, 1)
+    ankle = np.exp(-((v - 0.26) / 0.16) ** 2 - ((u - 0.48) / 0.26) ** 2)
+    return 0.99 + 0.035 * toes - 0.13 * dip - 0.05 * ankle
+
+
 def paint_cell(name, u, v):
     one = np.ones(u.shape)
+    if PAINT and name in BODY_CELLS:
+        return PAINT.paint(KIND_ID, 0, name, u, v, UV_ARC, UV_YS)
     if name == "body":
         a = np.clip(v, 0, 1)
         return body_colour(np.clip(u, 0, 1) * 180, np.interp(a, ARC, YS))
     if name == "flipper":   # v from the shoulder to the tip
         return CHARCOAL * (1.0 - 0.10 * v + 0.10 * v * v)[..., None]
     if name == "foot":      # seen from above, toes at v = 1
-        web = np.zeros(u.shape)
-        for toe in (-0.21, 0.21):
-            web += np.exp(-((u - 0.5 - toe * (0.35 + 0.65 * v)) / 0.035) ** 2) * np.clip((v - 0.35) / 0.4, 0, 1)
-        return CORAL * (0.97 + 0.05 * v - 0.06 * web)[..., None]
+        return CORAL * foot_shade(u, v)[..., None]
     if name == "beak":      # from the side, tip at u = 1
         line = np.exp(-((v - 0.47 + 0.05 * u) / 0.035) ** 2)
         return CORAL * (1.02 - 0.10 * (v < 0.47 - 0.05 * u) - 0.35 * line)[..., None]
@@ -528,8 +717,8 @@ def flipper_weight(side, idx):
 
 
 def finer_rump(b, arcs, weigh, rows=(1, 8), cols=(10, 18)):
-    """Cuts each face of the torso's grid about the tail in four. A face beside them takes the
-    new point on its edge too, so there are no gaps."""
+    """Cuts each face of the torso's grid about the tail, and in the bottom two rows, in four. A
+    face beside them takes the new point on its edge too, so there are no gaps."""
     v0, f0 = b._v, b._f
     made = {}
 
@@ -545,10 +734,12 @@ def finer_rump(b, arcs, weigh, rows=(1, 8), cols=(10, 18)):
         return made[key]
 
     def at(i2, j2):
-        return uv("body", half_u(j2 / 2, SEG), (arcs[i2 // 2] + arcs[(i2 + 1) // 2]) / 2)
-    inside = lambda i, j: rows[0] <= i < rows[1] and cols[0] <= j < cols[1]
-    for i in range(*rows):
-        for j in range(*cols):
+        return uv("body", half_u(j2 / 2, SEG), (painted(arcs[i2 // 2]) + painted(arcs[(i2 + 1) // 2])) / 2)
+    inside = lambda i, j: (rows[0] <= i < rows[1] and cols[0] <= j % SEG < cols[1]) or 0 <= i < 2
+    for i in range(0, rows[1]):
+        for j in range(SEG):
+            if not inside(i, j):
+                continue
             quads = [[(2 * i + a + da, 2 * j + c + dc) for da, dc in ((0, 0), (0, 1), (1, 1), (1, 0))]
                      for a in (0, 1) for c in (0, 1)]
             for n, q in enumerate(quads):
@@ -557,8 +748,16 @@ def finer_rump(b, arcs, weigh, rows=(1, 8), cols=(10, 18)):
                     b.f[f0 + i * SEG + j], b.uv[f0 + i * SEG + j] = ids, uvs
                 else:
                     b.face(ids, uvs)
-    for i in range(rows[0] - 1, rows[1] + 1):
-        for j in range(cols[0] - 1, cols[1] + 1):
+    # the fan at the bottom takes the new points too
+    fan = f0 + (len(arcs) - 1) * SEG
+    for j in range(SEG):
+        face, around = b.f[fan + j], b.uv[fan + j]
+        ends = [point(0, 2 * j), point(0, 2 * j + 2)]
+        k = next(k for k in range(3) if {face[k], face[(k + 1) % 3]} == set(ends))
+        face.insert(k + 1, point(0, 2 * j + 1))
+        around.insert(k + 1, at(0, 2 * j + 1))
+    for i in range(1, rows[1] + 1):
+        for j in range(SEG):
             if inside(i, j):
                 continue
             ring = [(0, 0), (0, 1), (0, 2), (1, 2), (2, 2), (2, 1), (2, 0), (1, 0)]
@@ -580,7 +779,7 @@ def build_body(draft=False):
     full = [0.0] + arcs + [1.0]
     b.begin()
     weigh = by_height if draft else by_height_smooth
-    b.grid(rows, weigh, lambda i, j: uv("body", half_u(j, SEG), full[i + 1]),
+    b.grid(rows, weigh, lambda i, j: uv("body", half_u(j, SEG), painted(full[i + 1])),
            start=np.array([0, 0, 488.0]), finish=np.array([0, 0, 85.0]))
     if not draft:
         finer_rump(b, arcs, weigh)
@@ -593,56 +792,83 @@ def build_body(draft=False):
                lambda i, j: uv("flipper", half_u(j, n), min(max(i, 0) / len(idx), 1)),
                finish=np.array([FLIPPER_TIP[0] * side, FLIPPER_TIP[1], FLIPPER_TIP[2]], float))
         b.end("flipper_" + tag)
-    # feet: one outline, stacked in rings from the sole up to the ankle inside the body
-    half = [(0, 80), (10, 76), (16, 65), (24, 73), (34, 72), (42, 60), (42, 36), (36, 8), (29, -16), (19, -33)]
-    outline = half + [(0, -38)] + [(-x, v) for x, v in half[:0:-1]]
+    # feet: the outline, rounded up from the sole over three plump toes, and then in to the ankle
+    ft = KIND["feet"]
+    half = ft["outline"]
+    outline = half + [(-u, v, dip) for u, v, dip in half[-2:0:-1]]
+    count = len(outline)
+    flat = np.array([q[:2] for q in outline], float)
+    dips = np.array([q[2] for q in outline], float)
+    along = np.roll(flat, -1, axis=0) - np.roll(flat, 1, axis=0)
+    inward = np.stack([-along[:, 1], along[:, 0]], axis=1) / np.linalg.norm(along, axis=1)[:, None]
+    au, av, aw, al = ft["ankle"]
+    # each point goes in to the place on the ankle that faces it
+    turn = np.arctan2(flat[:, 0] - au, -(flat[:, 1] - av))
+    ankle = np.stack([au + aw * np.sin(turn), av - al * np.cos(turn)], axis=1)
+    toe, rise, top = ft["toe"], ft["rise"], ft["top"]
+    front = np.array([smooth(8, 56, v) for v in flat[:, 1]])        # 1 at the toes, 0 at the heel
+    rings = [(flat + inward * 4.5, np.zeros(count)),
+             (flat, toe * (0.34 - 0.04 * dips)),
+             (flat + inward * (0.4 + 3.0 * front)[:, None], toe * (0.80 - 0.14 * dips)),
+             (flat + (ankle - flat) * 0.22, toe * (1.08 - 0.26 * dips) + (rise - toe) * 0.09),
+             (flat + (ankle - flat) * 0.58, toe * (1.0 - 0.10 * dips) + (rise - toe) * 0.45),
+             (ankle, np.full(count, float(rise))),
+             (np.array([au, av]) + (ankle - [au, av]) * 0.96, np.full(count, float(top)))]
     for side, tag in ((1, "r"), (-1, "l")):
-        yaw = math.radians(20) * side
+        yaw = math.radians(ft["turn"]) * side
         bone = "foot_" + tag
 
-        def put(u, v, h):
-            return np.array([side * 60 + u * math.cos(yaw) + v * math.sin(yaw),
-                             4 - u * math.sin(yaw) + v * math.cos(yaw), 522 - h])
-        flat, rows = [], []
-        for scale, rise in ((0.90, 0.0), (1.0, 0.32), (0.93, 0.74), (0.70, 1.0), (0.40, 1.22)):
-            row, fr = [], []
-            for u, v in outline:
-                uu, vv = u * scale, -12 + (v + 12) * scale
-                tall = 40 - 24 * smooth(-12, 62, vv)
-                row.append(put(uu, vv, rise * tall))
-                fr.append((0.5 + uu / 92, (vv + 42) / 124))
-            rows.append(row)
-            flat.append(fr)
+        def put(u, v, h):       # u is out from the other foot
+            u, v, h = side * u * ft["size"], v * ft["size"], h * ft["size"]
+            return np.array([side * ft["at"][0] + u * math.cos(yaw) + v * math.sin(yaw),
+                             ft["at"][1] - u * math.sin(yaw) + v * math.cos(yaw), 522 - h])
 
         def fuv(i, j):
-            if i < 0 or i >= len(flat):
-                return uv("foot", 0.5, 0.25)
-            return uv("foot", *flat[i][int(j) % len(outline)])
+            if i < 0:
+                return uv("foot", 0.5, 0.42)
+            if i >= len(rings):
+                return uv("foot", 0.5 + au / 92, (av + 42) / 124)
+            q = rings[i][0][int(j) % count]
+            return uv("foot", 0.5 + q[0] / 92, (q[1] + 42) / 124)
+        # the ankle bends: its top always stays inside the body, where the body's bone carries it
+        held = [0.0, 0.0, 0.0, 0.0, *ft["held"]]
+
+        def carry(i, j, p):
+            k = held[min(max(i, 0), len(held) - 1)]
+            return {bone: 1 - k, "body": k} if k else {bone: 1.0}
         b.begin()
-        b.grid(rows, lambda i, j, p: {bone: 1.0}, fuv, start=put(0, -8, 0), finish=put(0, -12, 54))
+        b.grid([[put(q[0], q[1], h) for q, h in zip(*ring)] for ring in rings], carry, fuv,
+               start=put(0, 12, 0), finish=put(au, av, top + 2))
         b.end("foot_" + tag)
     # beak
     n = 12
-    rings = [(92, 27.5, 18.5, 19), (106, 26.5, 18, 17.5), (120, 21.5, 14.5, 13.5), (133, 14.5, 9.5, 8.5), (143, 7, 5, 4.5)]
+    rings = KIND["beak"]
+    tallest = max(rings[0][2:4])
+
+    def pointed(s):
+        power = KIND["beak_point"][0 if s > 0 else 1]
+        return s if power == 1 else math.copysign(abs(s) ** power, s)
     rows = []
-    for k, (f, w, up, dn) in enumerate(rings):
-        rows.append([np.array([w * math.cos(a), f, 201 + k * 0.6 - (up if math.sin(a) > 0 else dn) * math.sin(a)])
+    for f, w, up, dn, y in rings:
+        rows.append([np.array([w * math.cos(a), f, y - (up if math.sin(a) > 0 else dn) * pointed(math.sin(a))])
                      for a in (2 * math.pi * j / n for j in range(n))])
 
     def buv(i, j):
         if i >= len(rows):
             return uv("beak", 1.0, 0.43)
-        return uv("beak", i / len(rows), 0.5 + 0.48 * math.sin(2 * math.pi * j / n) * rings[i][2] / 19)
+        return uv("beak", i / len(rows), 0.5 + 0.48 * math.sin(2 * math.pi * j / n) * rings[i][2] / tallest)
     b.begin()
-    b.grid(rows, head_only, buv, finish=np.array([0, 148.5, 204.5]))
+    b.grid(rows, head_only, buv, finish=np.array(KIND["beak_tip"]))
     b.end("beak")
     # eyes: low domes lying on the face
     n = 12
+    ey = KIND["eyes"]
+    (eth, ey_y), (ew, eh) = ey["at"], ey["size"]
     for side, tag in ((1, "r"), (-1, "l")):
         rows, tv = [], []
-        for scale, d in ((1.0, -1.5), (1.0, 1.0), (0.72, 3.4)):
-            rows.append([skin(side * 31.2 + math.degrees(10.8 * scale * math.cos(a) / 103),
-                              181 - 15.8 * scale * math.sin(a), d) for a in (2 * math.pi * j / n for j in range(n))])
+        for scale, d in ey["rings"]:
+            rows.append([skin(side * eth + math.degrees(ew * scale * math.cos(a) / 103),
+                              ey_y - eh * scale * math.sin(a), d) for a in (2 * math.pi * j / n for j in range(n))])
             tv.append(scale)
 
         def euv(i, j):
@@ -651,7 +877,7 @@ def build_body(draft=False):
             a = 2 * math.pi * j / n
             return uv("eye", 0.5 + 0.48 * tv[i] * math.cos(a), 0.5 + 0.48 * tv[i] * math.sin(a))
         b.begin()
-        b.grid(rows, head_only, euv, finish=skin(side * 31.2, 181, 4.6))
+        b.grid(rows, head_only, euv, finish=skin(side * eth, ey_y, ey["top"]))
         b.end("eye_" + tag)
     return b
 
@@ -724,6 +950,8 @@ def cloth_chains():
     for name, (c, _, _, _, path) in SCARF_ENDS.items():
         out[name] = ("neck", by_height(0, 0, skin(c, path[0][0])), [skin(c, y, d) for y, d in path])
     out["bobble"] = ("head", {"head": 1.0}, [np.array(p, float) for p in BOBBLE])
+    for name, pts in KIND.get("crest_chains", {}).items():
+        out[name] = ("head", {"head": 1.0}, [np.array(p, float) for p in pts])
     return out
 
 
@@ -731,12 +959,13 @@ def build_scarf():
     b = Build("scarf")
     n = 22
     # across: (height up from the middle, off the skin): two soft rolls, one over the other
-    prof = [(0, -3), (24, -3), (30, 8), (27, 19), (15, 24), (2, 18), (-12, 25), (-26, 20), (-31, 8), (-24, -3)]
+    wrap = KIND["scarf_wrap"]
+    prof = wrap["rolls"]
     rows = []
     for j in range(n):
         th = ring_theta(j, n)
-        mid = 236 + 14 * math.cos(math.radians(th))
-        k = 0.92
+        mid = wrap["y"][0] + wrap["y"][1] * math.cos(math.radians(th))
+        k = wrap["tall"]
         rows.append([skin(th, mid - h * k, d) for h, d in prof])
     b.begin()
     b.grid(rows, by_height, lambda i, j: uv("scarf", 2 * i / n if i <= n / 2 else 2 - 2 * i / n, half_u(j, len(prof))),
@@ -795,19 +1024,21 @@ def lumpy_ball(b, part, cell, centre, radii, n, m, lump, weight, axis=None):
 def build_hat():
     b = Build("hat")
     n = 22
+    hat = KIND["hat"]
 
     def low(th):    # the lower edge: above the eyes in front, lower behind
-        return 155 - 9 * math.cos(math.radians(th))
+        return hat["low"][0] - hat["up"] + hat["low"][1] * math.cos(math.radians(th))
     # crown (tucked behind the brim)
     rows = []
-    for r, y in ((99, 138), (105, 112), (104, 96), (96, 78), (79, 60), (51, 45)):
+    for r, y in hat["crown"]:
+        y -= hat["up"] * smooth(40, 138, y)     # (its top stays where it is)
         rows.append([np.array([r * math.sin(math.radians(ring_theta(j, n))), r * math.cos(math.radians(ring_theta(j, n))), y])
                      for j in range(n)])
     b.begin()
-    b.grid(rows, head_only, lambda i, j: uv("hat", half_u(j, n), min(i, 6) / 6), finish=np.array([0, 0, 39.0]))
+    b.grid(rows, head_only, lambda i, j: uv("hat", half_u(j, n), min(i, 6) / 6), finish=np.array([0, 0, hat["top"]]))
     b.end("crown")
     # the turned-up brim, a fat rounded band
-    prof = [(2, -2), (6, 8), (1, 17), (-18, 21), (-37, 22), (-42, 14), (-38, 5), (-18, 3)]
+    prof = hat["brim"]
     rows = []
     for dy, d in prof:
         rows.append([_brim(ring_theta(j, n), low(ring_theta(j, n)), dy, d)
@@ -817,9 +1048,9 @@ def build_hat():
     b.grid(rows, head_only, lambda i, j: uv("brim", half_u(j, n), vs[i]), wrap_rows=True)
     b.end("brim")
     # a short stem for the bobble to sway on, from inside the crown to inside the bobble
-    tube([(0, 0, 50), (0, 0, 42), (0, 0, 34), (0, 0, 24)], lambda i: (np.array([11.0 - i, 0, 0]), np.array([0, 11.0 - i, 0])),
+    tube([(0, 0, y) for y in hat["stem"]], lambda i: (np.array([11.0 - i, 0, 0]), np.array([0, 11.0 - i, 0])),
          stem_weight, b, "stem", "bobble", n=4)
-    lumpy_ball(b, "bobble", "bobble", (0, 0, 12), (30, 30, 29), 12, 8, 0.07, lambda i, j, p: {"bobble_1": 1.0})
+    lumpy_ball(b, "bobble", "bobble", BOBBLE[1], hat["bobble"], 12, 8, 0.07, lambda i, j, p: {"bobble_1": 1.0})
     return b
 
 
@@ -834,15 +1065,16 @@ def build_goggles():
     b = Build("goggles")
 
     # the lens outline in front view, clockwise from the top middle; it arches over the beak
-    half = [(0, 138), (34, 136), (66, 137), (84, 143), (91, 158), (91, 180), (86, 200), (72, 211), (48, 213),
-            (34, 206), (22, 190), (0, 181)]
+    gog = KIND["goggles"]
+    up = gog["up"]          # the whole thing, higher; the face on the lens goes with it
+    half = [(x, y - up) for x, y in gog["half"]]
     ring = half + [(-x, y) for x, y in half[-2:0:-1]]
     m = len(ring)
 
     def on_face(x, y, d):
         r = at_arc(arc_of(y))[0] + d
         # a flatter curve than the face, so it stands off at the sides
-        th = math.degrees(math.asin(max(-1, min(1, x / 112.0))))
+        th = math.degrees(math.asin(max(-1, min(1, x / gog["curve"]))))
         t = math.radians(th)
         return np.array([r * math.sin(t), r * math.cos(t), y])
 
@@ -859,12 +1091,12 @@ def build_goggles():
             y1 = np.interp(abs(x), np.maximum.accumulate(low[:, 0]), low[:, 1])
             y = y0 + (y1 - y0) * k
             r.append(on_face(x, y, 8 + 4 * math.sin(math.pi * k)))
-            q.append((0.5 + x / 200, (218 - y) / 94))
+            q.append((0.5 + x / 200, (218 - up - y) / 94))
         rows.append(r)
         luv.append(q)
     b.begin()
     b.grid(rows, by_height, lambda i, j: uv("lens", *luv[i][j]), wrap=False)
-    b.end("lens", P(0, 0, 174))
+    b.end("lens", P(0, 0, 174 - up))
     # frame: a fat rounded rim round the outline
     rows = []
     prof = [(-5, 2), (-6, 12), (0, 17), (6, 12), (6, 2)]
@@ -882,7 +1114,7 @@ def build_goggles():
     for i in range(n + 1):
         th = 60 + 240 * i / n
         th = th if th <= 180 else th - 360
-        rows.append([skin(th, 171 + o, d) for o, d in prof])
+        rows.append([skin(th, gog["strap"] - up + o, d) for o, d in prof])
     b.begin()
     vv = [1.0, 0.97, 0.5, 0.03, 0.0, 0.0]
     b.grid(rows, by_height, lambda i, j: uv("strap", min(max(i / n, 0), 1), vv[int(j)] if int(j) < 5 else 1.0),
@@ -894,21 +1126,23 @@ def build_goggles():
 def build_jumper():
     b = Build("jumper")
     n = 20
-    hem = lambda th: 430 - 17 * max(0.0, -math.cos(math.radians(th))) ** 2
+    wool = KIND["jumper"]
+    off = wool["off"]
+    hem = lambda th: wool["hem"][0] - wool["hem"][1] * max(0.0, -math.cos(math.radians(th))) ** 2
 
     def row(t, d):  # t 0 at the hem, 1 under the collar
         out = []
         for j in range(n):
             th = ring_theta(j, n)
-            out.append(skin(th, hem(th) + (258 - hem(th)) * t, d))
+            out.append(skin(th, hem(th) + (wool["top"] - hem(th)) * t, d))
         return out
-    rows = [row(0.0, -3), row(-0.01, 7), row(0.05, 12), row(0.13, 9)]
+    rows = [row(0.0, -3), row(-0.01, off - 2), row(0.05, off + 3), row(0.13, off)]
     vs = [0.0, 0.02, 0.06, 0.11]
     for k in range(1, 6):
         t = 0.13 + 0.87 * k / 5
-        rows.append(row(t, 9))
+        rows.append(row(t, off))
         vs.append(0.11 + 0.65 * k / 5)
-    for y, d, v in ((262, 18, 0.80), (245, 24, 0.86), (226, 20, 0.93), (221, 10, 0.97), (230, -3, 1.0)):
+    for y, d, v in wool["collar"]:
         rows.append([skin(ring_theta(j, n), y + 5 * math.cos(math.radians(ring_theta(j, n))), d) for j in range(n)])
         vs.append(v)
     b.begin()
@@ -937,14 +1171,16 @@ def build_earmuffs():
     path = []
     for i in range(n + 1):
         a = math.radians(-88 + 176 * i / n)
-        path.append(np.array([114 * math.sin(a), -4.0, 186 - 112 * math.cos(a)]))
+        wide, tall, y = KIND["earmuffs"]["band"]
+        path.append(np.array([wide * math.sin(a), KIND["earmuffs"]["puff"][1], y - tall * math.cos(a)]))
 
     def across(i):
         a = math.radians(-88 + 176 * i / n)
         return np.array([math.sin(a), 0, -math.cos(a)]) * 5.0, np.array([0, 10.0, 0])
     tube(path, across, head_only, b, "band", "band", n=8)
     for side, tag in ((1, "r"), (-1, "l")):
-        lumpy_ball(b, "puff_" + tag, "puff", (side * 126, -4, 163), (33, 44, 46), 14, 9, 0.055, head_only)
+        x, f, y = KIND["earmuffs"]["puff"]
+        lumpy_ball(b, "puff_" + tag, "puff", (side * x, f, y), KIND["earmuffs"]["puff_size"], 14, 9, 0.055, head_only)
     return b
 
 
@@ -975,17 +1211,59 @@ def build_cape():
     rows = []
     for j in range(n):
         th = ring_theta(j, n)
-        mid = 244 + 22 * max(0.0, math.cos(math.radians(th))) ** 2
+        mid = KIND["cape_band"]["y"][0] + KIND["cape_band"]["y"][1] * max(0.0, math.cos(math.radians(th))) ** 2
         rows.append([skin(th, mid - o, d) for o, d in prof])
     b.begin()
     b.grid(rows, by_height, lambda i, j: uv("cape", 0.5, 0.6), wrap_rows=True)
     b.end("band")
-    lumpy_ball(b, "knot", "cape", tuple(skin(0, 267, 11)), (12, 9, 12), 8, 5, 0.0, by_height)
+    lumpy_ball(b, "knot", "cape", tuple(skin(0, *KIND["cape_band"]["knot"])), (12, 9, 12), 8, 5, 0.0, by_height)
     for s, tag in ((1, "r"), (-1, "l")):
         path = [skin(s * a, y, d) for a, y, d in ((1, 268, 9), (5, 280, 8), (10, 293, 7), (14, 305, 6))]
         half = [5, 9, 11, 3]
         tube(path, lambda i: (np.array([half[i], 0, -s * half[i] * 0.45]), np.array([0, 3.5, 0])), by_height, b,
              "tie_" + tag, "cape", n=6)
+    return b
+
+
+# ------------------------------------------------------------------ the macaroni's crest
+
+def build_crest(name):
+    """Soft, curved feathers, each a closed tapered tube: (x, f, y) along its middle, half
+    its width and thickness at its fattest, and how much of it the chain moves. On this kind only, and it wears the
+    body's material and has its own area of the body's texture."""
+    b = Build(name)
+    sides = KIND["crest_detail"]
+    for side, tag in ((1, "r"), (-1, "l")):
+        chain = "crest_" + tag + "_1"
+        for number, (pts, width, thick, loose) in enumerate(KIND["crests"][name]):
+            path = spline(pts, per=40)
+            stops = (0.0, 0.06, 0.22, 0.40, 0.58, 0.74, 0.87, 0.95, 0.985, 1.0)
+            fats = (0.0, 0.42, 0.66, 0.90, 1.0, 1.0, 0.86, 0.60, 0.34)       # narrow at the root, with a round tip
+            at = [path[int(round(s * (len(path) - 1)))] for s in stops]
+            rings = len(stops) - 1
+            mid = [np.array([side * p[0], p[1], p[2]]) for p in at]
+            rows, share = [], []
+            for k in range(1, rings):
+                along = mid[min(k + 1, rings)] - mid[k - 1]
+                along /= np.linalg.norm(along)
+                away = np.array([0.0, 1.0, 0.0])       # flat to the front, as drawn
+                away -= along * np.dot(away, along)
+                away /= np.linalg.norm(away)
+                across = np.cross(along, away)
+                fat = fats[k]
+                rows.append([mid[k] + across * (width * fat * math.cos(a)) + away * (thick * fat * math.sin(a))
+                             for a in (2 * math.pi * j / sides for j in range(sides))])
+                share.append(stops[k])
+
+            def hang(i, j, p, share=share, loose=loose):
+                t = 0.0 if i < 0 else 1.0 if i >= len(share) else share[i]
+                k = loose * smooth(0.12, 0.8, t)
+                return {chain: k, "head": 1 - k} if k > 0 else {"head": 1.0}
+            b.begin()
+            # the ends' points are weighed as the rings beside them
+            b.grid(rows, hang, lambda i, j, n=len(rows): uv("crest", half_u(j, sides), (min(max(i, -1), n) + 1) / (n + 1)),
+                   start=mid[0], finish=mid[-1])
+            b.end(f"feather_{tag}_{number}")
     return b
 
 
@@ -997,6 +1275,35 @@ CLIP_BONES = list(BONES)        # the clips key these; the ones below always res
 for _name, (_parent, _, _pts) in cloth_chains().items():
     for _k in range(len(_pts) - 1):
         BONES[f"{_name}_{_k + 1}"] = (tuple(_pts[_k]), tuple(_pts[_k + 1]), _parent if _k == 0 else f"{_name}_{_k}")
+
+
+def print_kind():
+    """This kind's row for scripts/cloth_pieces.gd, ready to paste (KINDROW at the start of each line).
+    The capsules go through the same map as the body; a radius grows as the body round it does."""
+    feet = -plain(0, 0, 522).z
+    out = [f'"{KIND_ID}": {{', f'"feet": {feet:.2f},', '"pins": {']
+    chains = cloth_chains()
+    for name, (parent, pin, pts) in chains.items():
+        total = sum(pin.values())
+        share = ", ".join(f'"{n}": {round(w / total, 3)}' for n, w in pin.items() if w / total > 0.002)
+        out.append(f'\t"{name}": {{{share}}},')
+    tips = ", ".join(f'"{n}": {round((P(*pts[-1]) - P(*pts[-2])).length, 4)}' for n, (_, _, pts) in chains.items())
+    out += ['},', f'"tips": {{{tips}}},', f'"limits": {KIND.get("limits", "{}")},']
+    if "extra" in KIND:
+        out.append(f'"extra": {KIND["extra"]},')
+    out.append('"shapes": {')
+
+    def moved(p, r):
+        at = (p[0] / S, -p[2] / S, 522 - (p[1] - GROUND) / S)
+        q = P(*at)
+        k = 1.0 if MAP is None else math.sqrt(MAP[1](at[2])[0] * MAP[2](at[2])[0])
+        return f"Vector3({q.x + 0.0:.3f}, {q.z:.3f}, {-q.y + 0.0:.3f})", f"{r * k:.3f}"
+    for name, (bone, a, ra, b_, rb, bone_b) in KIND["capsules"].items():
+        (va, ra), (vb, rb) = moved(a, ra), moved(b_, rb)
+        more = f'"bone_b": "{bone_b}", ' if bone_b else ""
+        out.append(f'\t"{name}": {{"bone": "{bone}", "a": {va}, {more}"b": {vb}, "ra": {ra}, "rb": {rb}}},')
+    for line in out + ['},', '},']:
+        print("KINDROW " + line)
 
 
 def print_chains():
@@ -1015,7 +1322,8 @@ def make_rig():
     bpy.ops.object.mode_set(mode="EDIT")
     for name, (h, t, parent) in BONES.items():
         e = arm.edit_bones.new(name)
-        e.head, e.tail = P(*h), P(*t)
+        at = plain if name == "root" else P
+        e.head, e.tail = at(*h), at(*t)
         if parent:
             e.parent = arm.edit_bones[parent]
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -1057,11 +1365,16 @@ def blend_shoulders(ob, b):
     for part in ("flipper_r", "flipper_l"):
         for i in range(*b.parts[part][:2]):
             p = b.v[i]
-            x, f, y = p.x / S, p.y / S, 522 - (p.z - GROUND) / S
+            x, f, y = sheet(p)
             th = math.degrees(math.atan2(x, f))
             gap = math.hypot(x, f) - at_arc(arc_of(y))[0]
             base = skin(th, y, 1.0) - skin(th, y, 0.0)
             bn = Vector((base[0], base[1], -base[2])).normalized()
+            if MAP is not None:     # (the way this kind's skin faces there)
+                at, e = skin(th, y), 0.5
+                up, round_it = P(*skin(th, y - e)) - P(*skin(th, y + e)), P(*skin(th + e, y)) - P(*skin(th - e, y))
+                new = up.cross(round_it).normalized()
+                bn = new if new.dot(P(*(at + base)) - P(*at)) > 0 else -new
             k = (1 - smooth(4, 30, gap)) * smooth(0.0, 0.5, normals[i].dot(bn))
             normals[i] = normals[i].lerp(bn, k).normalized()
     me.normals_split_custom_set_from_vertices(normals)
@@ -1166,6 +1479,9 @@ def posed(ob):
     return out
 
 
+TORSO_GRID = 28 * SEG + 2       # 28 rings and the two ends
+
+
 def make_clips(rig, body, torso):
     rig.animation_data_create()
     for name, (keys, place) in CLIPS.items():
@@ -1175,7 +1491,8 @@ def make_clips(rig, body, torso):
             pts = posed(body)
             lo = [min(p[k] for p in pts) for k in range(3)]
             hi = [max(p[k] for p in pts) for k in range(3)]
-            mid = sum((pts[i] for i in range(*torso[:2])), Vector()) / (torso[1] - torso[0])
+            grid = range(torso[0], min(torso[1], torso[0] + TORSO_GRID))
+            mid = sum((pts[i] for i in grid), Vector()) / len(grid)
             at = Vector((0, -(lo[1] + hi[1]) / 2, GROUND - lo[2])) if place == "ground" else Vector((0, -mid.y, -mid.z))
         act = bpy.data.actions.new(name)
         act.use_fake_user = True
@@ -1321,10 +1638,43 @@ def pose_of(rig, s):
         w = tuple(s[tag]) + (0.0,) * (6 - len(s[tag]))
         axis = along(rig, tag)
         q = rz(side * w[1]) @ ry(-side * (w[0] - 24)) @ Quaternion(axis, math.radians(side * w[2]))
-        pose["flipper_" + tag] = (q, (q @ axis) * w[3] + Vector((side * w[4], w[5], 0)))
+        pose["flipper_" + tag] = (q, (q @ axis) * stretch(rig, w[3]) + shoulder(side * w[4], w[5]))
         point, vent, up, splay, out = s["f" + tag]
         pose["foot_" + tag] = (ry(-side * splay) @ rx(-point), (side * out, vent, up))
+    for n in ("head", "nape", "tail", "foot_r", "foot_l"):
+        pose[n] = (pose[n][0], carried(BONES[n][0], pose[n][1]))
     return pose
+
+
+def stretch(rig, longer):
+    """How much longer a flipper goes so that its tip still reaches as far across this kind's
+    body: less for longer flippers."""
+    if MAP is None or longer <= 0:
+        return longer
+    full = 162 * S
+    return max(0.0, body_size() * (full + longer) - full * flipper_size(rig))
+
+
+def shoulder(x, f):
+    """A move of the shoulder, as this kind is wide and deep there."""
+    if MAP is None:
+        return Vector((x, f, 0))
+    y = BONES["flipper_r"][0][2]
+    return Vector((x * MAP[1](y)[0], f * MAP[2](y)[0], 0))
+
+
+def body_size():
+    """How wide and deep this kind is beside the first, where the flippers meet in the clap."""
+    y = BONES["flipper_r"][0][2]
+    return (MAP[1](y)[0] + MAP[2](y)[0]) / 2
+
+
+def flipper_size(rig):
+    """How long this kind's flippers are beside the first's."""
+    if MAP is None:
+        return 1.0
+    (h, t, _), bone = FIRST["bones"]["flipper_r"], rig.data.bones["flipper_r"]
+    return (bone.tail_local - bone.head_local).length / (plain(*t) - plain(*h)).length
 
 
 class Stage:
@@ -1338,6 +1688,7 @@ class Stage:
 
     def middle(self, pts):
         a, z = self.b.parts["torso"][:2]
+        z = min(z, a + TORSO_GRID)      # (without the points finer_rump() adds)
         return sum((pts[i] for i in range(a, z)), Vector()) / (z - a)
 
     def put(self, spec, at=(0, 0, 0)):
@@ -1384,7 +1735,8 @@ class Stage:
         bone = self.rig.data.bones["flipper_" + tag]
         span = p - bone.head_local
         q = along(self.rig, tag).rotation_difference(span.normalized())
-        return q, span.normalized() * min(longest, max(0.0, span.length - 162 * S))
+        size = flipper_size(self.rig)
+        return q, span.normalized() * min(longest * size, max(0.0, span.length - 162 * S * size))
 
 
 def rise(keys, t):
@@ -1428,10 +1780,19 @@ def move_left(st, t):
     st.put(mirrored(s), at)
 
 
+def straighter():
+    """How many degrees nearer its body this kind's flippers hang at rest than the first's."""
+    if MAP is None:
+        return 0
+    lean = lambda h, t: math.degrees(math.atan2(t.x - h.x, h.z - t.z))
+    (h, t, _), (h0, t0, _) = BONES["flipper_r"], FIRST["bones"]["flipper_r"]
+    return max(0.0, lean(plain(*h0), plain(*t0)) - lean(P(*h), P(*t)))
+
+
 def move_tuck(st, t):
     k = wave(t)
     st.ground(dict(BELLY, head=(58 + 0.5 * k, 0, 0), reach=(0, 0.10, 0.02), nape=(0.24, -0.09, -23),
-                   r=(4, 0, 0, 0, 0.056, 0), l=(4, 0, 0, 0, 0.056, 0),
+                   r=(4 + straighter(), 0, 0, 0, 0.056, 0), l=(4 + straighter(), 0, 0, 0, 0.056, 0),
                    fr=(90 + k, 0.06, 0.03, -20, -0.035), fl=(90 + k, 0.06, 0.03, -20, -0.035)))
 
 
@@ -1442,11 +1803,17 @@ def move_brake(st, t):
     for f in ("fr", "fl"):
         s[f] = (14, 0.0, 0.02, 0, 0)
     at, _ = st.ground(s)
+    down = 62
+    if MAP is not None:     # long flippers point down less, until they dig in as far as the first's
+        for tag in "rl":
+            if st.low(st.put(s, at), "flipper_" + tag) < GROUND - 0.02:
+                st.flipper_to(s, tag, GROUND - 0.02, at, 0.0, 62.0)
+        down = min(s["r"][1], s["l"][1])
     for tag in "rl":
         lo, hi = 0.0, 0.25
         for _ in range(12):
             mid = (lo + hi) / 2
-            s[tag] = (84, 62, -45, mid)
+            s[tag] = (84, down, -45, mid)
             if st.low(st.put(s, at), "flipper_" + tag) > GROUND - 0.02:
                 lo = mid
             else:
@@ -1920,7 +2287,7 @@ def check(rig, objs, builds):
         jt = part_tree(pts["jumper"], builds["jumper"], "torso")
         bare, near = 0, 99.0
         for i, n in tn.items():
-            if 262 < 522 - (bb.v[i].z - GROUND) / S < 400:
+            if 262 < sheet(bb.v[i])[2] < 400:
                 hit = jt.ray_cast(bp[i], n.normalized(), 0.15)
                 if hit[0] is None:
                     bare += 1
@@ -2019,6 +2386,37 @@ def drop_still_bones(path):
     print(f"DROPPED {gone} unmoving channels; {len(data)} bytes down to {28 + len(head) + len(out)}")
 
 
+def drop_pictures(path):
+    """Takes the pictures out, so each kind's clothes don't bring another copy of their texture.
+    The UVs and the materials' other settings stay."""
+    data = open(path, "rb").read()
+    size = struct.unpack_from("<I", data, 12)[0]
+    g, blob = json.loads(data[20:20 + size]), data[28 + size:]
+    for m in g["materials"]:
+        m.get("pbrMetallicRoughness", {}).pop("baseColorTexture", None)
+    for k in ("images", "textures", "samplers"):
+        g.pop(k, None)
+    views, out = {}, b""
+    for a in g["accessors"]:
+        old = a["bufferView"]
+        if old not in views:
+            v = dict(g["bufferViews"][old])
+            at = v.get("byteOffset", 0)
+            v["byteOffset"] = len(out)
+            out += blob[at:at + v["byteLength"]]
+            out += bytes(-len(out) % 4)
+            views[old] = (len(views), v)
+        a["bufferView"] = views[old][0]
+    g["bufferViews"] = [v for _, v in views.values()]
+    g["buffers"] = [{"byteLength": len(out)}]
+    head = json.dumps(g, separators=(",", ":")).encode()
+    head += b" " * (-len(head) % 4)
+    with open(path, "wb") as file:
+        file.write(struct.pack("<III", 0x46546C67, 2, 28 + len(head) + len(out)))
+        file.write(struct.pack("<II", len(head), 0x4E4F534A) + head + struct.pack("<II", len(out), 0x004E4942) + out)
+    print(f"NO PICTURES {len(data)} bytes down to {28 + len(head) + len(out)}")
+
+
 def main():
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
@@ -2032,9 +2430,16 @@ def main():
         builds[b.name] = b
         objs[b.name] = make_object(b, mats["penguin" if b.name == "penguin" else "clothes"], rig)
         print("TRIS", b.name, sum(len(f) - 2 for f in b.f))
+    for name in KIND.get("crests", {}):
+        b = build_crest(name)
+        builds[name] = b
+        objs[name] = make_object(b, mats["penguin"], rig)
+        print("TRIS", name, sum(len(f) - 2 for f in b.f))
     blend_shoulders(objs["penguin"], builds["penguin"])
     print_chains()
-    draft = build_body(True)
+    print_kind()
+    # the first's clips stay as approved; the other kinds' are placed by the skin as it really is
+    draft = build_body(MAP is None)
     draft.name = "draft"
     draft_ob = make_object(draft, mats["penguin"], rig)
     make_clips(rig, draft_ob, draft.parts["torso"])
@@ -2044,15 +2449,21 @@ def main():
     bpy.data.meshes.remove(draft_mesh)
     if "--check" in sys.argv:
         check(rig, objs, builds)
+    if "--measure" in sys.argv:
+        sys.path.insert(0, HERE)
+        import penguin_measure
+        penguin_measure.run(sys.modules["__main__"], rig, objs, builds)
     out = GLB_DIR
     os.makedirs(out, exist_ok=True)
     bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "penguin.blend"))
-    bpy.ops.export_scene.gltf(filepath=os.path.join(out, "penguin.glb"), export_format="GLB",
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, FILE + ".blend"))
+    bpy.ops.export_scene.gltf(filepath=os.path.join(out, FILE + ".glb"), export_format="GLB",
                               export_animations=True, export_animation_mode="ACTIONS",
                               export_force_sampling=True, export_optimize_animation_size=False,
                               export_def_bones=False, export_yup=True, export_image_format="AUTO")
-    drop_still_bones(os.path.join(out, "penguin.glb"))
+    drop_still_bones(os.path.join(out, FILE + ".glb"))
+    if MAP is not None:
+        drop_pictures(os.path.join(out, FILE + ".glb"))
     print("BUILT")
 
 

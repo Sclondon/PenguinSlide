@@ -2,8 +2,7 @@ extends RefCounted
 ## What the UI may show. Turn each one on once the game itself has it and it works.
 
 ## The kinds of penguin to choose from. With only one, the wardrobe has no row for them.
-## The others: "emperor", "magellanic", "macaroni", "chinstrap".
-const KINDS: Array[String] = ["ours"]
+const KINDS: Array[String] = ["ours", "emperor", "magellanic", "macaroni", "chinstrap"]
 ## The title's button. Its screens are in scripts/ui/grand_prix.gd, but nothing opens them
 ## yet, and the trophy there is still a stand-in.
 const GRAND_PRIX := false
