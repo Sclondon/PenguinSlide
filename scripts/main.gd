@@ -22,6 +22,8 @@ const Sfx := preload("res://scripts/sfx.gd")
 const Penguin := preload("res://scripts/penguin.gd")
 const Look := preload("res://scripts/penguin_look.gd")
 const Looks := preload("res://scripts/looks.gd")
+const Items := preload("res://scripts/items.gd")
+const Warmup := preload("res://scripts/warmup.gd")
 const Flags := preload("res://scripts/flags.gd")
 
 const SETTINGS := "user://penguin_slide.cfg"
@@ -64,6 +66,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_settings()
 	Look.load_colours()
+	Items.load_all()
+	add_child(Warmup.new())
 	world = World.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
@@ -195,7 +199,7 @@ func set_level(value: String) -> void:
 
 func _ensure_course(id: String) -> void:
 	if course != null and course.id == id:
-		for group: Array in [course.fish, course.snowballs, course.snowmen]:
+		for group: Array in [course.snowmen]:
 			for item: Dictionary in group:
 				item["back"] = 0.0
 				(item["node"] as Node3D).visible = true
@@ -271,18 +275,25 @@ func open_online() -> void:
 	net.list_rooms()
 
 
+## Who races alone, and how everyone looks: the player mid-pack among computer racers.
+func _solo_field() -> Array:
+	var grid := _bots(SOLO_FIELD - 1, [skin])
+	grid.insert(grid.size() / 2, {"seat": 0, "name": player_name, "skin": skin, "bot": false})
+	for i in grid.size():
+		grid[i]["id"] = i
+	return grid
+
+
 func start_solo() -> void:
 	online = false
 	_ensure_course(course_id)
-	var grid: Array = [{"seat": 0, "name": player_name, "skin": skin, "bot": false}]
-	grid.append_array(_bots(SOLO_FIELD - 1, [skin]))
-	# the player starts mid-pack
-	var me: Dictionary = grid.pop_front()
-	grid.insert(grid.size() / 2, me)
-	for i in grid.size():
-		grid[i]["id"] = i
+	var grid := _solo_field()
+	var me := 0
+	for entry: Dictionary in grid:
+		if int(entry["seat"]) == 0:
+			me = int(entry["id"])
 	state = "race"
-	_new_race(grid, int(me["id"]), true, true, level)
+	_new_race(grid, me, true, true, level)
 	race.start_countdown(3.9)
 	hud.visible = true
 	cam.demo = false

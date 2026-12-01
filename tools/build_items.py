@@ -1,5 +1,6 @@
-"""Builds the race items: four penguin foods, the bubble they float in, the ink puddle and the
-snowball, and renders the five button icons (design: art/concepts/08_items.jpg, with changes).
+"""Builds the race items: four penguin foods, the ice crystal, the pufferfish (small, puffed up, and
+the pieces it bursts into), the bubble they float in, the ink puddle and the
+snowball, and renders the seven button icons, and paints ice_skin.png (design: art/concepts/08_items.jpg, with changes).
 
     blender -b --factory-startup --python tools/build_items.py
 
@@ -25,6 +26,9 @@ TEX, PAD = 512, 3
 FOOD_SIZE = 1.1
 SIZES = {"sardines": 1.05}     # the fan has corners: at 1.1 its noses run into the rim
 BUBBLE_R = 0.75
+PUFF_BIG = 1.5          # the puffed-up fish's longest side
+PUFF_SMALL_BODY = (.325, .43, .345)     # half sizes before scaling: across, along, up
+PUFF_BIG_BODY = (.62, .62, .62)         # main() prints the scale that takes one to the other
 BALL_R = 0.55            # race.gd's snowball
 
 ATLAS = np.full((TEX, TEX, 3), 0.5)     # row 0 is the TOP of the picture
@@ -37,8 +41,11 @@ RECTS = {                               # x, y (from the top), width, height
     "squid_fin": (96, 448, 48, 32), "squid_arm": (144, 448, 48, 32),
     "shrimp_tail": (192, 448, 48, 32), "shrimp_leg": (240, 448, 48, 32),
     "black": (288, 448, 32, 32),
-    # free, kept for the ice crystal and the pufferfish: (320, 304, 192, 208),
-    # (144, 400, 176, 48) and (0, 480, 320, 32). Do not move the rectangles above.
+    "puffer": (320, 304, 192, 112), "crystal": (320, 416, 96, 64),
+    "crystal_edge": (416, 416, 32, 32), "puff_fin": (448, 416, 64, 32),
+    "spike_top": (416, 448, 48, 32), "spike_belly": (416, 480, 48, 32),
+    "drop": (464, 448, 48, 32), "puff_mouth": (464, 480, 48, 32),
+    # still free: (144, 400, 176, 48), (0, 480, 320, 32), (320, 480, 96, 32). Do not move the rest.
 }
 
 
@@ -105,7 +112,7 @@ class Mesh:
         self.f += [[base + i for i in f] for f in other.f]
         self.uv += other.uv
 
-    def build(self, name, mat, size=None, origin=None):
+    def build(self, name, mat, size=None, origin=None, smooth=True):
         v = np.array(self.v)
         lo, hi = v.min(0), v.max(0)
         if origin is None:
@@ -117,7 +124,7 @@ class Mesh:
         layer = me.uv_layers.new(name="UVMap")
         flat = [c for f in self.uv for uv in f for c in uv]
         layer.data.foreach_set("uv", flat)
-        me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+        me.polygons.foreach_set("use_smooth", [smooth] * len(me.polygons))
         me.materials.append(mat)
         me.validate()
         ob = bpy.data.objects.new(name, me)
@@ -552,6 +559,197 @@ def bubble():
     return m
 
 
+# ------------------------------------------------------------------ ice crystal, pufferfish
+
+def ice_crystal():
+    """Five chunky crystals. Every facet is flat, with a narrow dark strip cut along its edges."""
+    m = Mesh()
+    x, y, w, h = RECTS["crystal"]
+    tones = [("1c62bd", "6fc3f5"), ("2575cf", "8fd6fb"), ("154fa3", "4ea4e6"), ("2f86dc", "a5e2fd")]
+    v = np.clip((np.arange(h) + .5 - PAD) / (h - 2 * PAD), 0, 1)[:, None]
+    for k, (low, top) in enumerate(tones):      # four columns, light at the top
+        ATLAS[y:y + h, x + k * 24:x + k * 24 + 24] = mix(C(top), C(low), np.repeat(v, 24, 1) ** .8)
+    x, y, w, h = RECTS["crystal_edge"]
+    ATLAS[y:y + h, x:x + w] = C("0c3478")
+    #         foot            leaning to       length radius  turn
+    for foot, lean, length, rad, turn in (
+            ((0, 0, -.42), (.03, .02, 1), .97, .225, .2),
+            ((.17, .03, -.40), (.62, .12, 1), .66, .165, .7),
+            ((-.17, -.03, -.40), (-.66, .05, 1), .60, .170, .1),
+            ((.03, .15, -.40), (.08, .72, 1), .50, .150, .5),
+            ((-.02, -.15, -.40), (-.12, -.70, 1), .56, .155, .9)):
+        up = Vector(lean).normalized()
+        turned = up.to_track_quat("Z", "Y").to_matrix()
+        bm = bmesh.new()
+        ring = lambda z, r: [bm.verts.new(Vector(foot) + turned @ Vector(
+            (r * math.cos(turn + i * math.tau / 5), r * math.sin(turn + i * math.tau / 5), z * length)))
+            for i in range(5)]
+        low, high = ring(0, rad * .80), ring(.70, rad)
+        tip = bm.verts.new(Vector(foot) + turned @ Vector((rad * .18, rad * .1, length)))
+        bm.faces.new(low[::-1])
+        for i in range(5):
+            j = (i + 1) % 5
+            bm.faces.new((low[i], low[j], high[j], high[i]))
+            bm.faces.new((high[i], high[j], tip))
+        edges = [e for e in bm.edges if not all(q in low for q in e.verts)]
+        bmesh.ops.bevel(bm, geom=edges, offset=.016, segments=1, affect="EDGES", profile=.5)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        bm.verts.index_update()
+        bm.normal_update()
+        verts = [q.co.copy() for q in bm.verts]
+        faces, uvs = [], []
+        for k, f in enumerate(bm.faces):
+            faces.append([q.index for q in f.verts])
+            if f.calc_area() > .006 and len(f.verts) >= 3 and min(e.calc_length() for e in f.edges) > .03:
+                n = turned.transposed() @ f.normal
+                col = int((math.atan2(n.y, n.x) - turn) / math.tau * 5 + 10) % 5 % 4
+                if n.z > .2:
+                    col = (col + 1) % 4
+                uv = []
+                for q in f.verts:
+                    at = (up.dot(q.co - Vector(foot))) / length
+                    px = RECTS["crystal"][0] + col * 24 + 12
+                    uv.append((px / TEX, rect_uv("crystal", 0, 1 - min(1, max(0, at)))[1]))
+                uvs.append(uv)
+            else:
+                uvs.append([rect_uv("crystal_edge", .5, .5)] * len(f.verts))
+        bm.free()
+        m.add(verts, faces, uvs)
+    return m
+
+
+def puffer(big):
+    """The pufferfish, its body's middle at the origin. Small and big have the same rings the
+    same way along, so they share their paint."""
+    m = Mesh()
+    n, k = 14, 18
+    wx, ly, hz = (PUFF_BIG_BODY if big else PUFF_SMALL_BODY)
+    rings = []
+    for i in range(1, n + 1):
+        a = math.pi * i / (n + 1)
+        c, r = math.cos(a), math.sin(a)
+        if not big and c < 0:       # narrows towards the tail
+            r *= 1 + .30 * c
+        rings.append([(wx * r * math.sin(b), ly * c, hz * r * math.cos(b))
+                      for b in np.arange(k) * math.tau / k])
+
+    def skin(P, U, V):
+        col = mix(C("e0a03c"), C("f0bd5c"), step(0, .5, V))
+        wave = .025 * np.sin(U * 15)
+        col = mix(col, C("fbeecb"), step(.54, .60, V + wave))
+        x, yy, z = P[..., 0] / .325, P[..., 1] / .43, P[..., 2] / .345
+        for sy, deg, r in ((.42, 14, .13), (.10, 34, .15), (.10, 0, .11), (-.22, 12, .14), (-.20, 58, .12),
+                           (-.50, 36, .12), (-.58, 4, .09), (.36, 46, .09), (-.62, 70, .08), (.12, 66, .09)):
+            sr = math.sqrt(1 - sy * sy)
+            d = np.sqrt((yy - sy) ** 2 + (x - sr * math.sin(math.radians(deg))) ** 2
+                        + (z - sr * math.cos(math.radians(deg))) ** 2)
+            col = mix(col, C("8f5a2a"), 1 - step(r * .8, r * 1.1, d))
+        return eye(col, P, (.262, .075), .026)
+    tube(m, rings, (0, ly, 0), (0, -ly, 0), "puffer", None if big else skin)
+    # a tiny closed mouth
+    f = 1.5 if big else 1.0
+    lips = [(0, ly - .012 * f), (.028 * f, ly + .012 * f), (.026 * f, ly + .028 * f), (0, ly + .036 * f)]
+
+    def mouth(P, U, V):
+        return mix(C("d8923e"), C("6b4020"), (1 - step(.07, .15, np.abs(V - .52))) * step(.35, .5, U))
+    tube(m, [[(1.35 * r * math.sin(b), q, -.02 * f + .8 * r * math.cos(b)) for b in np.arange(8) * math.tau / 8]
+             for r, q in lips[1:3]], (0, lips[0][1], -.02 * f), (0, lips[3][1], -.02 * f), "puff_mouth",
+         None if big else mouth)
+    g = "puff_fin"
+    t = -ly
+    fin(m, (0, t + .10 * f, 0), [((0, t + .03 * f, .055 * f), (0, t + .03 * f, -.055 * f)),
+                                 ((0, t - .10 * f, .125 * f), (0, t - .10 * f, -.125 * f)),
+                                 (0, t - .17 * f, 0)], .07 * f, (1, 0, 0), g,
+        None if big else along(C("d08a36"), C("b4702a")))
+    fin(m, (0, -.50 * ly, .60 * hz), [((0, -.30 * ly, .86 * hz), (0, -.66 * ly, .60 * hz)),
+                                      ((0, -.48 * ly, 1.06 * hz), (0, -.78 * ly, .84 * hz)),
+                                      (0, -.74 * ly, 1.08 * hz)], .06 * f, (1, 0, 0), g)
+    fin(m, (0, -.50 * ly, -.60 * hz), [((0, -.36 * ly, -.82 * hz), (0, -.66 * ly, -.58 * hz)),
+                                       ((0, -.52 * ly, -.98 * hz), (0, -.78 * ly, -.80 * hz)),
+                                       (0, -.74 * ly, -1.0 * hz)], .06 * f, (1, 0, 0), g)
+    for e in (1, -1):
+        fin(m, (e * .45 * wx, .12 * ly, -.06 * hz),
+            [((e * .95 * wx, .02 * ly, .10 * hz), (e * .95 * wx, .02 * ly, -.24 * hz)),
+             ((e * (wx + .05 * f), -.16 * ly, .20 * hz), (e * (wx + .05 * f), -.16 * ly, -.36 * hz)),
+             (e * (wx + .08 * f), -.36 * ly, -.08 * hz)],
+            .055 * f, (1, e * .45, 0), g)
+    if big:
+        for d in ((.32, .52, .80), (.30, -.10, .95), (.75, .08, .68), (.60, -.55, .60), (.86, -.52, .02),
+                  (.45, .72, -.52), (.80, .25, -.55), (.35, .15, -.93), (.70, -.45, -.55), (.28, -.50, -.82)):
+            for e in (1, -1):
+                q = np.array([d[0] * e, d[1], d[2]])
+                spike(m, q / np.linalg.norm(q), .60, .14, .088, "spike_top" if d[2] > -.1 else "spike_belly", 2)
+    return m
+
+
+def spike(m, way, start, length, wide, rect, rings):
+    """A blunt, chubby cone standing on the point start along way."""
+    way = np.array(way, float)
+    side = np.cross(way, [.3, .9, .2])
+    side /= np.linalg.norm(side)
+    up = np.cross(way, side)
+    shape = [(0, 1), (.80, .58)] if rings == 2 else [(0, 1), (.55, .74), (.90, .44)]
+    tube(m, [[way * (start + a * length) + wide * r * (math.cos(b) * side + math.sin(b) * up)
+              for b in np.arange(6) * math.tau / 6] for a, r in shape],
+         way * (start - .12 * length), way * (start + length), rect)
+
+
+def swatch(rect, colours):
+    """A rectangle that runs through colours from its left to its right."""
+    x, y, w, h = RECTS[rect]
+    u = np.clip((np.arange(w) + .5 - PAD) / (w - 2 * PAD), 0, 1)
+    cols = np.array([C(c) for c in colours])
+    at = np.linspace(0, 1, len(cols))
+    ATLAS[y:y + h, x:x + w] = np.stack([np.interp(u, at, cols[:, i]) for i in range(3)], 1)[None]
+
+
+def puff_spike():
+    """Points to Blender +Z, which is Godot +Y, as a particle turned along its flight needs."""
+    m = Mesh()
+    spike(m, (0, 0, 1), 0, .20, .072, "spike_top", 3)
+    return m
+
+
+def puff_drop():
+    m = Mesh()      # its round end leads, at Blender +Z
+    prof = [(.060, .034), (.030, .056), (-.015, .050), (-.065, .028), (-.105, .011)]
+
+    def skin(P, U, V):
+        col = mix(C("1f6fc0"), C("58b4ee"), np.exp(-((U - .34) / .20) ** 2))
+        col = mix(col, C("124a94"), step(.55, .95, U))
+        col = mix(col, C("124a94"), step(.10, 0, U))
+        return mix(col, C("e8f7ff"), 1 - step(.6, 1.0, np.hypot((U - .30) / .10, (V - .30) / .16)))
+    tube(m, [[(r * math.sin(b), r * math.cos(b), z) for b in np.arange(6) * math.tau / 6] for z, r in prof],
+         (0, 0, .078), (0, 0, -.130), "drop", skin)
+    return m
+
+
+def ice_skin():
+    """A 256 tile: flat blue facets with pale lines between them, and frost in patches."""
+    n = 256
+    rng = np.random.default_rng(11)
+    cells = 5
+    seeds = np.array([((i + .5 + rng.uniform(-.38, .38)) / cells, (j + .5 + rng.uniform(-.38, .38)) / cells)
+                      for i in range(cells) for j in range(cells)])
+    shade = rng.uniform(0, 1, len(seeds))
+    tilt = rng.uniform(-1, 1, (len(seeds), 2))
+    X, Y = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n)
+    dx = (X[..., None] - seeds[:, 0] + .5) % 1 - .5
+    dy = (Y[..., None] - seeds[:, 1] + .5) % 1 - .5
+    d = np.hypot(dx, dy)
+    order = np.argsort(d, axis=-1)
+    take = lambda a, k: np.take_along_axis(a, order[..., k:k + 1], -1)[..., 0]
+    first = order[..., 0]
+    gap = take(d, 1) - take(d, 0)
+    lean = tilt[first][..., 0] * take(dx, 0) + tilt[first][..., 1] * take(dy, 0)
+    col = mix(C("14509f"), C("2f86d6"), np.clip(shade[first] + lean * 3.0, 0, 1))
+    T = math.tau
+    frost = (np.sin(T * (X + 2 * Y) + 1) + np.sin(T * (2 * X - Y) + 2.2 + np.sin(T * Y))
+             + .6 * np.sin(T * (3 * X + 2 * Y) + .5 + np.sin(T * (X - Y)))) / 2.6
+    col = mix(col, C("8cc6ee"), .80 * step(.10, .95, frost))
+    return mix(col, C("c9ebff"), .60 * (1 - step(.002, .015, gap)))
+
+
 def image(name, px):
     h, w = px.shape[:2]
     if px.shape[2] == 3:
@@ -670,7 +868,7 @@ def save_png(px, path):
 
 ICONS = {       # yaw, pitch, roll in degrees
     "mackerel": (-78, 12, 28), "sardines": (-84, 6, 0), "squid": (28, 8, 22), "shrimp": (-76, 8, 0),
-    "snowball": (30, 15, 0)}
+    "snowball": (30, 15, 0), "ice_crystal": (20, 14, 0), "pufferfish": (-66, 10, 0)}
 
 
 def main():
@@ -680,6 +878,11 @@ def main():
     foods = {"mackerel": mackerel(), "sardines": sardines(), "squid": squid(), "shrimp": shrimp()}
     extra = {"ink": ink(), "snowball": snowball()}
     bub = bubble()
+    crystal, small, large = ice_crystal(), puffer(False), puffer(True)
+    swatch("spike_top", ("e0a03c", "f0bd5c", "fbe3a4"))
+    swatch("spike_belly", ("f3dfb4", "fbeecb", "fffaea"))
+    pieces = {"puff_spike": puff_spike(), "puff_drop": puff_drop()}
+    save_png(ice_skin(), os.path.join(OUT, "ice_skin.png"))
     x, y, w, h = RECTS["black"]
     ATLAS[y:y + h, x:x + w] = C("17161c")
     items = material("items", image("items", ATLAS), .42)
@@ -690,6 +893,18 @@ def main():
     ball = bub.build("bubble", bmat, origin=0)
     ball.data.uv_layers.remove(ball.data.uv_layers[0])      # its shader needs none
     obs.append(ball)
+    obs.append(crystal.build("ice_crystal", items, size=FOOD_SIZE, smooth=False))
+    obs.append(small.build("pufferfish", items, size=FOOD_SIZE))
+    # put the big fish's body where the small one's is once it has grown
+    sv, bv = np.array(small.v), np.array(large.v)
+    f_small, f_big = FOOD_SIZE / np.ptp(sv, 0).max(), PUFF_BIG / np.ptp(bv, 0).max()
+    grow = np.round(np.array(PUFF_BIG_BODY) * f_big / (np.array(PUFF_SMALL_BODY) * f_small), 2)
+    print("PUFF grow pufferfish to Godot Vector3(%.2f, %.2f, %.2f), then show pufferfish_big at 1"
+          % (grow[0], grow[2], grow[1]))
+    body = -(sv.min(0) + sv.max(0)) / 2 * f_small * grow
+    large.v = [q * f_big + body for q in large.v]
+    obs.append(large.build("pufferfish_big", items, origin=0))
+    obs += [q.build(n, items) for n, q in pieces.items()]
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "items.glb"), export_format="GLB",
                               export_yup=True, export_animations=False, export_image_format="AUTO")

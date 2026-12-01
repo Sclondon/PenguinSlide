@@ -3,7 +3,7 @@ extends Node
 ##
 ## Each machine runs its own penguin; the host's also runs the computer racers. Fifteen
 ## times a second each sends where the racers it runs are:
-##   S  race number, then per racer: id, flags, moves, extra, snowballs, position (3 floats), velocity (3 x 16 bit)
+##   S  race number, then per racer: id, flags, moves, extra, item held, position (3 floats), velocity (3 x 16 bit)
 ## Everything else is a small JSON message (J):
 ##   start   host: the course and the grid, with everyone's look; everyone builds it and answers
 ##   loaded  ...with this, so the host can start the countdown when all are ready
@@ -11,7 +11,8 @@ extends Node
 ##   fin     a racer is home (from the machine that runs it), with its time
 ##   ball    a snowball was thrown
 ##   gone    a snowball hit a racer (from the machine that runs that racer)
-##   take    a racer took a fish or a snowball, or hit a snowman (from the same)
+##   take    a racer hit a snowman (from the same)
+##   item    anything to do with items; race_items.gd says who decides what
 ##   over    host: the results table; everyone shows the same one
 ##   lobby   host: back to the lobby
 ##   hello   a player whose connection came back says where it thinks things are;
@@ -93,10 +94,8 @@ func _process(delta: float) -> void:
 
 # ---------------------------------------------------------------- host
 
-## Host: start a race for everyone in the room, filled out with computer racers.
-func host_start(course_id: String, level: String) -> void:
-	if not net.is_host:
-		return
+## Who races, and how everyone looks: the room's players, filled out with computer racers.
+func pick_field() -> Array:
 	var grid: Array = []
 	var looks: Array = []
 	var seats: Array = net.players.duplicate()
@@ -112,6 +111,14 @@ func host_start(course_id: String, level: String) -> void:
 	grid.shuffle()
 	for i in grid.size():
 		grid[i]["id"] = i
+	return grid
+
+
+## Host: start a race for everyone in the room, filled out with computer racers.
+func host_start(course_id: String, level: String) -> void:
+	if not net.is_host:
+		return
+	var grid := pick_field()
 	race_no = (race_no + 1) % 250
 	var message := {"t": "start", "n": race_no, "course": course_id, "level": level, "grid": grid, "proto": PROTOCOL}
 	net.set_room({"racing": true, "course": course_id})
@@ -157,7 +164,11 @@ func on_race_event(kind: String, data: Dictionary) -> void:
 		"ball":
 			net.send_json(net.BROADCAST, {"t": "ball", "n": race_no, "ball": data})
 		"ball_gone":
-			net.send_json(net.BROADCAST, {"t": "gone", "n": race_no, "id": data["id"], "ball": data["n"]})
+			net.send_json(net.BROADCAST, {"t": "gone", "n": race_no, "id": data["id"], "ball": data["n"], "by": data["by"], "hurt": data["hurt"]})
+		"item_msg":
+			var message := {"t": "item", "race": race_no, "e": data}
+			# only the host answers these, so only the host needs them
+			net.send_json(net.host_slot if data["k"] in ["want", "ask"] else net.BROADCAST, message)
 		"take":
 			net.send_json(net.BROADCAST, {"t": "take", "n": race_no, "id": data["id"], "kind": data["kind"], "i": data["i"]})
 		"over":
@@ -173,6 +184,7 @@ func _on_room_changed() -> void:
 		# as a guest): take over, or hand back, the computer racers.
 		race.is_host = net.is_host
 		race.apply_roles()
+		race.items.host_changed()
 		if net.is_host:
 			if race.phase == race.Phase.GRID:
 				_go_sent = false
@@ -206,7 +218,7 @@ func _send_state(race: Node) -> void:
 		body.put_u8(node.net_flags())
 		body.put_u8(node.net_moves())
 		body.put_u8(node.net_extra())
-		body.put_u8(node.snowballs)
+		body.put_u8(node.net_held())
 		body.put_float(position.x)
 		body.put_float(position.y)
 		body.put_float(position.z)
@@ -246,14 +258,14 @@ func _read_state(from: int, data: PackedByteArray) -> void:
 		var flags := buffer.get_u8()
 		var moves := buffer.get_u8()
 		var extra := buffer.get_u8()
-		var balls := buffer.get_u8()
+		var held := buffer.get_u8()
 		var position := Vector3(buffer.get_float(), buffer.get_float(), buffer.get_float())
 		var v := Vector3(buffer.get_16(), buffer.get_16(), buffer.get_16()) / 100.0
 		var r: Dictionary = race.racer(id)
 		if r.is_empty() or race.is_local(r):
 			continue
 		if _runs(from, r):
-			(r["node"] as RigidBody3D).net_update(position, v, flags, moves, extra, balls)
+			(r["node"] as RigidBody3D).net_update(position, v, flags, moves, extra, held)
 
 
 ## A player may only speak for their own penguin; the host speaks for the computer's.
@@ -279,7 +291,7 @@ func _on_message(from: int, message: Dictionary) -> void:
 		if net.is_host:
 			_answer_hello(from, message)
 		return
-	if race == null or int(message.get("n", -1)) != race_no:
+	if race == null or int(message.get("race", message.get("n", -1))) != race_no:
 		return
 	match kind:
 		"loaded":
@@ -299,6 +311,16 @@ func _on_message(from: int, message: Dictionary) -> void:
 		"gone":
 			if _runs(from, race.racer(int(message.get("id", -1)))):
 				race.remove_ball(int(message.get("ball", -1)))
+				if bool(message.get("hurt", false)):
+					race.items.cheer_for("ball%d" % int(message.get("ball", -1)), int(message.get("by", -1)), int(message.get("id", -1)))
+		"item":
+			var e: Variant = message.get("e")
+			if e is Dictionary:
+				# some things only the host may say; the rest, whoever runs that racer
+				var allowed: bool = from == net.host_slot if str(e.get("k", "")) in ["got", "no", "shrink", "notyet"] \
+						else _runs(from, race.racer(int(e.get("id", -1))))
+				if allowed:
+					race.items.receive(e)
 		"take":
 			if _runs(from, race.racer(int(message.get("id", -1)))):
 				race.course.take(str(message.get("kind", "")), int(message.get("i", -1)))

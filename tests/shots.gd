@@ -81,7 +81,7 @@ func _run() -> void:
 			ramp_shot = true
 			await shot("air")
 		if s > 100.0 and s < 140.0:
-			mine["node"].snowballs = 1
+			mine["node"].give_item("sardines", 3)
 	Engine.time_scale = 1.0
 	await frames(40)
 	await shot("finish")

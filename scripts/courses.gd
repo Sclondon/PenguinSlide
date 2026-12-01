@@ -9,6 +9,8 @@ extends RefCounted
 ##   "gaps": [[metres from the start line, length, depth]]    a drop to jump over; keep it
 ##            under 0.7 m deep, so anyone who falls in can jump out
 ##   "surfaces": {...}   changes to surfaces.gd for this course
+##   "set_bubbles": [[metres from the start line, lane as a share of the half width, item,
+##            seconds until it comes back]]   bubbles that always hold the same item
 ##   "platform": {...}   changes to the start platform (PLATFORM in course.gd)
 ## scripts/course.gd turns one into a track, a mountain and everything on it.
 ##
@@ -29,6 +31,7 @@ const COURSES := {
 			[110, 0, 12], [130, 80, 10], [110, 0, 13], [130, -80, 9], [90, 0, 10],
 		],
 		"ramps": [[500, 1.6], [1350, 1.8]],
+		"set_bubbles": [[160, -0.84, "crystal", 25]],
 		"snowmen": 5,
 	},
 	"glacier": {
@@ -43,6 +46,7 @@ const COURSES := {
 		],
 		"ramps": [[330, 1.8], [745, 2.4], [1230, 2.0]],
 		"steps": [[950, 0.5]],
+		"set_bubbles": [[190, -0.82, "crystal", 25]],
 		"snowmen": 9,
 	},
 	"summit": {
@@ -55,6 +59,7 @@ const COURSES := {
 			[150, 180, 9], [100, 0, 20], [130, -160, 8], [90, 0, 22], [120, 150, 10],
 			[110, 0, 24], [120, -90, 10], [100, 0, 14],
 		],
+		"set_bubbles": [[385, -0.8, "crystal", 25]],
 		"ramps": [[280, 2.2], [900, 2.8], [1160, 2.2], [1610, 2.6]],
 		"snowmen": 12,
 	},

@@ -4,7 +4,7 @@ extends Node
 ##
 ##   left half    a stick, centred wherever the thumb lands
 ##   action       one big button (see penguin.gd for what it does)
-##   snowball     only while one is held
+##   item         only while one is held
 ##   pause
 
 ## Sizes are in canvas units, as a fraction of the screen's short side.
@@ -42,7 +42,7 @@ func layout(size: Vector2) -> Dictionary:
 	return {
 		"unit": unit,
 		"action": action, "action_r": unit * 1.15,
-		"snowball": action + Vector2(unit * 0.3, -unit * 2.3), "snowball_r": unit * 0.72,
+		"item": action + Vector2(unit * 0.3, -unit * 2.3), "item_r": unit * 0.72,
 		"steer": Vector2(unit * 1.9, size.y - unit * 1.8),
 		"pause": Vector2(size.x - 50.0, 50.0), "pause_r": 36.0,
 	}
@@ -56,11 +56,12 @@ func clear() -> void:
 		main.controls.release_all()
 
 
-func holding_snowball() -> bool:
+## The item the player can use, or "".
+func holding() -> String:
 	var race: Node = main.race
 	if race == null or not is_instance_valid(race) or race.mine().is_empty():
-		return false
-	return int(race.mine()["node"].snowballs) > 0
+		return ""
+	return race.mine()["node"].item
 
 
 func _live() -> bool:
@@ -91,7 +92,7 @@ func _press(index: int, at: Vector2) -> void:
 	var pad := layout(hud.screen_size())
 	if at.distance_to(pad["pause"]) < float(pad["pause_r"]) * 1.15:
 		main.set_paused(true)
-	elif holding_snowball() and at.distance_to(pad["snowball"]) < float(pad["snowball_r"]) * 1.15:
+	elif holding() != "" and at.distance_to(pad["item"]) < float(pad["item_r"]) * 1.15:
 		main.controls.touch_throw = true
 	elif at.distance_to(pad["action"]) < float(pad["action_r"]) * 1.25:
 		if action_id == -1:

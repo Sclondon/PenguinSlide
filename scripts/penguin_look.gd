@@ -6,9 +6,12 @@ extends Node
 
 const Looks := preload("res://scripts/looks.gd")
 const Anim := preload("res://scripts/penguin_anim.gd")
+const Items := preload("res://scripts/items.gd")
 const COLOUR_PATH := "res://models/penguin/%s.png"
 ## From the capsule's centre to the middle of its round end.
 const CAPSULE_HALF := 0.25
+## From the capsule's centre to the ground under it.
+const GROUND := 0.7
 
 @export var prone_lean_deg: float = 0.0
 @export var prone_drop: float = 0.0
@@ -53,6 +56,7 @@ var _spin := 0.0
 var anim: RefCounted
 var _turn := 0.0
 var _hop := 0.0
+var _iced := false
 var _raise := 0.0
 var _last_flip := 0.0
 var _hidden := false
@@ -167,6 +171,7 @@ func update(delta: float) -> void:
 		_flame.direction = -_face_dir
 	_play(standing, Vector2(v.x, v.z).length(), delta)
 	anim.lean(_turn)
+	_show_ice()
 	var want := clampf(trick_reach - body.ground_clear, 0.0, trick_reach) if anim.clip.begins_with("trick") and anim.tricks else 0.0
 	_raise = move_toward(_raise, want, delta * 4.0)
 	_pose()
@@ -189,9 +194,11 @@ func _pose() -> void:
 		pose = pose.rotated(forward, -_turn * steer_roll * _lean)
 	if body.rev > body.start_late:
 		pose = pose.rotated(forward, sin(_wobble_clock * 22.0) * wobble)
-	pivot.global_basis = pose.orthonormalized()
+	pivot.global_basis = pose.orthonormalized().scaled_local(Vector3.ONE * body.size)
 	# on a slope the capsule's round end sits nearer the surface than its length
-	pivot.position = up * (CAPSULE_HALF * (1.0 - up.y) - (prone_drop + tuck_drop * _tuck) * _lean + _raise + sin(_hop * PI) * hop_height)
+	pivot.position = up * (CAPSULE_HALF * (1.0 - up.y) - (prone_drop + tuck_drop * _tuck) * _lean + _raise + sin(_hop * PI) * hop_height
+			# however big it is drawn, it lies on the ground
+			- GROUND * (1.0 - body.size))
 
 
 func _play(standing: bool, speed: float, delta: float) -> void:
@@ -270,6 +277,18 @@ func _update_spray(v: Vector3) -> void:
 	spray.initial_velocity_max = 2.5 + 8.0 * power * kick
 	spray.scale_amount_min = 0.1 + 0.12 * power
 	spray.scale_amount_max = 0.15 + 0.2 * power * kick
+
+
+## All ice, over its colour and clothes (which stay on underneath), flickering near the end.
+func _show_ice() -> void:
+	var on: bool = body.ice_left > 0.0
+	if on and body.ice_left < body.ice_warning:
+		on = fmod(_wobble_clock, 0.2) < 0.12
+	if on == _iced:
+		return
+	_iced = on
+	for mesh: GeometryInstance3D in model.get_node("penguin_rig/Skeleton3D").get_children():
+		mesh.material_override = Items.ice(mesh.name == &"penguin") if on else null
 
 
 ## A soft round puff for the snow spray: a billboard with a radial fade.

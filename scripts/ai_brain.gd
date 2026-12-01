@@ -4,15 +4,18 @@ extends Node
 ## it slides, tucks, flips and crashes under exactly the same rules as you.
 ##
 ## It steers at a point some way down the track, in the lane it wants: the better racers go
-## up the outside of a bend, the others cut inside. It drifts onto fish and snowballs, steps
+## up the outside of a bend, the others cut inside. It aims for bubbles, steps
 ## round snowmen, tucks where the track is straight enough, flips when it is high enough,
 ## and throws at whoever is right in front.
 
+## "aim" is how often it works out what a bubble will be showing when it gets there.
 ## "start" is the chance of a good start, and of one held too long.
+const Items := preload("res://scripts/items.gd")
+
 const LEVELS := {
-	"easy": {"pace": [1.5, 1.2], "grip": 5.0, "wobble": 0.5, "items": 0.4, "flips": 0.25, "start": [0.2, 0.15], "catch_up": 1.0},
-	"normal": {"pace": [1.2, 0.98], "grip": 7.5, "wobble": 0.3, "items": 0.7, "flips": 0.5, "start": [0.4, 0.12], "catch_up": 0.8},
-	"hard": {"pace": [1.02, 0.86], "grip": 10.0, "wobble": 0.15, "items": 1.0, "flips": 0.8, "start": [0.65, 0.06], "catch_up": 0.4},
+	"easy": {"pace": [1.5, 1.2], "grip": 5.0, "wobble": 0.5, "items": 0.4, "aim": 0.1, "flips": 0.25, "start": [0.2, 0.15], "catch_up": 1.0},
+	"normal": {"pace": [1.2, 0.98], "grip": 7.5, "wobble": 0.3, "items": 0.7, "aim": 0.5, "flips": 0.5, "start": [0.4, 0.12], "catch_up": 0.8},
+	"hard": {"pace": [1.02, 0.86], "grip": 10.0, "wobble": 0.15, "items": 1.0, "aim": 0.9, "flips": 0.8, "start": [0.65, 0.06], "catch_up": 0.4},
 }
 ## A trick is let go after this long, and only started with this long to spare after the
 ## time it takes (seconds).
@@ -109,17 +112,9 @@ func poll(penguin: Node3D, delta: float) -> Dictionary:
 		_lane = sin(_seed * 3.0 + s * 0.021) * float(settings["wobble"]) + (skill - 0.5) * 0.3
 	var lean := clampf(bend * 60.0, -0.65, 0.65) * (-1.0 if skill > 0.45 else 0.7)
 	var lane := clampf(_lane * (1.0 - absf(lean)) + lean, -0.7, 0.7) * half
-	var wanted: Array = [course.fish] if penguin.snowballs > 0 else [course.snowballs, course.fish]
-	for group: Array in wanted:
-		var found := false
-		for item: Dictionary in group:
-			var gap: float = float(item["s"]) - s
-			if gap > 4.0 and gap < 45.0 and float(item["back"]) <= 0.0 and absf(float(item["lat"]) - lane) < half * 0.5:
-				lane = float(item["lat"])
-				found = true
-				break
-		if found:
-			break
+	if penguin.item == "":
+		lane = _bubble_lane(penguin, s, speed, half, lane)
+	lane = _clear_lane(penguin, s, speed, lane)
 	for item: Dictionary in course.snowmen:
 		var gap: float = float(item["s"]) - s
 		if gap > 2.0 and gap < 16.0 + speed * 0.9 and float(item["back"]) <= 0.0 and absf(float(item["lat"]) - lane) < 2.6:
@@ -140,13 +135,94 @@ func poll(penguin: Node3D, delta: float) -> Dictionary:
 
 	cmd["action"] = _button(penguin, delta, speed * speed * absf(bend) < float(settings["grip"]), settings)
 
-	_item_clock -= delta
-	if penguin.snowballs > 0 and _item_clock <= 0.0:
-		_item_clock = 0.8
-		var target: Dictionary = race.racer_ahead(penguin.racer_id, 45.0, 2.4)
-		if not target.is_empty() and randf() < float(settings["items"]):
-			cmd["throw"] = true
+	cmd["throw"] = _wants_to_use(penguin, delta, absf(bend))
 	return cmd
+
+
+const WORTH := {"mackerel": 2.0, "sardines": 3.0, "squid": 1.5, "snowball": 2.0, "pufferfish": 2.0, "shrimp": 3.0, "crystal": 3.5}
+
+## The lane of the bubble worth most that it can reach. Set spots are up where it's risky:
+## only the better ones go for those, and only from nearby.
+func _bubble_lane(penguin: Node3D, s: float, speed: float, half: float, lane: float) -> float:
+	var best := 0.0
+	var found := lane
+	var careful := fmod(_seed * 7.3 + floorf(s / 110.0) * 0.37, 1.0) < float(LEVELS[level]["aim"])
+	for bubble: Dictionary in race.items.bubbles:
+		var gap: float = float(bubble["s"]) - s
+		if gap < 5.0 or gap > 55.0 or not race.items.ready_at(bubble):
+			continue
+		var across := absf(float(bubble["lat"]) - penguin.track_lat)
+		if str(bubble["set"]) != "" and (skill < 0.6 or across > half * 0.35):
+			continue
+		if across > gap * 0.45:
+			continue
+		var then: float = race.clock + (gap / maxf(speed, 8.0) if careful else 0.0)
+		var value := float(WORTH[Items.showing(bubble, then)]) if careful else 1.0
+		value -= across * 0.25
+		if value > best:
+			best = value
+			found = float(bubble["lat"])
+	return found
+
+
+## Round slicks, and pufferfish that are about to go off.
+func _clear_lane(penguin: Node3D, s: float, speed: float, lane: float) -> float:
+	if penguin.is_ice():
+		return lane
+	for slick: Dictionary in race.items.slicks:
+		lane = _dodge(penguin, s, speed, slick["pos"], race.items.slick_radius + 1.2, lane)
+	for puffer: Dictionary in race.items.puffers:
+		lane = _dodge(penguin, s, speed, puffer["to"], race.items.puff_radius + 0.8, lane)
+	return lane
+
+
+func _dodge(penguin: Node3D, s: float, speed: float, at: Vector3, room: float, lane: float) -> float:
+	# the worse ones often don't notice
+	if fmod(absf(at.x) + _seed, 1.0) > float(LEVELS[level]["items"]):
+		return lane
+	var spot: Dictionary = race.course.where(at)
+	var gap: float = float(spot["s"]) - s
+	if gap > 1.0 and gap < 12.0 + speed and absf(float(spot["lat"]) - lane) < room:
+		return float(spot["lat"]) + (room if penguin.track_lat >= float(spot["lat"]) else -room)
+	return lane
+
+
+## Looks now and then at whether this is a good moment for what it holds.
+func _wants_to_use(penguin: Node3D, delta: float, bend: float) -> bool:
+	_item_clock -= delta
+	if penguin.item == "" or _item_clock > 0.0:
+		return false
+	_item_clock = 0.6 + (1.0 - skill) * 0.6
+	if randf() > float(LEVELS[level]["items"]):
+		return false
+	var me: Dictionary = race.racer(penguin.racer_id)
+	var behind := 0
+	var close := 0
+	for other: Dictionary in race.racers:
+		var gap: float = float(other["s"]) - float(me["s"])
+		if int(other["id"]) == penguin.racer_id or bool(other["finished"]):
+			continue
+		if gap < 0.0 and gap > -16.0:
+			behind += 1
+		if absf(gap) < 7.0:
+			close += 1
+	match str(penguin.item):
+		"mackerel", "sardines":
+			return bend < 0.005 and penguin.boosting <= 0.0
+		"squid":
+			return behind > 0
+		"snowball":
+			return not race.racer_ahead(penguin.racer_id, 45.0, 2.4).is_empty()
+		"pufferfish":
+			# at someone far enough ahead not to be caught in it
+			var reach: float = race.items.puff_throw + penguin.get_speed() * race.items.puff_flight
+			var target: Dictionary = race.racer_ahead(penguin.racer_id, reach + 8.0, 5.0)
+			return not target.is_empty() and float(target["s"]) - float(me["s"]) > 8.0
+		"shrimp":
+			return int(me["place"]) > 2 and race.items.shrink_wait() <= 0.0
+		"crystal":
+			return close > 0 or penguin.small_left > 0.0 or bend > 0.008
+	return false
 
 
 ## Runs along the track, jumps off the start platform near its edge, and jumps up steps.
@@ -168,6 +244,7 @@ func _on_foot(penguin: Node3D, delta: float, cmd: Dictionary) -> Dictionary:
 			_tap_left = TAP
 			_tap_rest = TAP_REST
 	cmd["action"] = _tap_left > 0.0
+	cmd["throw"] = _wants_to_use(penguin, delta, 0.0)
 	return cmd
 
 

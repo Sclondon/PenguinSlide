@@ -22,6 +22,16 @@ if [ -n "$HOST_LOOKS" ] && [ "$HOST_LOOKS" = "$GUEST_LOOKS" ]; then
 else
     echo "FAIL  the copies disagree on the looks ($HOST_LOOKS / $GUEST_LOOKS)"
 fi
+for what in BUBBLES OWNER SHRINKS; do
+    ONE="$(grep -a "$what 1:" "$OUT/penguins_host.log")"
+    TWO="$(grep -a "$what 1:" "$OUT/penguins_guest.log")"
+    if [ -n "$ONE" ] && [ "$ONE" = "$TWO" ]; then
+        echo "PASS  both copies agree: $ONE"
+    else
+        echo "FAIL  the copies disagree: $ONE / $TWO"
+        DISAGREE=1
+    fi
+done
 HOST_RESULTS="$(grep -a "RESULTS 1:" "$OUT/penguins_host.log")"
 GUEST_RESULTS="$(grep -a "RESULTS 1:" "$OUT/penguins_guest.log")"
 if [ -n "$HOST_RESULTS" ] && [ "$HOST_RESULTS" = "$GUEST_RESULTS" ]; then
@@ -29,4 +39,4 @@ if [ -n "$HOST_RESULTS" ] && [ "$HOST_RESULTS" = "$GUEST_RESULTS" ]; then
 else
     echo "FAIL  the copies disagree on race 1"
 fi
-[ "$HOST_RESULTS" = "$GUEST_RESULTS" ] && [ "$HOST_LOOKS" = "$GUEST_LOOKS" ] && ! grep -aqE "FAIL|ERROR" "$OUT/penguins_host.log" "$OUT/penguins_guest.log" && grep -aq "ALL PASS" "$OUT/penguins_host.log" && grep -aq "ALL PASS" "$OUT/penguins_guest.log"
+[ -z "$DISAGREE" ] && [ "$HOST_RESULTS" = "$GUEST_RESULTS" ] && [ "$HOST_LOOKS" = "$GUEST_LOOKS" ] && ! grep -aqE "FAIL|ERROR" "$OUT/penguins_host.log" "$OUT/penguins_guest.log" && grep -aq "ALL PASS" "$OUT/penguins_host.log" && grep -aq "ALL PASS" "$OUT/penguins_guest.log"

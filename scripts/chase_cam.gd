@@ -96,6 +96,9 @@ func _process(delta: float) -> void:
 		want = (v / speed).lerp(along, lerpf(0.5, 1.0, eased)).normalized()
 	var fast := clampf(speed / full_speed, 0.0, 1.0)
 	var reach := demo_distance if demo else lerpf(distance + fast_distance * fast, foot_distance, eased)
+	# close enough to see a penguin that has been shrunk
+	if not demo:
+		reach *= lerpf(0.72, 1.0, clampf((target.size - 0.5) * 2.0, 0.0, 1.0))
 	if _fresh:
 		_dir = want
 		_dist = reach + height

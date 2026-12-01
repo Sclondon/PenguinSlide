@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const TouchPad := preload("res://scripts/touch_pad.gd")
 const Flags := preload("res://scripts/flags.gd")
+const Items := preload("res://scripts/items.gd")
 
 const INK := Color(1, 1, 1, 0.95)
 const SHADE := Color(0.02, 0.14, 0.2, 0.5)
@@ -191,12 +192,26 @@ func _draw_pad(mine: Dictionary) -> void:
 		for k in 2:
 			_chevron(centre + Vector2(0, radius * (0.36 * k)), Vector2.DOWN, radius * 0.36, INK)
 
-	if pad.holding_snowball():
-		var ball: Vector2 = at["snowball"]
-		_board.draw_circle(ball, float(at["snowball_r"]), SHADE)
-		_board.draw_arc(ball, float(at["snowball_r"]), 0.0, TAU, 36, INK, 3.0, true)
-		_board.draw_circle(ball, float(at["snowball_r"]) * 0.55, Color(0.8, 0.9, 1.0))
-		_board.draw_circle(ball - Vector2.ONE * unit * 0.06, float(at["snowball_r"]) * 0.44, Color.WHITE)
+	if pad.holding() != "":
+		_draw_item(at["item"], float(at["item_r"]), node)
+
+
+## What is held, a dot for each use left, and while it can't be used yet, a dimmed picture
+## with a ring that fills up.
+func _draw_item(middle: Vector2, radius: float, node: Node3D) -> void:
+	_board.draw_circle(middle, radius, SHADE)
+	var wait: float = race.items.shrink_wait() if node.item == "shrimp" else 0.0
+	var fade := 0.35 if wait > 0.0 else 1.0
+	var icon := Items.icon(node.item)
+	if icon != null:
+		_board.draw_texture_rect(icon, Rect2(middle - Vector2.ONE * radius * 0.85, Vector2.ONE * radius * 1.7), false, Color(1, 1, 1, fade))
+	if wait > 0.0:
+		_board.draw_arc(middle, radius, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - wait / race.items.shrink_gap), 36, WARM, 5.0, true)
+	else:
+		_board.draw_arc(middle, radius, 0.0, TAU, 36, INK, 3.0, true)
+	if node.uses > 1:
+		for k in node.uses:
+			_board.draw_circle(middle + Vector2((k - (node.uses - 1) * 0.5) * radius * 0.42, radius * 1.02), radius * 0.15, WARM)
 
 
 ## A chevron with its point at `tip`, pointing along `dir`.

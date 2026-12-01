@@ -1,4 +1,9 @@
-# Penguin Slide
+# Fish & Slips
+
+(Was Penguin Slide. The repo, the folders, the Pages link and the arcade cart keep the old
+name. The shown name is set only in `project.godot`. Saves stay in the folder they have
+always been in, which is set there too. On the web that folder starts with a small `godot`,
+not `Godot`, so it has a setting of its own: without it every web player loses their save.)
 
 A downhill penguin racer. Eight penguins belly-slide down an ice chute cut into a mountain,
 from the clouds to the sea. Race the computer alone, or race friends online. Godot 4.7,
@@ -13,16 +18,31 @@ GDScript, Compatibility renderer (it is played as a web build), Jolt physics.
 - First over the FINISH line wins. On the slide you always move forward; you steer, brake,
   and use one button:
   - **hold on the ice**: tuck (faster, less grip); **let go**: jump
-  - **hold in the air**: flip; let go before landing
+  - **hold in the air**: a trick, and then the next; let go before landing
+  - **press while on your butt**: onto the belly and into a tuck (letting go doesn't jump)
 - On gentle ground that can be walked on, a penguin that has slowed down gets up. On foot it
   goes where the stick points, as the camera sees it: a part push walks, a full push runs.
   Tap the button to jump; hold it while running and let go to dive onto the belly. Steep
-  ground, or a surface that can't be walked on, puts it back on its belly at the same speed.
+  ground, or a surface that can't be walked on, puts it on its butt at the same speed, and
+  there it stays. It only gets onto its belly by choice (the button, a dive, a running jump
+  off the start platform) or by tumbling there, and it lands the way it was in the air.
 - Speed comes from riding high on the outside wall of a bend, from close behind a rival, and
-  from clean landings (more with flips; a short hop pays little). A flip still turning at the
-  landing costs speed. Streaks at the edge of the screen show when you are gaining.
-- A fish is a small boost straight away. Snowballs are picked up from the ice, one at a time,
-  and thrown down the track: they spin out whoever they hit. Snowmen spin you out too.
+  from clean landings (more with tricks; a short hop pays little). Landing in the middle of a
+  trick is a tumble. Streaks at the edge of the screen show when you are gaining.
+- **Items** come in soap bubbles, in rows across the track. A bubble changes what it holds
+  about once a second, and gives what it shows when it is touched. You hold one at a time.
+  - **mackerel**: one boost. **Sardines**: three, one at a time.
+  - **squid**: drops a slick behind you (only from the ground). **Snowball**: thrown ahead.
+  - **pufferfish**: tossed ahead; it puffs up and bursts, and can get whoever threw it.
+  - **shrimp**: everyone else shrinks for 4 s. At least 20 s between two in a race.
+  - **ice crystal**: you are ice for 6 s: faster and slippier, nothing hurts you, and
+    whoever you touch tumbles.
+  - Shrimp and crystals come up seldom and briefly, never in the first row, and their bubble
+    takes 25 s to come back (5 s for the rest). One set spot on each course, high on a bank,
+    always holds a crystal; its bubble has a second ring.
+- Snowmen spin you out too. A hit on foot or on your butt is a tumble: it ends on your feet
+  if you are slow on ground you can stand on, and on your belly if not. Then you are safe
+  for a moment.
 - Orange chevrons are boost pads. Ramps give the longest jumps.
 - A paddle gets a slow penguin moving again, and a fence you can't see keeps everyone on the
   course. A penguin that is off the course or stuck is put back.
@@ -47,13 +67,12 @@ How it works: every copy of the game runs its own penguin and tells the others w
 15 times a second; the others draw it carrying on at its last speed, eased, so it moves
 smoothly. The host's copy also runs the computer racers, calls the start and collects the
 results, so everyone sees the same table. Race time is each copy's own, counted from its own
-GO, so a slow connection costs nobody time. Fish, snowballs and snowmen live in track
-coordinates (metres along, metres across), which every copy works out the same way. The copy
-that runs a racer decides what that racer picks up or is hit by and tells the others, so a
-thing goes away for everyone or for no one (two racers reaching one thing within the network
-delay can both get it). Tucks, flips, speed, a held snowball, being on foot, braking, the start's burst and the held
-start button travel in the state packets. Each copy times its own player's start against its
-own GO. The host's `start` message also carries a random seed, for the body shades.
+GO, so a slow connection costs nobody time. The copy that runs a racer decides what hits
+that racer, and tells the others. Who gets a bubble, and when a shrink happens, is up to the
+host: a copy says which item its racer saw, the host gives it to whoever asked first, and
+until the answer comes it can't be used. `race_items.gd` starts with the whole list of who
+decides what. Poses, tricks, cheers, the item held, being small or ice, and the start all
+travel in the state packets. The host picks everyone's look and sends it with the grid.
 
 The Scareathon server only keeps the room and passes packets along
 (`server/routes/penguins.js` and `server/penguins/rooms.js` in scareathon-v3). WebSocket
@@ -71,8 +90,8 @@ only, so it is the same in a browser.
 |---|---|---|---|
 | steer, walk and run | a stick, centred wherever the thumb lands on the left half | WASD or arrows | left stick |
 | brake (sliding) | pull that stick down | S or down | stick back |
-| tuck, jump, flip, dive, start | the big button | Space | A |
-| throw a snowball | the snowball, only while you hold one | E, F or Ctrl | B or right bumper |
+| tuck, jump, trick, dive, start | the big button | Space | A |
+| use an item | its picture, only while you hold one | E, F or Ctrl | B or right bumper |
 | pause | the pause button | Esc or P | Start |
 
 Putting yourself back on the track is in the pause menu. A finger that slides off the big
@@ -86,20 +105,39 @@ Everything is built in code; `scenes/main.tscn` is just `scripts/main.gd`, and
 
 - `scripts/main.gd`: the screens and the loop (title, online, lobby, race, results).
 - `scripts/courses.gd`: **the courses as tables**: segments of [length, turn, slope], ramps. Start here to add one. Its header lists the rest a course can have: flat stretches on another surface, steps, gaps, and its start platform.
-- `scripts/course.gd`: builds a course from its table: the trough, banks, fences, the mountain, gates, flags, fish, snowballs, pads, snowmen. Answers "where on the track is this point?".
+- `scripts/course.gd`: builds a course from its table: the trough, banks, fences, the mountain, gates, flags, where the bubbles are, pads, snowmen. `where()` is the one way to ask which part of the course a place is.
 - `scripts/surfaces.gd`: **what each kind of ground is like**: whether it can be walked on, its grip and its look. A course can change them or add its own.
-- `scripts/race.gd`: one race: racers, places, countdown, checkpoints, finish, respawns, snowballs, results.
+- `scripts/race.gd`: one race: racers, places, countdown, checkpoints, finish, respawns, thrown snowballs, results.
+- `scripts/items.gd`: **the items, one row each**: model, icon, uses, and how often bubbles show them. `scripts/race_items.gd`: everything they do in a race. `scenes/item_bubble.tscn`: the bubble.
+- `scripts/looks.gd`: what a penguin can look like, and the short look ids. `scripts/wardrobe.gd`: the wardrobe screen.
+- `scripts/warmup.gd`: draws everything once behind a plain cover as the game opens, so a browser compiles nothing in a race. What it draws must be in view on an upright phone, or it isn't drawn at all.
 - `scripts/penguin.gd`: the slide physics, the button and the speed rules.
-- `scripts/penguin_look.gd`: how a penguin looks, with `scenes/Penguin.tscn`; nothing else touches its meshes, so a new model only changes these two. The physics is driven by `controls.gd` (the player), `ai_brain.gd` (the computer) or reports from another machine.
-- `models/penguin/penguin.glb`: the penguin, its clips (`stand`, `walk`,
-  `run`, `slide`, `brake`, `tuck`, `flip`; looped in code; the sliding ones already lay it
-  down; walking and running play at the speed the feet match) and its six pieces of clothing. Built by
-  `tools/build_penguin.py` (`tools/penguin.blend`). Every racer has the same body; the eight skin
-  ids (saved and sent online, so never renamed) each pick clothes from `OUTFITS` in
-  `penguin_look.gd`. Each race deals five body shades
-  at random, all once before any repeats: a texture each (`tools/make_penguin_shades.py`),
-  one shared material for each, read while the game loads. `scenes/retired/` holds the old
-  placeholder: kept, unused, not exported.
+- `scripts/penguin_look.gd`: how a penguin looks, with `scenes/Penguin.tscn`; nothing else touches its meshes, so a new model only changes these two and `penguin_anim.gd`, which plays the clips. The physics is driven by `controls.gd` (the player), `ai_brain.gd` (the computer) or reports from another machine.
+- `models/penguin/penguin.glb`: the penguin and its six pieces of clothing, built by
+  `tools/build_penguin.py` (`tools/penguin.blend`). When each clip plays:
+
+  | clip | when |
+  |---|---|
+  | `stand`, `walk`, `run` | on foot, at the speed the feet match; `run` on the spot while the start button is held |
+  | `slide`, `slide_left`, `slide_right` | on its belly, mixed by how hard it is turning (the clips do the roll) |
+  | `tuck`, `brake` | the button held on its belly; the stick pulled down |
+  | `butt_slide`, `butt_air` | on its butt, on the ground and in the air; changing to the belly is drawn as a small hop |
+  | `trick_1`, `trick_2`, `trick_3` | the button held in the air, in turn; the clips do the turning over |
+  | `tumble` | a hit or a hard bump on foot or on its butt, a blast, an ice racer's touch, or a trick not finished (these last in any pose); blends to `stand` at 0.583 s, or plays to the end |
+  | `spin_out`, `spin_out_stand` | a hit on its belly; the start button held too long (the game does the spinning) |
+  | `cheer_slide`, `cheer_stand` | a hit on someone, a clean trick, the finish; anything the player does cuts it short |
+  | `flip` | not used |
+
+  Looping is set in code, because importing turns it off.
+- A look is an id, `l_<colour>_<head>_<body>`, saved and sent online (24 characters at most).
+  **The numbers must never change meaning.** Ids from before that still work; `classic`,
+  which the server can send, is always neutral. Players choose theirs; the computer racers'
+  are random, with unused colours first and no two the same. The five body textures have
+  mipmaps off: with them on, coral from the feet's part of the picture shows as a thin line
+  down the back. A penguin that is ice wears two shared materials (`penguin_ice.png`,
+  `clothes_ice.png`, from `tools/make_penguin_ice.py`) over its own. `tools/build_items.py`
+  also makes `ice_skin.png`, which isn't used. `scenes/retired/` holds the first
+  placeholder penguin: kept, unused, not exported.
 - `scripts/net.gd`, `scripts/netsync.gd`: the room connection, and what the copies send each other.
 - `scripts/touch_pad.gd`: where the on-screen controls are and the fingers on them; it draws nothing. `scripts/hud.gd`: draws the race display and those controls (plain placeholders). `scripts/menus.gd`: every other screen.
 - `scripts/chase_cam.gd`, `scripts/world.gd`, `scripts/sfx.gd`, `scripts/mats.gd`: camera; sky, sea, clouds, icebergs; sound (synthesised, no audio files); materials.
@@ -115,6 +153,8 @@ Everything is built in code; `scenes/main.tscn` is just `scripts/main.gd`, and
     "$G" --headless --path . -s res://tests/course_check.gd                  # every course builds and never crosses itself
     "$G" --headless --fixed-fps 60 --path . -s res://tests/solo_test.gd -- glacier hard    # a whole race alone (course, level)
     "$G" --headless --fixed-fps 60 --path . -s res://tests/yard_test.gd      # the controls, on a small map of their own (under a minute)
+    "$G" --headless --fixed-fps 60 --path . -s res://tests/items_test.gd     # every item, on the same map, and a host and a guest side by side
+    "$G" --headless --path . -s res://tests/looks_test.gd                    # all 80 looks, old and bad ids
     "$G" --headless --fixed-fps 60 --path . -s res://tests/hands_off_test.gd # no steering, stick held left, button mashing
     "$G" --path . -s res://tests/shots.gd -- <out dir> [390x844] [--touch] [course]   # screenshots (needs a window)
 
@@ -122,7 +162,7 @@ Online needs a rooms server. To test without the live one, run the site's route 
 checkout of scareathon-v3 with `npm ci` done in `server/`), then the two-copy test:
 
     node tools/dev_relay.mjs <scareathon-v3>/server 3112
-    tools/online_test.sh                                 # a host and a guest, two races, about 2 minutes
+    tools/online_test.sh                                 # a host and a guest, two races, about 4 minutes
     "$G" --path . -- --server=http://127.0.0.1:3112      # or play copies by hand against it
 
 Web build (GitHub Pages would serve `build/`):
@@ -132,7 +172,7 @@ Web build (GitHub Pages would serve `build/`):
 
 A test that hits a script error never quits, so run them with a timeout and read the log.
 Other flags: `--touch` (or `?touch`) shows the touch pad, `?name=...` sets the player's name.
-If the packets in `netsync.gd`, the courses or the race rules change, bump its `PROTOCOL` (now 3).
+If the packets in `netsync.gd`, the courses or the race rules change, bump its `PROTOCOL` (now 4).
 
 ## Notes for whoever tunes it
 
@@ -162,15 +202,20 @@ If the packets in `netsync.gd`, the courses or the race rules change, bump its `
   with you or ahead ever is. Of names that overlap only the nearest shows. The distances are
   the `hide_*` exports and `tag_size` in `chase_cam.gd`. It is a plain hide, not see-through
   materials, to keep phones quick.
-- **`solo_test` does not pass reliably** (Glacier Gulch, normal). Its limits have not been
-  changed. A check fails when the field finishes over 25 s apart. Before the flat was added
-  that was 2 of 17 runs. With a 40 m flat: 1 of 1 (26.2 s). With the flat at 30 m: 1 of 4
-  (25.5 s). With the fix below too, which is the code in the game: 3 of 6 runs failed a check:
-  2 the 25 s limit (25.5 and 26.1 s), 1 "tucked, jumped and ate fish". Everyone finishes. A
-  fast racer can clear the step while sliding; a slow one stops and walks.
+- **`solo_test` does not pass reliably** (Glacier Gulch, normal). Its 25 s limit on the
+  field's spread has not been changed. Version 4 failed it at 34.1 s in its first run, the
+  worst so far, then met every check in one run after a bug in the item messages was fixed
+  (13.0 s; the bug doesn't explain the spread). Twelve more races with a separate script gave
+  8.0, 10.2, 10.9, 11.5, 12.3 and 25.3 s with items, and 11.9, 13.9, 15.1, 17.3, 18.1 and
+  26.4 s without. Those include estimated times, and six of each is too few to be sure
+  whether items matter. Version 3's final code failed a check in 3 of 6 runs (the limit
+  twice, at 25.5 and 26.1 s); version 2 went over it in 2 of 17. Everyone finishes.
 - The fix: 13 places on the test map (walkable ground at about 13 to 19 degrees) held a
   penguin still on its belly, able neither to slide nor to get up, and one racer spent about
   13 s stuck in a race. `yard_test` found 13 before the fix and none after.
+
+- Computer racers only start a trick when there is time to finish it. Before that, up to
+  three in a race botched one off the start platform.
 
 ## Not there yet
 

@@ -9,13 +9,14 @@ extends Node3D
 ## takes over the computer's).
 ##
 ## Fish, snowmen and thrown snowballs live in track coordinates (metres along, metres
-## across), which every machine works out the same way. The machine that runs a racer
+## across), which every machine works out the same way. Items are race_items.gd's. The machine that runs a racer
 ## decides what that racer picks up or is hit by, and tells the others ("take",
 ## "ball_gone"), so a pickup or a snowball goes away for everyone or for no one.
 
 const PenguinScene := preload("res://scenes/Penguin.tscn")
 const AiBrain := preload("res://scripts/ai_brain.gd")
 const Mats := preload("res://scripts/mats.gd")
+const RaceItems := preload("res://scripts/race_items.gd")
 
 enum Phase { GRID, COUNTDOWN, RACING, OVER }
 
@@ -32,9 +33,6 @@ const BOT_LOST_AFTER := 6.0
 @export var slip_near: float = 2.0
 @export var slip_far: float = 14.0
 @export var slip_lane: float = 2.2
-## What you run over: reach along the track, and from the thing itself (metres).
-@export var pickup_along: float = 3.0
-@export var pickup_reach: float = 3.0
 
 ## kind: count {n}, go, checkpoint {index, time}, finish {id, time}, ball {a thrown ball},
 ## ball_gone {id, n}, take {id, kind, i}, over {rows}, and what the player's penguin did
@@ -42,6 +40,8 @@ const BOT_LOST_AFTER := 6.0
 signal event(kind: String, data: Dictionary)
 
 var course: Node3D
+## Everything to do with items (race_items.gd).
+var items: Node3D
 var controls: Node
 var racers: Array = []
 var phase: int = Phase.GRID
@@ -103,6 +103,9 @@ func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bo
 			bot_index += 1
 		racers.append(row)
 		node.did.connect(_on_did.bind(row))
+	items = RaceItems.new()
+	add_child(items)
+	items.setup(self)
 	apply_roles()
 	_track_racers(0.0)
 
@@ -149,6 +152,7 @@ func make_bot(seat: int) -> void:
 		if int(r["seat"]) == seat and not bool(r["bot"]):
 			r["bot"] = true
 			r["seat"] = -1
+			items.clear_from(int(r["id"]))
 	apply_roles()
 
 
@@ -181,6 +185,7 @@ func _physics_process(delta: float) -> void:
 	if course == null:
 		return
 	_track_racers(delta)
+	items.step(delta)
 	_move_balls(delta)
 	_rank()
 
@@ -194,8 +199,9 @@ func _track_racers(delta: float) -> void:
 	for r: Dictionary in racers:
 		var node: RigidBody3D = r["node"]
 		var position := node.global_position
-		var index: int = course.locate(position, int(r["index"]))
-		var at: Vector3 = course.coords(position, index)
+		var found: Dictionary = course.where(position, int(r["index"]))
+		var index := int(found["index"])
+		var at := Vector3(float(found["s"]), float(found["lat"]), float(found["height"]))
 		r["index"] = index
 		r["s"] = at.x
 		r["lat"] = at.y
@@ -217,10 +223,6 @@ func _track_racers(delta: float) -> void:
 		node.slipstream = 0.0
 		if bool(r["finished"]):
 			continue
-		if _pick_up(r, "fish", position):
-			node.eat_fish()
-		if node.snowballs < node.MAX_SNOWBALLS and _pick_up(r, "snowball", position):
-			node.add_snowball()
 		for i in course.snowmen.size():
 			var item: Dictionary = course.snowmen[i]
 			if float(item["back"]) <= 0.0 and absf(float(item["s"]) - at.x) < 3.0 and absf(float(item["lat"]) - at.y) < 1.7 and at.z < 4.5:
@@ -260,18 +262,6 @@ func _track_racers(delta: float) -> void:
 			node.drag_scale = node.brain.pace() * (1.0 + clampf(gap / 220.0, -0.25, 1.0) * node.brain.catch_up())
 
 
-## Takes the first `kind` of thing this racer is touching, if any.
-func _pick_up(r: Dictionary, kind: String, position: Vector3) -> bool:
-	var items: Array = course.items(kind)
-	for i in items.size():
-		var item: Dictionary = items[i]
-		if float(item["back"]) <= 0.0 and absf(float(item["s"]) - float(r["s"])) < pickup_along \
-				and position.distance_squared_to(item["pos"]) < pickup_reach * pickup_reach:
-			_take(r, kind, i)
-			return true
-	return false
-
-
 func _take(r: Dictionary, kind: String, i: int) -> void:
 	course.take(kind, i)
 	event.emit("take", {"id": int(r["id"]), "kind": kind, "i": i})
@@ -307,8 +297,10 @@ func respawn(r: Dictionary) -> void:
 
 
 func _on_did(what: String, r: Dictionary) -> void:
-	if what == "throw" and is_local(r):
-		_throw(r)
+	if what == "use" and is_local(r):
+		if not items.use(r) and int(r["id"]) == my_id:
+			event.emit("item_not", {})
+		return
 	if int(r["id"]) == my_id:
 		event.emit(what, {})
 	elif what == "hit":
@@ -401,6 +393,7 @@ func show_results(rows: Array) -> void:
 	if phase == Phase.OVER:
 		return
 	phase = Phase.OVER
+	items.clear_puffers()
 	results = rows
 	for r: Dictionary in racers:
 		(r["node"] as RigidBody3D).finished = true
@@ -441,12 +434,12 @@ func racer_ahead(id: int, reach: float, lane: float) -> Dictionary:
 
 # ---------------------------------------------------------------- snowballs
 
-func _throw(r: Dictionary) -> void:
+func throw_ball(r: Dictionary) -> void:
 	_ball_seq += 1
 	var node: RigidBody3D = r["node"]
 	var ball := {
 		"n": int(r["id"]) * 1000 + _ball_seq, "owner": int(r["id"]),
-		"s": snappedf(float(r["s"]) + 2.5, 0.01), "lat": snappedf(clampf(float(r["lat"]), -course.half_width * 0.75, course.half_width * 0.75), 0.01),
+		"pos": RaceItems._pack(course.surface_point(float(r["s"]) + 2.5, clampf(float(r["lat"]), -course.half_width * 0.75, course.half_width * 0.75))),
 		"speed": snappedf(maxf(node.get_speed(), 16.0) + 24.0, 0.01),
 	}
 	add_ball(ball)
@@ -456,17 +449,12 @@ func _throw(r: Dictionary) -> void:
 ## A snowball, thrown here or reported by another machine. It runs down the track in its
 ## lane, faster than whoever threw it.
 func add_ball(ball: Dictionary) -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.55
-	mesh.height = 1.1
-	mesh.radial_segments = 10
-	mesh.rings = 5
-	mesh.material = Mats.snow_object()
+	var at: Dictionary = course.where(RaceItems._unpack(ball.get("pos")))
 	var node := MeshInstance3D.new()
-	node.mesh = mesh
+	node.mesh = RaceItems.Items.mesh("snowball")
 	add_child(node)
-	node.global_position = course.surface_point(float(ball["s"]), float(ball["lat"]), 0.6)
-	_balls.append({"n": int(ball["n"]), "owner": int(ball["owner"]), "s": float(ball["s"]), "lat": float(ball["lat"]), "speed": float(ball["speed"]), "life": 3.2, "node": node})
+	node.global_position = course.surface_point(float(at["s"]), float(at["lat"]), 0.6)
+	_balls.append({"n": int(ball["n"]), "owner": int(ball["owner"]), "s": float(at["s"]), "lat": float(at["lat"]), "speed": float(ball["speed"]), "life": 3.2, "node": node})
 
 
 func _move_balls(delta: float) -> void:
@@ -482,8 +470,10 @@ func _move_balls(delta: float) -> void:
 				continue
 			if absf(float(r["s"]) - float(ball["s"])) < 2.6 and absf(float(r["lat"]) - float(ball["lat"])) < 1.9 and float(r["height"]) < 5.0:
 				gone = true
-				(r["node"] as RigidBody3D).spin_out()
-				event.emit("ball_gone", {"id": int(r["id"]), "n": int(ball["n"])})
+				var hurt: bool = r["node"].spin_out()
+				event.emit("ball_gone", {"id": int(r["id"]), "n": int(ball["n"]), "by": int(ball["owner"]), "hurt": hurt})
+				if hurt:
+					items.cheer_for("ball%d" % int(ball["n"]), int(ball["owner"]), int(r["id"]))
 				break
 		if gone:
 			_burst(ball)

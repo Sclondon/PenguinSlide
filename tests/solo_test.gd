@@ -80,8 +80,9 @@ func _run() -> void:
 
 	var top := [0.0]
 	var respawns := [0]
-	var did := {"fish": 0, "boost": 0, "jump": 0, "land": 0, "flip": 0, "botch": 0, "snowball": 0, "throw": 0, "edge": 0, "start_boost": 0, "slip": 0}
-	var seen := {"tuck": 0, "surge": 0, "foot": 0}
+	var did := {"item": 0, "boost": 0, "jump": 0, "land": 0, "flip": 0, "botch": 0, "edge": 0, "start_boost": 0, "slip": 0}
+	var seen := {"tuck": 0, "surge": 0, "foot": 0, "used": 0}
+	var held := [0]
 	race.event.connect(func(kind: String, _data: Dictionary) -> void:
 		if kind == "respawn": respawns[0] += 1
 		if did.has(kind): did[kind] += 1)
@@ -90,6 +91,10 @@ func _run() -> void:
 		top[0] = maxf(top[0], race.mine()["node"].get_speed())
 		places[int(race.mine()["place"])] = true
 		seen["tuck"] += 1 if race.mine()["node"].tucked else 0
+		var uses: int = race.mine()["node"].uses
+		if uses < held[0]:
+			seen["used"] += held[0] - uses
+		held[0] = uses
 		seen["foot"] += 1 if race.mine()["node"].on_foot else 0
 		seen["surge"] += 1 if race.mine()["node"].surge > 0.3 else 0
 		return race.phase == race.Phase.OVER
@@ -103,7 +108,10 @@ func _run() -> void:
 	check("the player finished", bool(mine["finished"]) and float(mine["time"]) > 55.0 and float(mine["time"]) < 95.0, "%.2f s, top %d km/h, %d respawns" % [float(mine["time"]), int(top[0] * 3.6), respawns[0]])
 	print("   did: ", did, "  seconds: tuck %.1f, gaining %.1f, on foot %.1f (after the first 10 s)" % [seen["tuck"] / 60.0, seen["surge"] / 60.0, seen["foot"] / 60.0])
 	check("stayed on the track", respawns[0] <= 2, "%d respawns" % respawns[0])
-	check("tucked, jumped and ate fish", seen["tuck"] > 60 and did["jump"] >= 1 and did["fish"] >= 2)
+	check("tucked", seen["tuck"] > 60, "%.1f s" % (seen["tuck"] / 60.0))
+	check("jumped", did["jump"] >= 1, str(did["jump"]))
+	check("got an item from a bubble", did["item"] >= 1, str(did["item"]))
+	check("used an item", seen["used"] >= 1, str(seen["used"]))
 	check("gained speed from banks, rivals or landings", seen["surge"] > 60)
 	check("held more than one place during the race", places.size() >= 2, str(places.keys()))
 	var rows: Array = race.results

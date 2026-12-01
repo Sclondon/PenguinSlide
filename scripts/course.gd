@@ -9,6 +9,7 @@ extends Node3D
 
 const Mats := preload("res://scripts/mats.gd")
 const Surfaces := preload("res://scripts/surfaces.gd")
+const Items := preload("res://scripts/items.gd")
 
 const STEP := 2.0
 ## Trough shape: depth, wall exponent (2 = parabola, higher = flatter floor, steeper walls).
@@ -40,6 +41,12 @@ const FENCE_HEIGHT := 9.0
 const LAYER_FENCE := 4
 const TERRAIN_CELL := 16.0
 const TERRAIN_MARGIN := 190.0
+## Rows of item bubbles: the first this far past the start line, then this far apart, in
+## these lanes (shares of the half width).
+const BUBBLES_FIRST := 80.0
+const BUBBLES_EVERY := 115.0
+const BUBBLE_LANES: Array[float] = [-0.6, -0.2, 0.2, 0.6]
+const BUBBLE_HEIGHT := 1.05
 ## How long something that was taken stays away (seconds).
 const COMES_BACK := {"fish": 2.0, "snowball": 5.0, "snowman": 9.0}
 ## Pickups and snowmen further off than this aren't drawn (metres).
@@ -74,7 +81,11 @@ var checkpoints: Array[float] = []
 ## [{s, lat}] boost pads; [{s, lat, pos, node, back}] fish, snowballs to pick up, and snowmen.
 var pads: Array = []
 var fish: Array = []
+## Not placed any more (bubbles replaced them and the fish); kept, unused.
 var snowballs: Array = []
+## Where the item bubbles are and what they show (see items.gd): {s, lat, pos, set, wait,
+## order, round, phase}. race_items.gd draws them.
+var bubbles: Array = []
 var snowmen: Array = []
 var ramps: Array = []
 
@@ -313,6 +324,21 @@ func locate(position: Vector3, hint := -1) -> int:
 func coords(position: Vector3, index: int) -> Vector3:
 	var offset := position - centers[index]
 	return Vector3(index * STEP + offset.dot(tangents[index]), offset.dot(rights[index]), offset.dot(ups[index]))
+
+
+## Where on the course a place is: {index, s, lat, height}. Everything that needs to know
+## asks this, so a course with more than one route only has to change it here.
+func where(position: Vector3, hint := -1) -> Dictionary:
+	var index := locate(position, hint)
+	var at := coords(position, index)
+	return {"index": index, "s": at.x, "lat": at.y, "height": at.z}
+
+
+## Which way the surface faces at `s` along and `lat` to the side.
+func normal_at(s: float, lat: float) -> Vector3:
+	var i := index_at(s)
+	var across := DEPTH * (1.0 - flatness[i]) * WALL_POWER * pow(absf(lat) / half_width, WALL_POWER - 1.0) / half_width * signf(lat)
+	return (ups[i] - rights[i] * across).normalized()
 
 
 func index_at(s: float) -> int:
@@ -709,15 +735,7 @@ func _place_features() -> void:
 			s += 170.0 + rng.randf() * 60.0
 		else:
 			s += 12.0
-	# fish in rows of three
-	s = start_s + 60.0
-	while s < finish_s - 40.0:
-		if not _near_ramp(s + 7.0, 26.0):
-			var lat := lanes[rng.randi() % 3] * half_width * 0.7
-			for k in 3:
-				var at := s + k * 7.0
-				fish.append({"s": at, "lat": lat, "pos": surface_point(at, lat, 0.95), "back": 0.0})
-		s += 80.0 + rng.randf() * 40.0
+	_place_bubbles()
 	# snowmen to steer round
 	var wanted := int(def.get("snowmen", 0))
 	var tries := 0
@@ -728,14 +746,6 @@ func _place_features() -> void:
 		if _near_ramp(at, 45.0) or _crowded(at, lat) or is_flat(at):
 			continue
 		snowmen.append({"s": at, "lat": lat, "pos": surface_point(at, lat, 0.0), "back": 0.0})
-	# snowballs to pick up, two side by side
-	s = start_s + 110.0
-	while s < finish_s - 120.0:
-		if not _near_ramp(s, 26.0):
-			for lat: float in [-0.42 * half_width, 0.42 * half_width]:
-				if not _crowded(s, lat, false):
-					snowballs.append({"s": s, "lat": lat, "pos": surface_point(s, lat, 0.75), "back": 0.0})
-		s += 130.0 + rng.randf() * 40.0
 
 	var pad_mesh := QuadMesh.new()
 	pad_mesh.size = Vector2(4.4, 9.0)
@@ -775,6 +785,42 @@ func _place_features() -> void:
 				part.visibility_range_end = ITEM_VIEW
 
 
+## Rows across the track, so there is a line to choose, and the course table's set spots
+## ([metres from the start line, lane as a share of the half width, item, wait]). They use
+## a generator of their own: the same on every copy, whatever else a course has.
+func _place_bubbles() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(def.get("seed", 1)) + 900
+	var s := start_s + BUBBLES_FIRST
+	var first := true
+	while s < finish_s - 60.0:
+		if not _near_ramp(s, 24.0) and not _near_break(s, 6.0):
+			for k in BUBBLE_LANES.size():
+				var order := Items.order(rng, not first)
+				var whole := Items.round_time(order)
+				# each starts somewhere else in its order
+				_add_bubble(s, BUBBLE_LANES[k], "", 0.0, order, whole, whole * float(k) / BUBBLE_LANES.size() + rng.randf() * 0.5)
+			first = false
+			s += BUBBLES_EVERY + rng.randf() * 20.0
+		else:
+			s += 8.0
+	for spot: Array in def.get("set_bubbles", []):
+		_add_bubble(start_s + float(spot[0]), float(spot[1]), str(spot[2]), float(spot[3]), [], 1.0, 0.0)
+
+
+func _add_bubble(s: float, lane: float, item: String, wait: float, order: Array, whole: float, phase: float) -> void:
+	var lat := lane * half_width
+	var pos := surface_point(s, lat) + normal_at(s, lat) * BUBBLE_HEIGHT
+	bubbles.append({"s": s, "lat": lat, "pos": pos, "set": item, "wait": wait, "order": order, "round": whole, "phase": phase})
+
+
+func _near_break(s: float, reach: float) -> bool:
+	for index: int in breaks:
+		if absf(index * STEP - s) < reach:
+			return true
+	return false
+
+
 func _near_ramp(s: float, reach: float) -> bool:
 	for ramp: Dictionary in ramps:
 		if s > float(ramp["s"]) - reach and s < float(ramp["s"]) + reach + 30.0:
@@ -783,7 +829,7 @@ func _near_ramp(s: float, reach: float) -> bool:
 
 
 func _crowded(s: float, lat: float, leave_gap := true) -> bool:
-	for group: Array in [pads, fish, snowmen]:
+	for group: Array in [pads, bubbles, snowmen]:
 		for item: Dictionary in group:
 			if absf(float(item["s"]) - s) < 14.0 and absf(float(item["lat"]) - lat) < 3.0:
 				return true

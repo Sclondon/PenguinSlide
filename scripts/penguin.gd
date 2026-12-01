@@ -32,8 +32,8 @@ extends RigidBody3D
 ##   remote    another machine: no physics here, just its last report, smoothed
 
 const Look := preload("res://scripts/penguin_look.gd")
+const Items := preload("res://scripts/items.gd")
 
-const MAX_SNOWBALLS := 1
 const TRICKS := 3
 const LAYER_WORLD := 1
 const LAYER_PENGUIN := 2
@@ -177,6 +177,25 @@ const LAYER_FENCE := 4
 ## Close behind a rival (race.gd says when): acceleration.
 @export var slipstream_accel: float = 4.5
 
+@export_group("Items")
+## A dash on foot: how fast, and how long for each second of a dash.
+@export var foot_dash_speed: float = 6.2
+@export var foot_dash_share: float = 1.4
+## Small: the size it is drawn, its top speed against the usual, and how long it takes to
+## change size (seconds). Its body in the physics stays the same, so it can never grow into
+## the ground or a wall.
+@export var small_scale: float = 0.5
+@export var small_speed: float = 0.8
+@export var size_time: float = 0.3
+## Ice: drag, belly friction, turning, running speed and foot grip against the usual.
+@export var ice_drag: float = 0.7
+@export var ice_slip: float = 0.4
+@export var ice_turn: float = 0.82
+@export var ice_run: float = 1.4
+@export var ice_grip: float = 0.6
+## It flickers for this long before it ends.
+@export var ice_warning: float = 1.2
+
 @export_group("Boost pads")
 @export var boost_accel: float = 20.0
 @export var boost_max_speed: float = 64.0
@@ -218,7 +237,15 @@ var slipstream := 0.0
 var drag_scale := 1.0
 
 # --- state ---
-var snowballs := 0
+## What it holds (see items.gd; "" is nothing) and how many uses are left.
+var item := ""
+var uses := 0
+## The number of the shrimp it is waiting to hear about, or "".
+var asked_shrink := ""
+var small_left := 0.0
+var ice_left := 0.0
+## How big it is drawn, 1 being the usual.
+var size := 1.0
 var boosting := 0.0
 var stunned := 0.0
 var grounded := false
@@ -250,8 +277,8 @@ var surge := 0.0
 var steer := 0.0
 var face_dir := Vector3.FORWARD
 var ground_normal := Vector3.UP
-## Something happened this step, for the race, the sound and the HUD: fish, snowball,
-## boost, hit, jump, land, flip, botch, throw, dive, start_boost, slip (a start held too
+## Something happened this step, for the race, the sound and the HUD: fish, item,
+## boost, hit, jump, land, flip, botch, use (the item button), dive, ice, start_boost, slip (a start held too
 ## long), edge (the jump off the platform), belly (chosen, from its butt).
 signal did(what: String)
 
@@ -314,6 +341,7 @@ func set_remote(on: bool) -> void:
 	if on == remote:
 		return
 	remote = on
+	asked_shrink = ""
 	_end_move()
 	if on:
 		_net_pos = global_position
@@ -416,14 +444,60 @@ func get_speed() -> float:
 	return velocity().length()
 
 
-func eat_fish() -> void:
-	_add_speed(fish_kick)
-	did.emit("fish")
+func give_item(id: String, count: int) -> void:
+	item = id
+	uses = count
+	asked_shrink = ""
+	did.emit("item")
 
 
-func add_snowball() -> void:
-	snowballs = mini(snowballs + 1, MAX_SNOWBALLS)
-	did.emit("snowball")
+## One use gone, and the item with the last.
+func spend_item() -> void:
+	uses -= 1
+	if uses <= 0:
+		uses = 0
+		item = ""
+		asked_shrink = ""
+
+
+## A burst of speed the way it is going; running, if it is on foot.
+func dash(seconds: float) -> void:
+	if on_foot:
+		_dash_speed = foot_dash_speed
+		_dash_left = maxf(_dash_left, seconds * foot_dash_share)
+		did.emit("boost")
+	else:
+		start_boost(seconds)
+
+
+func is_ice() -> bool:
+	return ice_left > 0.0
+
+
+func can_shrink() -> bool:
+	return not finished and ice_left <= 0.0 and small_left <= 0.0
+
+
+## Half size for a while. Not if it's ice, and one that's already small gets no longer.
+func shrink(seconds: float) -> void:
+	if can_shrink():
+		small_left = seconds
+		did.emit("small")
+
+
+func turn_to_ice(seconds: float) -> void:
+	small_left = 0.0
+	ice_left = seconds
+	did.emit("ice")
+
+
+## A pufferfish's blast, or an ice racer: over it goes, unless it's ice, down or safe.
+func knock_over() -> bool:
+	if stunned > 0.0 or finished or safe_left > 0.0 or ice_left > 0.0:
+		return false
+	_tumble(stun_keep)
+	did.emit("hit")
+	return true
 
 
 func start_boost(seconds: float) -> void:
@@ -439,7 +513,7 @@ func _add_speed(amount: float) -> void:
 ## Something got us. False if it couldn't. On the belly it spins there; on foot or on its
 ## butt it tumbles.
 func spin_out() -> bool:
-	if stunned > 0.0 or finished or safe_left > 0.0:
+	if stunned > 0.0 or finished or safe_left > 0.0 or ice_left > 0.0:
 		return false
 	if on_foot or on_butt:
 		_tumble(stun_keep)
@@ -489,6 +563,10 @@ func _physics_process(delta: float) -> void:
 	_surge_left = maxf(0.0, _surge_left - delta)
 	safe_left = maxf(0.0, safe_left - delta)
 	cheer_left = maxf(0.0, cheer_left - delta)
+	if not remote:
+		small_left = maxf(0.0, small_left - delta)
+		ice_left = maxf(0.0, ice_left - delta)
+	size = move_toward(size, small_scale if small_left > 0.0 else 1.0, delta * (1.0 - small_scale) / maxf(0.01, size_time))
 	if remote:
 		_apply_net(delta)
 		return
@@ -518,9 +596,8 @@ func _physics_process(delta: float) -> void:
 	var press := _use_button(bool(cmd.get("action", false)), bool(cmd.get("cancel", false)), riding, able, delta)
 	steer = 0.0 if on_foot else clampf(stick.x, -1.0, 1.0)
 	braking = 0.0 if on_foot else clampf((stick.y - brake_dead) / (1.0 - brake_dead), 0.0, 1.0)
-	if able and bool(cmd.get("throw", false)) and snowballs > 0:
-		snowballs -= 1
-		did.emit("throw")
+	if able and bool(cmd.get("throw", false)) and item != "":
+		did.emit("use")
 	tucked = not on_foot and not on_butt and (_hold == "tuck" or _hold == "carried")
 	if not riding:
 		_turn_flip(_hold == "flip", delta)
@@ -534,7 +611,7 @@ func _physics_process(delta: float) -> void:
 	# Anti-snag: if an edge just ate our horizontal momentum (a big single-step drop while
 	# grounded and moving fast) and there's no real wall ahead, restore it.
 	var cur_h := Vector3(v.x, 0.0, v.z)
-	if (on_foot or on_butt) and stunned <= 0.0 and not finished and safe_left <= 0.0 \
+	if (on_foot or on_butt) and stunned <= 0.0 and not finished and safe_left <= 0.0 and ice_left <= 0.0 \
 			and _prev_intended_h.length() - cur_h.length() > bump_speed and _wall_ahead(_prev_intended_h):
 		_tumble(1.0)
 		did.emit("hit")
@@ -592,7 +669,8 @@ func _physics_process(delta: float) -> void:
 			v += (track_forward if speed < 4.0 else push) * boost_accel * delta
 	_kick = 0.0
 	surge = move_toward(surge, 1.0 if _surge_left > 0.0 else maxf(bank, slip), delta * 4.0)
-	var k := drag * drag_scale * (butt_drag if on_butt else 1.0) * (0.35 if boosting > 0.0 else (tuck_drag if tucked else 1.0))
+	var k := drag * drag_scale * (butt_drag if on_butt else 1.0) * (ice_drag if ice_left > 0.0 else 1.0) \
+			* (1.0 / (small_speed * small_speed) if small_left > 0.0 else 1.0) * (0.35 if boosting > 0.0 else (tuck_drag if tucked else 1.0))
 	v -= v * minf(k * speed * delta, 0.5)
 	v -= v * minf(braking * brake_drag * delta, 0.5) * (1.0 if riding else 0.0)
 	var limit := boost_max_speed if boosting > 0.0 else max_speed
@@ -713,6 +791,7 @@ func _walk(delta: float, v: Vector3, stick: Vector2, view: Vector3, riding: bool
 	var top := run_speed
 	if _dash_left > 0.0:
 		top = lerpf(run_speed, _dash_speed, clampf(_dash_left / 0.4, 0.0, 1.0))
+	top *= (ice_run if ice_left > 0.0 else 1.0) * (small_speed if small_left > 0.0 else 1.0)
 	var want := Vector3.ZERO
 	if amount > 0.0:
 		want = (ahead.cross(Vector3.UP) * push.x - ahead * push.y).normalized() * amount * top * _foot_share
@@ -727,7 +806,7 @@ func _walk(delta: float, v: Vector3, stick: Vector2, view: Vector3, riding: bool
 	if want.length() > 0.01:
 		want = want.slide(n).normalized() * want.length()
 	var rate := foot_accel if want.length() > flat.length() - 0.1 else foot_stop
-	v = flat.move_toward(want, rate * float(surface["foot_grip"]) * delta)
+	v = flat.move_toward(want, rate * float(surface["foot_grip"]) * (ice_grip if ice_left > 0.0 else 1.0) * delta)
 	if _ground_gap > 0.02:
 		v -= n * minf(_ground_gap * 12.0, 3.0)
 	return v
@@ -823,7 +902,7 @@ func _slide(delta: float, v: Vector3) -> Vector3:
 		v -= n * minf(_ground_gap * 12.0, 4.0)
 	var speed := v.length()
 	if speed > 0.2:
-		var authority := clampf(speed / steer_ramp_speed, 0.0, 1.0) * (tuck_turn if tucked else 1.0)
+		var authority := clampf(speed / steer_ramp_speed, 0.0, 1.0) * (tuck_turn if tucked else 1.0) * (ice_turn if ice_left > 0.0 else 1.0)
 		v = v.rotated(n, -_steer(v, n, steer) * turn_rate * authority * delta)
 	# The paddle fades out as we reach paddle_speed: it gets a racer going (and back out of
 	# a snowbank) without powering anyone along.
@@ -838,6 +917,8 @@ func _slide(delta: float, v: Vector3) -> Vector3:
 	# still on its belly, or it could do neither: there it always slides.
 	if bool(surface["walk"]) and n.y < cos(deg_to_rad(stand_slope_deg)):
 		mu = minf(mu, tan(deg_to_rad(stand_slope_deg)) * 0.6)
+	if ice_left > 0.0:
+		mu *= ice_slip
 	mu += float(surface["brake"]) * braking
 	if finished:
 		mu += finish_friction
@@ -958,14 +1039,31 @@ func net_moves() -> int:
 const NET_BUTT := 1
 const NET_TUMBLE := 2
 const NET_CHEER := 4
+const NET_SMALL := 32
+const NET_ICE := 64
+const NET_ICE_ENDING := 128
 
-## A third byte: how it is lying, tumbling, cheering, and which trick (two bits).
+## A third byte: how it is lying, tumbling, cheering, which trick (two bits), and whether
+## it is small, ice, or about to stop being ice.
 func net_extra() -> int:
-	return (NET_BUTT if on_butt else 0) | (NET_TUMBLE if tumbling else 0) | (NET_CHEER if cheer_left > 0.0 else 0) | (trick << 3)
+	return (NET_BUTT if on_butt else 0) | (NET_TUMBLE if tumbling else 0) | (NET_CHEER if cheer_left > 0.0 else 0) | (trick << 3) \
+			| (NET_SMALL if small_left > 0.0 else 0) | (NET_ICE if ice_left > 0.0 else 0) \
+			| (NET_ICE_ENDING if ice_left > 0.0 and ice_left < ice_warning else 0)
+
+
+## A fourth: the item it holds, and how many uses are left.
+func net_held() -> int:
+	return Items.number(item) | (uses << 4)
 
 
 ## A report from the machine that runs this penguin.
-func net_update(position: Vector3, vel: Vector3, flags: int, moves: int, extra: int, balls: int) -> void:
+func net_update(position: Vector3, vel: Vector3, flags: int, moves: int, extra: int, held: int) -> void:
+	small_left = 0.3 if extra & NET_SMALL != 0 else 0.0
+	ice_left = 0.0
+	if extra & NET_ICE != 0:
+		ice_left = ice_warning * 0.5 if extra & NET_ICE_ENDING != 0 else ice_warning * 2.0
+	item = Items.from_number(held & 15)
+	uses = held >> 4
 	on_butt = extra & NET_BUTT != 0
 	tumbling = extra & NET_TUMBLE != 0
 	if extra & NET_CHEER != 0 and cheer_left <= 0.0:
@@ -995,7 +1093,6 @@ func net_update(position: Vector3, vel: Vector3, flags: int, moves: int, extra: 
 	tucked = flags & NET_TUCK != 0
 	_net_flip = flags & NET_FLIP != 0
 	_net_surge = flags & NET_SURGE != 0
-	snowballs = balls
 
 
 ## Between reports the penguin carries on at its last known velocity, and what's drawn
