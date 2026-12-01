@@ -30,7 +30,7 @@ const SPIKE := "puff_spike"
 const DROP := "puff_drop"
 const INK := "ink"
 ## The small pufferfish grown to this is the same shape as the big one, so they can swap.
-const PUFFED_SCALE := Vector3(1.79, 1.69, 1.35)
+const PUFFED_SCALE := Vector3(1.86, 1.75, 1.41)
 ## A penguin turned to ice wears these: one material for the body and one for all clothes,
 ## each painted for the model's own texture layout. Plain until there are pictures.
 const ICE_BODY := "res://models/penguin/penguin_ice.png"

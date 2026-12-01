@@ -1,6 +1,6 @@
-"""Builds the race items: four penguin foods, the ice crystal, the pufferfish (small, puffed up, and
+"""Builds the race items: four penguin foods, the ice crown (and the one a penguin wears), the pufferfish (small, puffed up, and
 the pieces it bursts into), the bubble they float in, the ink puddle and the
-snowball, and renders the seven button icons, and paints ice_skin.png (design: art/concepts/08_items.jpg, with changes).
+snowball, and renders the seven button icons (design: art/concepts/08_items.jpg, with changes).
 
     blender -b --factory-startup --python tools/build_items.py
 
@@ -24,9 +24,12 @@ OUT = os.path.join(os.path.dirname(HERE), "models", "items")
 os.makedirs(OUT, exist_ok=True)
 TEX, PAD = 512, 3
 FOOD_SIZE = 1.1
-SIZES = {"sardines": 1.05}     # the fan has corners: at 1.1 its noses run into the rim
+SIZES = {"sardines": 1.05, "ice_crystal": 1.05}     # the fan has corners: at 1.1 its noses run into the rim
 BUBBLE_R = 0.75
-PUFF_BIG = 1.5          # the puffed-up fish's longest side
+SPIKES, SPIKES_MORE = 72, 36     # on both pufferfish; more on the big one
+CROWN_TILT = 18.0       # degrees, built in: the bubble's crown leans towards whoever looks at it
+CROWN_WORN = 0.93       # the worn crown's scale, for our penguin's head
+PUFF_BIG = 1.75         # the puffed-up fish's longest side
 PUFF_SMALL_BODY = (.325, .43, .345)     # half sizes before scaling: across, along, up
 PUFF_BIG_BODY = (.62, .62, .62)         # main() prints the scale that takes one to the other
 BALL_R = 0.55            # race.gd's snowball
@@ -263,6 +266,32 @@ def fish_rings(prof, sides):
              for a in np.arange(sides) * 2 * math.pi / sides] for y, z, h, w in prof]
 
 
+def arrows(col, P, V, tips, reach, sweep, warm, dark, low, high):
+    """Forward-pointing chevrons painted into a fish's skin: a warm middle with a navy edge.
+    tips are the points' places along the fish. Each side has a whole chevron, and the back has
+    its own, so they point at the head from the side and from above. Both sides share this
+    paint and the model is mirrored, so neither side can point the wrong way."""
+    y = P[..., 1]
+    up, out = np.cos(math.pi * V), np.sin(math.pi * V)      # 1 to -1 down the side; 0 on the back
+    mid = (low + high) / 2
+    for tip, size in tips:
+        for away, end in ((np.abs(up - mid), (high - low) / 2), (out, .44)):
+            q = away / end
+            here = step(1.06, .94, q)
+            if end == .44:
+                here = here * (up > 0)
+            else:
+                here = here * step(.40, .50, out)           # leaves the back to its own
+            # the arms curve back a little and thin out, as markings on a fish do
+            back = tip - y - sweep * size * (.72 * q + .36 * np.minimum(q, 1.2) ** 2) * (end / ((high - low) / 2)) ** .5
+            thin = size * (1.12 - .72 * np.clip(q, 0, 1) ** 1.6)
+            off = np.abs(back - reach * size)
+            col = mix(col, C("0a2748"), here * step((warm / 2 + dark) * thin + .004, (warm / 2 + dark) * thin - .004, off))
+            inner = step(.98, .84, q) * here
+            col = mix(col, C("ffb02a"), inner * step(warm / 2 * thin + .004, warm / 2 * thin - .004, off))
+    return col
+
+
 def mackerel():
     m = Mesh()
     prof = [(.535, -.010, .040, .038), (.49, -.006, .088, .076), (.42, -.002, .134, .110),
@@ -275,14 +304,9 @@ def mackerel():
         y, z = P[..., 1], P[..., 2]
         wob = .012 * np.sin(y * 22)
         col = mix(C("0b6688"), C("1f9db4"), step(.05, .42, V))
-        col = mix(col, C("f3f6e6"), step(.50, .64, V + wob))
-        # bold wavy bars over the back
-        s = y + .017 * np.sin(V * 17)
-        wave = np.cos(2 * math.pi * (s - .145) / .098)
-        low = .47 - .05 * step(-.1, -.4, y)
-        bars = step(-.02, .25, wave) * (1 - step(low - .05, low, V))
-        bars = bars * step(.235, .215, y) * step(-.40, -.38, y)
-        col = mix(col, C("082c4a"), bars)
+        col = mix(col, C("f3f6e6"), step(.60, .72, V + wob))
+        # what were its wavy bars: arrows, pointing at its head
+        col = arrows(col, P, V, ((.205, 1.0), (.020, 1.0), (-.155, .86)), .0, .140, .066, .022, -.54, .86)
         # gill and mouth
         gill = np.abs(y - (.262 + 2.4 * (z + .01) ** 2))
         col = mix(col, C("0c4a60"), (1 - step(.006, .012, gill)) * step(.10, .085, np.abs(z + .01)))
@@ -325,6 +349,7 @@ def sardine():
         col = mix(col, C("dfe6ea"), np.exp(-((V - .52) / .07) ** 2))
         col = mix(col, C("7d8ea4"), step(.66, .86, V))
         col = mix(col, C("33475f"), step(.88, .97, V))          # and a dark edge underneath
+        col = arrows(col, P, V, ((.665, 1.0), (.525, 1.0), (.385, .84)), .0, .088, .052, .015, -.84, .84)
         gill = np.abs(y - (.73 + 3.0 * z ** 2))
         col = mix(col, C("2f4562"), (1 - step(.006, .012, gill)) * step(.075, .06, np.abs(z)))
         mouth = np.abs(z - (-.012 - .2 * (L - y)))
@@ -561,8 +586,126 @@ def bubble():
 
 # ------------------------------------------------------------------ ice crystal, pufferfish
 
-def ice_crystal():
-    """Five chunky crystals. Every facet is flat, with a narrow dark strip cut along its edges."""
+def ice_paint():
+    """The crown's colours: four blues for facets, a pale one for the inside, and frost for the
+    band, all lighter at the top; and the dark blue of the edges."""
+    x, y, w, h = RECTS["crystal"]
+    tones = [("1c62bd", "9adcfb"), ("2575cf", "b4e8ff"), ("154fa3", "7cc8f4"), ("2f86dc", "c6efff"),
+             ("86c6ee", "dcf5ff"), ("4b9bdb", "b5e2f8")]
+    v = np.clip((np.arange(h) + .5 - PAD) / (h - 2 * PAD), 0, 1)[:, None]
+    for k, (low, top) in enumerate(tones):
+        ATLAS[y:y + h, x + k * 16:x + k * 16 + 16] = mix(C(top), C(low), np.repeat(v, 16, 1) ** .8)
+    x, y, w, h = RECTS["crystal_edge"]
+    ATLAS[y:y + h, x:x + w] = C("0c3478")
+
+
+def ice_piece(m, bm, edges, wide, colour):
+    """Cuts a dark strip along edges and adds the piece. colour(face) gives a tone of
+    ice_paint() and how high up it each corner is."""
+    strips = bmesh.ops.bevel(bm, geom=edges, offset=wide, segments=1, affect="EDGES", profile=.5)["faces"]
+    for f in bm.faces:
+        f.material_index = 0
+    for f in strips:
+        f.material_index = 1
+    bm.verts.index_update()
+    bm.normal_update()
+    faces, uvs = [], []
+    for f in bm.faces:
+        faces.append([q.index for q in f.verts])
+        if f.material_index:
+            uvs.append([rect_uv("crystal_edge", .5, .5)] * len(f.verts))
+        else:
+            tone, at = colour(f)
+            px = (RECTS["crystal"][0] + tone * 16 + 8) / TEX
+            uvs.append([(px, rect_uv("crystal", 0, 1 - min(1, max(0, at(q.co))))[1]) for q in f.verts])
+    m.add([q.co.copy() for q in bm.verts], faces, uvs)
+    bm.free()
+
+
+def ice_crown(worn=False):
+    """A full, hollow ring of frosty ice with ten uneven crystals growing up out of it, tall in
+    front (+Y) and short behind, all leaning out. Every part is closed, so the inside is drawn
+    too. The worn one has a thinner band, to fit round a head, and fewer dark edges and shorter
+    crystals. Its origin
+    is the middle of the band's underside."""
+    m = Mesh()
+    # the band: ten flat sides, not quite even
+    n = 10
+    inner = ((.345, .20), (.312, 0)) if worn else ((.302, .20), (.262, 0))
+    bm = bmesh.new()
+    loops = []
+    for k, (r, z) in enumerate(((.352, 0), (.402, .20)) + inner):
+        row = []
+        for i in range(n):
+            a = math.tau * (i + .5) / n
+            rough = (.008 if i % 2 else -.006) if k < 2 else 0
+            top = .018 * math.sin(i * 2.4) if z else 0
+            row.append(bm.verts.new(((r + rough) * math.sin(a), (r + rough) * math.cos(a), z + top)))
+        loops.append(row)
+    for k in range(4):
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((loops[k][i], loops[k][j], loops[(k + 1) % 4][j], loops[(k + 1) % 4][i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    sharp = loops[:2] if worn else loops
+    edges = [e for e in bm.edges if any(e.verts[0] in row and e.verts[1] in row for row in sharp)]
+
+    def band(f):
+        mid = f.calc_center_median()
+        out = f.normal.dot(Vector((mid.x, mid.y, 0)).normalized())
+        return (5 if out > .5 else 4), (lambda q: q.z / .22)
+    ice_piece(m, bm, edges, .011, band)
+
+    #    round from the front, length, width, lean out, lean along the band
+    for deg, length, size, lean, skew in (
+            (2, .80, 1.22, .10, .03), (38, .50, .98, .22, .10), (-36, .58, 1.02, .19, -.06),
+            (73, .36, .94, .30, .05), (-71, .42, 1.02, .27, -.10), (107, .37, 1.00, .28, -.06),
+            (-107, .29, .92, .31, .05), (143, .25, .95, .27, .08), (-141, .31, 1.00, .25, .02),
+            (179, .27, .96, .26, -.08)):
+        if worn:        # shorter on a head, so it stays in proportion
+            length *= .58
+        a = math.radians(deg)
+        out, along = Vector((math.sin(a), math.cos(a), 0)), Vector((math.cos(a), -math.sin(a), 0))
+        up = (Vector((0, 0, 1)) + out * lean + along * skew).normalized()
+        foot = out * .345 + Vector((0, 0, .11))
+        bm = bmesh.new()
+        # a ridge outside, a flat face inside
+        shape = ((0, .098), (.118, .022), (.074, -.066), (-.074, -.066), (-.118, .022))
+        low, high = [[bm.verts.new(foot + up * (length * h) + (along * x * w + out * y * d) * size) for x, y in shape]
+                     for h, w, d in ((0, .74, .50), (.60, 1.0, 1.0))]
+        tip = bm.verts.new(foot + up * length + out * .012)
+        bm.faces.new(low)
+        for i in range(5):
+            j = (i + 1) % 5
+            bm.faces.new((low[i], low[j], high[j], high[i]))
+            bm.faces.new((high[i], high[j], tip))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if worn:
+            edges = [e for e in bm.edges if high[0] in e.verts and (low[0] in e.verts or tip in e.verts)]
+        else:
+            edges = [e for e in bm.edges if not all(q in low for q in e.verts)]
+
+        def facet(f, out=out, along=along, up=up, foot=foot, length=length):
+            at = lambda q: (q - foot).dot(up) / length
+            if f.normal.dot(out) < -.35:
+                return 4, at
+            return (0 if f.normal.dot(along) > 0 else 1) + (2 if f.normal.dot(up) > .25 else 0), at
+        ice_piece(m, bm, edges, .011, facet)
+
+    if worn:
+        m.v = [q * CROWN_WORN for q in m.v]
+    else:
+        # the game turns an item's -X side to whoever is looking, so that is where the front is
+        c, d = math.cos(math.radians(CROWN_TILT)), math.sin(math.radians(CROWN_TILT))
+        m.v = [np.array([-q[1] * c - q[2] * d, q[0], -q[1] * d + q[2] * c]) for q in m.v]
+    return m
+
+
+def old_ice_crystal():
+    """Not used since 2026-12-01: the cluster the ice crown replaced, kept in case it is wanted.
+    It paints over the crown's colours.
+
+    Five chunky crystals. Every facet is flat, with a narrow dark strip cut along its edges."""
     m = Mesh()
     x, y, w, h = RECTS["crystal"]
     tones = [("1c62bd", "6fc3f5"), ("2575cf", "8fd6fb"), ("154fa3", "4ea4e6"), ("2f86dc", "a5e2fd")]
@@ -673,25 +816,64 @@ def puffer(big):
              ((e * (wx + .05 * f), -.16 * ly, .20 * hz), (e * (wx + .05 * f), -.16 * ly, -.36 * hz)),
              (e * (wx + .08 * f), -.36 * ly, -.08 * hz)],
             .055 * f, (1, e * .45, 0), g)
-    if big:
-        for d in ((.32, .52, .80), (.30, -.10, .95), (.75, .08, .68), (.60, -.55, .60), (.86, -.52, .02),
-                  (.45, .72, -.52), (.80, .25, -.55), (.35, .15, -.93), (.70, -.45, -.55), (.28, -.50, -.82)):
-            for e in (1, -1):
-                q = np.array([d[0] * e, d[1], d[2]])
-                spike(m, q / np.linalg.norm(q), .60, .14, .088, "spike_top" if d[2] > -.1 else "spike_belly", 2)
+    for d, extra in puff_spikes(big):
+        # its foot on the skin, standing straight up from it
+        taper = 1.0 if big or d[1] >= 0 else 1 + .30 * d[1]
+        foot = np.array([d[0] * wx * taper, d[1] * ly, d[2] * hz * taper])
+        way = np.array([d[0] / wx, d[1] / ly, d[2] / hz])
+        if not big and d[1] < 0:        # the skin narrows here, so it faces further back
+            way[1] -= .30 * (1 - d[1] ** 2) / ly
+        way /= np.linalg.norm(way)
+        long, wide = (.250, .060) if big else (.118, .037)
+        if extra:
+            long, wide = long * .72, wide * .80
+        spike(m, way, 0, long, wide, "spike_top" if d[2] > -.12 else "spike_belly", 1, 8 if big and not extra else 6, foot)
     return m
 
 
-def spike(m, way, start, length, wide, rect, rings):
-    """A blunt, chubby cone standing on the point start along way."""
-    way = np.array(way, float)
+def puff_spikes(big):
+    """Where the spikes stand, as directions on a unit ball: [(direction, only on the big one)].
+    Both fish have the same ones, left and right alike, so they can swap. None are near the
+    eyes, the mouth or the fins."""
+    def free(x, y, z):
+        if np.dot((x, y, z), (.762, .610, .217)) > math.cos(math.radians(22)):      # eyes
+            return False
+        if y > math.cos(math.radians(31)) or y < -.86:                              # mouth, tail
+            return False
+        if x > .60 and -.60 < y < .20 and -.50 < z < .36:                           # side fins
+            return False
+        return not (x < .26 and y < -.22)                                           # top and bottom fins
+    golden = math.pi * (3 - math.sqrt(5))
+    spots = []
+    for i in range(1600):
+        y = 1 - 2 * (i + .5) / 1600
+        r, a = math.sqrt(1 - y * y), i * golden
+        spots.append((r * math.cos(a), y, r * math.sin(a)))
+    spots = [q for q in spots if q[0] > .13] + [(0, math.cos(a), math.sin(a)) for a in np.arange(0, math.tau, .05)]
+    spots = np.array([q for q in spots if free(*q)])
+    # each one goes where it is farthest from all the others, so they spread out evenly
+    nearest = np.full(len(spots), -1.0)
+    out, first = [], int(np.argmax(spots[:, 2]))
+    while len(out) < (SPIKES + SPIKES_MORE if big else SPIKES):
+        i = int(np.argmin(nearest)) if out else first
+        more = len(out) >= SPIKES       # the same for both of a pair
+        for side in ((1, -1) if spots[i][0] > 0 else (1,)):
+            q = spots[i] * [side, 1, 1]
+            out.append((q, more))
+            nearest = np.maximum(nearest, spots @ q)
+    return out
+
+
+def spike(m, way, start, length, wide, rect, rings, sides=6, foot=(0, 0, 0)):
+    """A sharp cone along way, from the point start along it (from foot)."""
+    way, foot = np.array(way, float), np.array(foot, float)
     side = np.cross(way, [.3, .9, .2])
     side /= np.linalg.norm(side)
     up = np.cross(way, side)
-    shape = [(0, 1), (.80, .58)] if rings == 2 else [(0, 1), (.55, .74), (.90, .44)]
-    tube(m, [[way * (start + a * length) + wide * r * (math.cos(b) * side + math.sin(b) * up)
-              for b in np.arange(6) * math.tau / 6] for a, r in shape],
-         way * (start - .12 * length), way * (start + length), rect)
+    shape = [(0, 1)] if rings == 1 else [(0, 1), (.38, .60), (.74, .24)]
+    tube(m, [[foot + way * (start + a * length) + wide * r * (math.cos(b) * side + math.sin(b) * up)
+              for b in np.arange(sides) * math.tau / sides] for a, r in shape],
+         foot + way * (start - .25 * length), foot + way * (start + length), rect)
 
 
 def swatch(rect, colours):
@@ -706,7 +888,7 @@ def swatch(rect, colours):
 def puff_spike():
     """Points to Blender +Z, which is Godot +Y, as a particle turned along its flight needs."""
     m = Mesh()
-    spike(m, (0, 0, 1), 0, .20, .072, "spike_top", 3)
+    spike(m, (0, 0, 1), 0, .22, .062, "spike_top", 3)
     return m
 
 
@@ -725,7 +907,7 @@ def puff_drop():
 
 
 def ice_skin():
-    """A 256 tile: flat blue facets with pale lines between them, and frost in patches."""
+    """Not used: penguin_ice.png and clothes_ice.png replaced it. A 256 tile: flat blue facets with pale lines between them, and frost in patches."""
     n = 256
     rng = np.random.default_rng(11)
     cells = 5
@@ -868,7 +1050,7 @@ def save_png(px, path):
 
 ICONS = {       # yaw, pitch, roll in degrees
     "mackerel": (-78, 12, 28), "sardines": (-84, 6, 0), "squid": (28, 8, 22), "shrimp": (-76, 8, 0),
-    "snowball": (30, 15, 0), "ice_crystal": (20, 14, 0), "pufferfish": (-66, 10, 0)}
+    "snowball": (30, 15, 0), "ice_crystal": (-80, 8, 0), "pufferfish": (-66, 10, 0)}
 
 
 def main():
@@ -878,11 +1060,12 @@ def main():
     foods = {"mackerel": mackerel(), "sardines": sardines(), "squid": squid(), "shrimp": shrimp()}
     extra = {"ink": ink(), "snowball": snowball()}
     bub = bubble()
-    crystal, small, large = ice_crystal(), puffer(False), puffer(True)
-    swatch("spike_top", ("e0a03c", "f0bd5c", "fbe3a4"))
-    swatch("spike_belly", ("f3dfb4", "fbeecb", "fffaea"))
+    ice_paint()
+    crystal, small, large = ice_crown(), puffer(False), puffer(True)
+    worn = ice_crown(True)
+    swatch("spike_top", ("fff0cc", "fff0cc", "ffe9b8", "ee9a3e", "c8500f"))
+    swatch("spike_belly", ("ffe6b4", "ffe6b4", "fbd590", "e88a30", "c8500f"))
     pieces = {"puff_spike": puff_spike(), "puff_drop": puff_drop()}
-    save_png(ice_skin(), os.path.join(OUT, "ice_skin.png"))
     x, y, w, h = RECTS["black"]
     ATLAS[y:y + h, x:x + w] = C("17161c")
     items = material("items", image("items", ATLAS), .42)
@@ -893,7 +1076,7 @@ def main():
     ball = bub.build("bubble", bmat, origin=0)
     ball.data.uv_layers.remove(ball.data.uv_layers[0])      # its shader needs none
     obs.append(ball)
-    obs.append(crystal.build("ice_crystal", items, size=FOOD_SIZE, smooth=False))
+    obs.append(crystal.build("ice_crystal", items, size=SIZES["ice_crystal"], smooth=False))
     obs.append(small.build("pufferfish", items, size=FOOD_SIZE))
     # put the big fish's body where the small one's is once it has grown
     sv, bv = np.array(small.v), np.array(large.v)
@@ -905,6 +1088,7 @@ def main():
     large.v = [q * f_big + body for q in large.v]
     obs.append(large.build("pufferfish_big", items, origin=0))
     obs += [q.build(n, items) for n, q in pieces.items()]
+    obs.append(worn.build("ice_crown_worn", items, origin=0, smooth=False))
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "items.glb"), export_format="GLB",
                               export_yup=True, export_animations=False, export_image_format="AUTO")

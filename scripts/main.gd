@@ -86,7 +86,7 @@ func _ready() -> void:
 	if wants_dev():
 		dev = load("res://scripts/dev/dev_mode.gd").new()
 		dev.main = self
-		settings_path = dev.PLAYER_FILE
+		settings_path = dev.player_file
 	_load_settings()
 	Look.load_colours()
 	Items.load_all()

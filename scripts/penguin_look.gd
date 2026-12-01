@@ -7,6 +7,7 @@ extends Node
 const Looks := preload("res://scripts/looks.gd")
 const Anim := preload("res://scripts/penguin_anim.gd")
 const Items := preload("res://scripts/items.gd")
+const LeanFold := preload("res://scripts/lean_fold.gd")
 const Cloth := preload("res://scripts/cloth.gd")
 const ClothPieces := preload("res://scripts/cloth_pieces.gd")
 const CourseWind := preload("res://scripts/course_wind.gd")
@@ -23,10 +24,36 @@ const GROUND := 0.7
 @export var prone_lean_deg: float = 0.0
 @export var prone_drop: float = 0.0
 @export var tuck_drop: float = 0.0
-## Only used when the model has no lean clips (they roll it themselves).
-@export var steer_roll: float = 0.35
-## How quickly it leans into a turn.
-@export var lean_smooth: float = 7.0
+## How quickly the sliding clips' own lean follows the stick.
+@export var lean_smooth: float = 10.0
+@export_group("Leaning into turns")
+## The furthest the body rolls towards the inside of a turn, counting the clips' own lean
+## (degrees), and how much of it is already in the clips at full steering. Only how it looks.
+@export var lean_most: float = 50.0
+@export var clip_lean: float = 17.6
+## How much the stick counts, and how much really changing direction does.
+@export var lean_by_steer: float = 0.5
+@export var lean_by_turn: float = 0.5
+## The share of it there is when slow, growing to all of it at lean_full_speed (m/s).
+@export var lean_slow: float = 0.75
+@export var lean_full_speed: float = 18.0
+## How long it takes to lean, and to come back (seconds), without ever going past.
+@export var lean_in_time: float = 0.2
+@export var lean_out_time: float = 0.25
+## The share of it while tucked, and the furthest it leans on foot (degrees).
+@export var lean_tuck: float = 0.65
+@export var lean_foot: float = 14.0
+## It rolls round a line this far below the body's middle when lying down, and from where it
+## touches the ground when it isn't (metres). It's raised a little as it leans, lying, on
+## its butt and on foot, so nothing goes into the ground (metres, at a right angle).
+@export var lean_axis: float = 0.25
+@export var lean_base: float = 0.70
+@export var lean_lift: float = 0.06
+@export var lean_base_lift: float = 0.36
+@export var lean_foot_lift: float = 0.38
+## How far the flipper on the inside folds up, against how far the body is rolled.
+@export var lean_fold: float = 1.6
+@export_group("")
 ## Changing between its butt and its belly happens in a small hop, so its feet clear the
 ## ground. Only how it's drawn: the physics doesn't hop.
 @export var hop_time: float = 0.32
@@ -69,8 +96,19 @@ var _tuck := 0.0
 var _spin := 0.0
 var anim: RefCounted
 var _turn := 0.0
+## The whole lean wanted and how fast it's changing, and the part the clips are showing
+## (degrees, + to the right).
+var _tilt := 0.0
+var _tilt_rate := 0.0
+var _clip_tilt := 0.0
+var _turning := 0.0
+var _last_way := Vector3.ZERO
+## 0 rolling round its middle, 1 round where it touches the ground.
+var _on_base := 0.0
+var _tilt_lift := 0.0
 var _hop := 0.0
 var cloth: SkeletonModifier3D
+var _fold: SkeletonModifier3D
 ## The way up it was last posed by, for the cloth too.
 var _up := Vector3.UP
 var _wind := Vector3.ZERO
@@ -104,6 +142,8 @@ func setup(penguin: RigidBody3D) -> void:
 	spray.amount = 30
 	spray.lifetime = 0.45
 	_dress()
+	_fold = LeanFold.new()
+	model.get_node("penguin_rig/Skeleton3D").add_child(_fold)
 	cloth = add_cloth(model, body.skin, body.controls != null, body.racer_id)
 	anim = Anim.new()
 	anim.setup(model)
@@ -267,6 +307,7 @@ func update(delta: float) -> void:
 		_flame.direction = -_face_dir
 	_play(standing, Vector2(v.x, v.z).length(), delta)
 	anim.lean(_turn)
+	_tilt_over(v, standing, delta)
 	_move_flash(delta)
 	_wear()
 	var want := clampf(trick_reach - body.ground_clear, 0.0, trick_reach) if anim.clip.begins_with("trick") and anim.tricks else 0.0
@@ -289,15 +330,57 @@ func _pose() -> void:
 	# the clips lay the penguin down: this only lines it up with the ground, and flips it
 	var look := Basis.looking_at(forward, up)
 	var pose := look.rotated(look.x, -_lean * deg_to_rad(prone_lean_deg) - (0.0 if anim != null and anim.tricks else body.flip_angle))
-	if anim != null and not anim.leans:
-		pose = pose.rotated(forward, -_turn * steer_roll * _lean)
 	if body.rev > body.start_late:
 		pose = pose.rotated(forward, sin(_wobble_clock * 22.0) * wobble)
+	# the rest of the lean, round the line it rests on, so it doesn't swing to the side
+	var tilt := deg_to_rad(_tilt - _clip_tilt)
+	var axis: Vector3 = -up * lerpf(lean_axis, lean_base, _on_base) * body.size
+	var shift: Vector3 = axis - axis.rotated(forward, tilt)
+	var side := absf(sin(tilt))
+	shift += up * lerpf(lean_lift * side, lerpf(lean_foot_lift * side, lean_base_lift * side * side, _lean), _on_base) * body.size
+	# how far that leaves its middle from where it would be, for the cloth
+	_tilt_lift = shift.dot(up)
+	_fold.fold = tilt * lean_fold * (1.0 - _on_base)
+	pose = pose.rotated(forward, tilt)
 	pivot.global_basis = pose.orthonormalized().scaled_local(Vector3.ONE * body.size)
 	# on a slope the capsule's round end sits nearer the surface than its length
 	pivot.position = up * (CAPSULE_HALF * (1.0 - up.y) - (prone_drop + tuck_drop * _tuck) * _lean + _raise + sin(_hop * PI) * hop_height
 			# however big it is drawn, it lies on the ground
-			- GROUND * (1.0 - body.size))
+			- GROUND * (1.0 - body.size)) + shift
+
+
+## How far it leans into the turn it's making: by the stick, and by how fast it's really
+## changing direction. Every copy works it out from what it already knows.
+func _tilt_over(v: Vector3, standing: bool, delta: float) -> void:
+	var way := Vector3(v.x, 0.0, v.z)
+	var speed := way.length()
+	var turn := 0.0
+	if speed > 1.0 and _last_way.length() > 1.0:
+		turn = -_last_way.signed_angle_to(way, Vector3.UP) / maxf(delta, 0.001)
+	_last_way = way
+	# a knock or being put somewhere else isn't a turn
+	_turning = lerpf(_turning, clampf(turn, -6.0, 6.0), clampf(delta * 18.0, 0.0, 1.0))
+	var want := 0.0
+	var able: bool = body.stunned <= 0.0 and not body.tumbling and absf(body.flip_angle) < 0.05 and not body.locked
+	if able and standing:
+		want = lean_foot * clampf(_turning / 3.0, -1.0, 1.0) * clampf(speed / 3.0, 0.0, 1.0)
+	elif able:
+		# another copy's steering is already worked out from how it turns
+		var real: float = body.steer if body.remote else _turning / maxf(body.turn_rate, 0.1)
+		var share := clampf(lean_by_steer * body.steer + lean_by_turn * clampf(real, -1.0, 1.0), -1.0, 1.0)
+		want = lean_most * share * lerpf(lean_slow, 1.0, smoothstep(4.0, maxf(4.1, lean_full_speed), speed)) * (lean_tuck if body.tucked else 1.0)
+	# as quick as it can be without going past and swinging back
+	var quick := 3.9 / maxf(0.02, lean_in_time if absf(want) > absf(_tilt) else lean_out_time)
+	var off := _tilt - want
+	var step := (_tilt_rate + quick * off) * delta
+	var fade := exp(-quick * delta)
+	_tilt_rate = (_tilt_rate - quick * step) * fade
+	_tilt = want + (off + step) * fade
+	# the clips only lean while it's sliding on its belly
+	var shown := clip_lean * _turn if anim.leans and anim.clip == "slide" else 0.0
+	_clip_tilt = shown if anim.clip == "slide" and absf(shown - _clip_tilt) < 1.0 else move_toward(_clip_tilt, shown, delta * clip_lean / maxf(clip_blend, 0.01))
+	var base: bool = standing or body.on_butt
+	_on_base = move_toward(_on_base, 1.0 if base else 0.0, delta * 5.0)
 
 
 func _play(standing: bool, speed: float, delta: float) -> void:
@@ -387,7 +470,7 @@ func _move_cloth(v: Vector3) -> void:
 		_wind_in = 3
 		_wind = CourseWind.at(wind, body.global_position, Time.get_ticks_msec() * 0.001)
 	var gap := 0.0 if body.grounded else maxf(0.0, body.ground_clear)
-	cloth.feed(v, _wind, body.size, _up, gap + _raise + sin(_hop * PI) * hop_height)
+	cloth.feed(v, _wind, body.size, _up, gap + _raise + _tilt_lift + sin(_hop * PI) * hop_height)
 	# (not the flicker near its end, or it would loosen and stiffen)
 	cloth.set_ice(body.ice_left > 0.0)
 

@@ -10,8 +10,6 @@ const Items := preload("res://scripts/items.gd")
 const INK := Color(1, 1, 1, 0.95)
 const SHADE := Color(0.02, 0.14, 0.2, 0.5)
 const WARM := Color(1.0, 0.78, 0.36)
-## The button shows the wave from this far before the first hill (metres).
-const WAVE_SIGN := 14.0
 
 var main: Node
 var race: Node
@@ -26,14 +24,6 @@ var _flash_left := 0.0
 var _flash_total := 1.0
 var _flash_color := Color.WHITE
 var _streaks := 0.0
-## Whether the big button glows softly when it's a good time to hold it on the hills.
-@export var wave_pulse := true
-var _glow := 0.0
-var _glow_on := false
-var _glow_kept := 0.0
-## The glow stays on, or off, for at least this long: at 0.2 s it can't pulse 3 times in a
-## second, whatever the timing.
-@export var wave_pulse_hold := 0.2
 var _clock := 0.0
 
 
@@ -98,14 +88,6 @@ func _process(delta: float) -> void:
 	var surge := 0.0
 	if race != null and is_instance_valid(race) and not race.mine().is_empty():
 		surge = race.mine()["node"].surge
-	var good := 0.0
-	if race != null and is_instance_valid(race) and not race.mine().is_empty():
-		good = 1.0 if race.hold_now(race.mine()["node"]) else 0.0
-	_glow_kept += delta
-	if (good > 0.5) != _glow_on and _glow_kept >= wave_pulse_hold:
-		_glow_on = not _glow_on
-		_glow_kept = 0.0
-	_glow = lerpf(_glow, 1.0 if _glow_on else 0.0, clampf(delta * 7.0, 0.0, 1.0))
 	_streaks = lerpf(_streaks, surge, clampf(delta * 8.0, 0.0, 1.0))
 	_board.queue_redraw()
 
@@ -202,18 +184,16 @@ func _draw_pad(mine: Dictionary) -> void:
 	var held: bool = node.tucked or node.rev > 0.0 or pad.action_id != -1
 	_board.draw_circle(centre, radius, Color(WARM, 0.85) if held else SHADE)
 	_board.draw_arc(centre, radius, 0.0, TAU, 48, INK, 4.0, true)
-	if node.waving or (not node.on_foot and not node.course.waves_at(node.track_s + WAVE_SIGN).is_empty()):
-		if wave_pulse and not held:
-			_board.draw_circle(centre, radius, Color(WARM, 0.45 * _glow))
-		_wave_symbol(centre, radius * 0.6)
+	if node.waving or (node._flying and not node.on_foot and not node.course.waves_at(node.track_s, node.wave_past).is_empty()):
+		# always the usual tuck, held or not, on the ground or between two hills
+		_tuck_symbol(centre, radius)
 	elif not node.grounded and not node.tucked:
 		_flip_symbol(centre, radius * 0.5)
 	elif node.tucked or (node.on_foot and not (held and node.get_speed() > node.dive_min_speed)):
 		_chevron(centre - Vector2(0, radius * 0.16), Vector2.UP, radius * 0.4, INK)
 		_board.draw_line(centre - Vector2(0, radius * 0.16), centre + Vector2(0, radius * 0.45), INK, 7.0, true)
 	else:
-		for k in 2:
-			_chevron(centre + Vector2(0, radius * (0.36 * k)), Vector2.DOWN, radius * 0.36, INK)
+		_tuck_symbol(centre, radius)
 
 	if pad.holding() != "":
 		_draw_item(at["item"], float(at["item_r"]), node)
@@ -243,6 +223,12 @@ func _chevron(tip: Vector2, dir: Vector2, size: float, color: Color) -> void:
 	_board.draw_polyline(PackedVector2Array([tip - dir * size + side, tip, tip - dir * size - side]), color, maxf(4.0, size * 0.22), true)
 
 
+func _tuck_symbol(centre: Vector2, radius: float) -> void:
+	for k in 2:
+		_chevron(centre + Vector2(0, radius * (0.36 * k)), Vector2.DOWN, radius * 0.36, INK)
+
+
+## Retired (2026-12-01): the waves have no picture of their own any more.
 func _wave_symbol(centre: Vector2, reach: float) -> void:
 	for row in 2:
 		var points := PackedVector2Array()

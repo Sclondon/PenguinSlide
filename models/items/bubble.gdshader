@@ -37,11 +37,17 @@ uniform float sun_size = 0.026;			// 1 minus the cosine of the sun's half width
 uniform float sun_shine = 0.95;
 
 group_uniforms wobble;
-uniform float rest_wave = 0.040;		// size of the slow waves, as a share of the radius
-uniform float rest_stretch = 0.060;		// slow stretching
-uniform float rest_speed = 1.0;
-uniform float jiggle_wave = 0.085;		// added at jiggle 1
-uniform float jiggle_stretch = 0.20;
+// The four to turn up and down: 1 is as designed, 0 is none.
+uniform float wobble_amount : hint_range(0.0, 4.0) = 1.0;	// how far it wobbles all the time
+uniform float wobble_speed : hint_range(0.0, 4.0) = 1.0;	// how fast
+uniform float wobble_variety : hint_range(0.0, 4.0) = 1.0;	// how unlike each other bubbles are
+uniform float jiggle_strength : hint_range(0.0, 4.0) = 1.0;	// how big jiggle()'s burst is
+// What they multiply, as shares of the radius.
+uniform float rest_stretch = 0.39;		// the sides, then the top and bottom, bulge and squash
+uniform float rest_wave = 0.115;		// soft waves going round it
+uniform float rest_sway = 0.045;		// the film's bob and sway; the food stays where it is
+uniform float jiggle_stretch = 0.76;	// added by jiggle()
+uniform float jiggle_wave = 0.23;
 uniform float jiggle_speed = 13.0;		// radians a second: about 2 wobbles
 uniform float inward_limit = 0.075;		// never dents deeper than this share of the radius
 
@@ -75,6 +81,13 @@ varying vec3 v_dir;
 varying vec4 v_film;		// the swirl, the colour further in, how far the tear has got, the set spot's band
 varying vec3 v_shape;		// which part this is, how wide the edge is, how near the bubble's waist
 
+// Where a rhythm of so many turns a second has got to. Godot's TIME goes back to 0 after an
+// hour, so every rhythm is rounded to one that has just come full circle then: no jump. Taking
+// whole turns away first also keeps it smooth late in the hour.
+vec3 turns(vec3 rate) {
+	return 6.2831853 * fract(TIME * round(rate * 3600.0) / 3600.0);
+}
+
 void vertex() {
 	v_shape = vec3(UV.x, 0.0, 0.0);
 	if (UV.x > 1.5) {
@@ -89,30 +102,44 @@ void vertex() {
 	} else {
 		float radius = length(VERTEX);
 		vec3 n = VERTEX / radius;
-		float t = TIME * rest_speed + seed;
-		float jt = TIME * jiggle_speed + seed * 3.0;
 		const vec3 k1 = vec3(2.1, 1.3, -0.7);
 		const vec3 k2 = vec3(-1.1, 2.3, 1.5);
 		const vec3 k3 = vec3(1.7, -1.2, 2.2);
 
-		// h: how far the skin is out, g: its slope
-		vec3 a = vec3(dot(n, k1), dot(n, k2), dot(n, k3)) + vec3(1.15, -0.85, 0.62) * t + seed * vec3(1.0, 1.7, 2.3);
-		vec3 size = rest_wave * vec3(0.45, 0.33, 0.22);
+		// what is this bubble's own, -1 to 1, and its three rhythms (about 0.8 to 1.8 a second)
+		vec4 own = sin(seed * vec4(12.99, 78.23, 37.72, 5.31) + vec4(0.0, 1.0, 2.0, 4.0)) * wobble_variety;
+		vec3 rhythm = turns(wobble_speed * vec3(0.97, 1.33, 1.69) * (1.0 + 0.06 * own.xyz)) + seed * vec3(1.0, 1.7, 2.3);
+		vec3 slow = turns(vec3(0.13, 0.09, 0.07)) + seed;		// they swell and fade, so it isn't a pulse
+		vec3 strong = 1.0 + 0.28 * sin(slow * vec3(1.0, 2.0, 1.0));
+		float jt = turns(vec3(jiggle_speed / 6.2831853)).x;
+		float burst = jiggle * jiggle_strength;
+
+		// h: how far the skin is out, g: its slope. First the waves that go round it
+		vec3 a = vec3(dot(n, k1), dot(n, k2), dot(n, k3)) + vec3(1.0, -1.0, 1.0) * rhythm.zyx;
+		vec3 size = wobble_amount * rest_wave * vec3(0.42, 0.34, 0.24) * strong.zyx;
 		vec3 s = size * sin(a);
 		vec3 c = size * cos(a);
 		float h = s.x + s.y + s.z;
 		vec3 g = c.x * k1 + c.y * k2 + c.z * k3;
 
-		vec2 b = vec2(dot(n, k3), dot(n, k1)) * 1.25 + vec2(1.0, -0.77) * jt;
-		vec2 bs = jiggle * jiggle_wave * vec2(0.55, 0.45);
+		vec2 b = vec2(dot(n, k3), dot(n, k1)) * 1.25 + vec2(jt, -jt) + seed * vec2(3.0, 2.0);
+		vec2 bs = burst * jiggle_wave * vec2(0.55, 0.45);
 		h += dot(bs, sin(b));
 		g += 1.25 * (bs.x * cos(b.x) * k3 + bs.y * cos(b.y) * k1);
 
-		vec3 axis = normalize(vec3(sin(t * 0.31), 1.1, cos(t * 0.23 + seed)));
-		float stretch = rest_stretch * sin(t * 1.6) + jiggle * jiggle_stretch * sin(jt * 1.08);
-		float d = dot(n, axis);
-		h += stretch * (d * d - 0.3333);
-		g += 2.0 * stretch * d * axis;
+		// then the stretching: one way nearly upright, one nearly level that slowly turns
+		vec3 tall = normalize(vec3(0.40 * own.x, 1.0, 0.40 * own.y));
+		vec3 wide = normalize(vec3(sin(slow.z), 0.30 * own.z, cos(slow.z)));
+		vec2 stretch = wobble_amount * rest_stretch * vec2(0.58 + 0.08 * own.w, 0.50 - 0.08 * own.w) * strong.xy * sin(rhythm.xy)
+				+ burst * jiggle_stretch * vec2(0.62 * sin(jt + seed), 0.38 * cos(jt + seed));
+		vec2 d = vec2(dot(n, tall), dot(n, wide));
+		h += dot(stretch, d * d - 0.3333);
+		g += 2.0 * (stretch.x * d.x * tall + stretch.y * d.y * wide);
+
+		// then the bob and sway. They go through the limit below too, so they can't reach the food
+		vec3 sway = wobble_amount * rest_sway * vec3(1.0, 1.2, 1.0) * sin(turns(vec3(0.31, 0.47, 0.23)) + seed * vec3(1.3, 2.1, 0.7));
+		h += dot(n, sway);
+		g += sway;
 
 		// dents level off before they reach the food
 		float soft = exp(min(h, 0.0) / inward_limit);
@@ -132,7 +159,7 @@ void vertex() {
 		q += 0.40 * sin(q.zxy * 2.1 + vec3(-0.9, 0.7, 1.1) * st);
 		float flow = 0.42 * q.y + 0.28 * sin(q.x * 1.7 + q.z) + 0.15 * st;
 		float patches = 0.5 + 0.5 * sin(q.x * 2.3 - q.z * 1.9 + 1.3 * sin(q.y * 1.6));
-		float turn = TIME * ring_speed + seed;
+		float turn = turns(vec3(ring_speed / 6.2831853)).x + seed;
 		vec3 pole = normalize(vec3(sin(turn) * ring_tilt, 1.0, cos(turn) * ring_tilt));
 		// soft colour further in: patches near the top, stronger bands near the bottom
 		float tint = patch_alpha * smoothstep(0.42, 0.85, patches) * (0.35 + 0.65 * smoothstep(-0.5, 0.7, n.y))

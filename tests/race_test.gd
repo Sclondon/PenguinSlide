@@ -11,6 +11,8 @@ const Race := preload("res://scripts/race.gd")
 const Track := preload("res://scripts/track/track.gd")
 const TrackMap := preload("res://scripts/track/track_map.gd")
 const COURSE := ["small", "res://tests/small_course_data.json"]
+## `course=<id>` runs just the laps on one of the game's own courses, or the dev course.
+const DEV_COURSE := ["dev_track", "res://data/courses/dev_track.json"]
 const DT := 1.0 / 60.0
 
 var track: Node3D
@@ -100,13 +102,19 @@ func _run() -> void:
 	numbers = args.has("numbers")
 	track = Track.new()
 	root.add_child(track)
-	track.build(COURSE[0], COURSE[1])
+	var which: Array = COURSE
+	for arg in args:
+		if arg.begins_with("course="):
+			var id := arg.get_slice("=", 1)
+			which = DEV_COURSE if id == DEV_COURSE[0] else [id, "res://data/courses/courses.json"]
+	track.build(which[0], which[1])
 	hands = Hands.new()
 	root.add_child(hands)
 	for i in 5:
 		await physics_frame
 	await _laps()
-	await _put_back()
+	if which == COURSE:
+		await _put_back()
 	print("RACE: ", "ALL PASS" if failed == 0 else "%d FAILED" % failed)
 	quit(1 if failed > 0 else 0)
 
@@ -187,7 +195,8 @@ func _laps() -> void:
 	var open := _gate()
 	track.set_slip_open(false)
 	check("the closed gate stops things and the open one doesn't", blocked.x == blocked.y and blocked.y > 0 and open.x == 0, "closed %s, open %s rays stopped" % [str(blocked), str(open)])
-	check("both ways at the split get used", ways.keys().any(func(k: String) -> bool: return k.ends_with("b_left")) and ways.keys().any(func(k: String) -> bool: return k.ends_with("b_right")))
+	if track.data.id == "small":
+		check("both ways at the split get used", ways.keys().any(func(k: String) -> bool: return k.ends_with("b_left")) and ways.keys().any(func(k: String) -> bool: return k.ends_with("b_right")))
 	# it rolls on, and nothing more is counted
 	var from: float = at.s
 	var piece_was := at.piece

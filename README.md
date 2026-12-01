@@ -204,6 +204,15 @@ A test that hits a script error never quits, so run them with a timeout and read
 Other flags: `--touch` (or `?touch`) shows the touch pad, `?name=...` sets the player's name.
 If the packets in `netsync.gd`, the courses or the race rules change, bump its `PROTOCOL` (5 for version 5, not published yet; the live version 4 is 4).
 
+## The dev page
+
+https://sclondon.github.io/PenguinSlide/dev/ (or `godot --path . -- --dev` on a PC): the dev course or Shiverstone Peak,
+with a panel (`scripts/dev/`) for every number in the game. Settings are in `dev_settings.gd`: each slider writes the value
+the game itself reads. Nothing in it goes online or touches a player's save, and the game's own export leaves it out. It
+uses `build/`'s engine files, checked by fingerprint, and has its own browser database: see `tools/make_dev_page.mjs`. To
+update it: `godot --headless --export-pack "Dev" dev/dev.pck && node tools/make_dev_page.mjs`. Check it with
+`tests/dev_test.gd` and `tests/race_test.gd`. The new tracks are off in the game (`NEW_TRACKS` in `main.gd`).
+
 ## Notes for whoever tunes it
 
 - The feel is in the `@export`s at the top of `penguin.gd`: `drag` sets the top speed a

@@ -271,6 +271,8 @@ func _track_racers(delta: float) -> void:
 			continue
 		if course != null:
 			_old_features(r, delta)
+		else:
+			_touch_pads(r, delta)
 		node.slipstream = _slipstream(r)
 		if int(r["id"]) == my_id and did & (TrackMap.GATE if course != null else TrackMap.LAP) and at.lap + (1 if course != null else 0) > 1:
 			event.emit("checkpoint", {"index": at.gate if course != null else at.lap, "time": clock})
@@ -299,6 +301,11 @@ func _track_racers(delta: float) -> void:
 	if track != null and _slip_open and all_away and phase == Phase.RACING:
 		_slip_open = false
 		track.set_slip_open(false)
+	# anyone who is behind it now can't get out
+	if track != null and not _slip_open and phase == Phase.RACING:
+		for r: Dictionary in racers:
+			if is_local(r) and not bool(r["finished"]) and map.behind_gate(r["at"]):
+				respawn(r)
 
 
 ## Copies where a racer is into its row.
@@ -326,6 +333,19 @@ func _ride_launch(node: RigidBody3D, at: TrackMap.State, was: int, did: int, del
 	map.flight(at.launch, at.side, at.flight_time, _flight)
 	node.follow_arc(_flight.position, _flight.velocity, map.data.launches[at.launch].time - at.flight_time, delta)
 	return at.launch
+
+
+## The track's boost pads: 4.4 m wide and 9 m long.
+func _touch_pads(r: Dictionary, delta: float) -> void:
+	var node: RigidBody3D = r["node"]
+	var at: TrackMap.State = r["at"]
+	r["pad"] = maxf(0.0, float(r["pad"]) - delta)
+	if not node.grounded or node.on_foot or float(r["pad"]) > 0.0 or at.launch >= 0:
+		return
+	for pad: Dictionary in track.pads:
+		if int(pad["piece"]) == at.piece and absf(float(pad["s"]) - at.s) < 5.0 and absf(float(pad["lat"]) - at.lat) < 2.5:
+			node.start_boost(node.pad_time)
+			r["pad"] = 1.5
 
 
 ## The old courses' snowmen and boost pads.

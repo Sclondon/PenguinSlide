@@ -51,6 +51,14 @@ const LAYER_FENCE := 4
 ## Downward acceleration (units/s^2).
 @export var gravity: float = 19.0
 ## (Each surface's friction, brake and foot grip are in surfaces.gd.)
+## The share of its speed it loses each second, on top of drag and friction: the physics
+## engine's own damping. Replaces the project's default (the same 0.1) instead of adding to
+## it, and nothing else uses it.
+@export var air_slow: float = 0.1:
+	set(value):
+		air_slow = value
+		linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+		linear_damp = value
 ## Air drag: deceleration = drag * speed^2. Sets the top speed a slope can give.
 @export var drag: float = 0.0048
 ## How fast the heading turns at full stick (radians/sec).
@@ -277,8 +285,6 @@ var track_bend := 0.0
 var track_s := 0.0
 var track_lat := 0.0
 var track_rise := 0.0
-## Not used any more: track_test.gd still sets it.
-var track_side := 0.0
 ## Whether the ground here is a kind that can be walked on, and how far off the edge of the
 ## start platform is (metres, less than 0 past it).
 var track_walk := false
@@ -395,6 +401,7 @@ var _last_heading := Vector3.ZERO
 
 func _ready() -> void:
 	add_to_group(&"penguin")
+	air_slow = air_slow  # (its first value doesn't go through the setter)
 	gravity_scale = 0.0
 	lock_rotation = true
 	can_sleep = false

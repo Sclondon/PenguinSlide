@@ -105,8 +105,7 @@ var _effects: Array = []
 func setup(the_race: Node) -> void:
 	race = the_race
 	course = race.course
-	# (a new track has none yet)
-	for spot: Dictionary in (course.bubbles if course != null else []):
+	for spot: Dictionary in (course.bubbles if course != null else race.track.bubbles):
 		add_bubble(spot)
 
 

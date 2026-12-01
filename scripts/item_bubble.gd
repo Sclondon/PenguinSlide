@@ -2,7 +2,7 @@ extends Node3D
 ## The soap bubble round a race item (models/items/bubble.gdshader does the drawing).
 ## It never touches the item: put that beside or under this node, at its middle.
 ##
-##   jiggle(1.0)            a strong wobble that dies away
+##   jiggle(1.0)            a burst on top of the wobble it always has, that dies away
 ##   pop(direction)         plays the pop, 0.25 s; direction is in world space, from the middle
 ##                          of the bubble towards what hit it (its droplets last 0.2 s longer)
 ##   reset()                whole and still again, ready to be used once more
@@ -15,7 +15,9 @@ extends Node3D
 ## One draw each: the mesh holds a shadow disc, the sphere inside out (its far wall) and the
 ## sphere (its near wall), in the order they must be drawn.
 ## Every bubble shares the scene's one material; what differs is kept in instance uniforms.
-## It only runs _process while it jiggles or pops.
+## It only runs _process while it jiggles or pops: the wobble it always has is all in the shader.
+## The shared material's wobble_amount, wobble_speed, wobble_variety and jiggle_strength (0 to 4,
+## 1 as designed) turn it up and down for every bubble.
 
 const ITEMS := "res://models/items/items.glb"
 
@@ -31,6 +33,9 @@ static var _mesh: Mesh
 static var _material: ShaderMaterial		# the one every bubble shares
 static var _light := {}
 
+## How far past the mesh the film can go (metres), so it isn't cut off at the screen's edge.
+const ROOM := 1.2
+
 var _kick := 0.0
 var _jiggle := 0.0
 var _pop := -1.0		# below 0: not popping
@@ -45,6 +50,7 @@ func _ready() -> void:
 		_mesh = _both_walls((items.find_child("bubble", true, false) as MeshInstance3D).mesh)
 		items.free()
 	_film.mesh = _mesh
+	_film.extra_cull_margin = ROOM
 	if _material != _film.material_override:
 		_material = _film.material_override
 		_show_light()
@@ -99,7 +105,7 @@ func set_ground(point: Vector3, up := Vector3.UP) -> void:
 	var at := turn * (point - _film.global_position)
 	_send(&"ground_at", at)
 	_send(&"ground_up", (turn * up).normalized())
-	_film.extra_cull_margin = maxf(0.4, at.length() + 1.0)
+	_film.extra_cull_margin = maxf(ROOM, at.length() + 1.0)
 
 
 func reset() -> void:
