@@ -242,6 +242,8 @@ const LAYER_FENCE := 4
 ## sideways this fast (m/s).
 @export var arc_blend_time: float = 0.15
 @export var arc_steer_speed: float = 4.0
+## The share of the landing's set speed it lands with.
+@export var arc_land_share: float = 1.0
 
 @export_group("Boost pads")
 @export var boost_accel: float = 20.0
@@ -517,6 +519,7 @@ func follow_arc(at: Vector3, speed: Vector3, left: float, delta: float) -> void:
 func end_arc(at: Vector3, speed: Vector3, up: Vector3) -> void:
 	arc = false
 	arc_left = 0.0
+	speed *= arc_land_share
 	global_position = at
 	linear_velocity = speed
 	ground_normal = up

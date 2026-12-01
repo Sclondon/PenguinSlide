@@ -58,7 +58,10 @@ var best_times := {}
 
 var world: Node3D
 var course: Node3D
+## The dev page's tools (scripts/dev/), and nothing at all in the real game.
+var dev: Node
 var track: Node3D
+var settings_path := SETTINGS
 var race: Node3D
 var cam: Camera3D
 var controls: Node
@@ -72,8 +75,18 @@ var _results_in := -1.0
 var _demo_again := -1.0
 
 
+## Only the dev page's own build, or `-- --dev` on a PC. Never a web address, so nobody
+## can turn it on in the real game.
+static func wants_dev() -> bool:
+	return OS.has_feature("dev_page") or (not OS.has_feature("web") and OS.get_cmdline_user_args().has("--dev"))
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if wants_dev():
+		dev = load("res://scripts/dev/dev_mode.gd").new()
+		dev.main = self
+		settings_path = dev.PLAYER_FILE
 	_load_settings()
 	Look.load_colours()
 	Items.load_all()
@@ -109,6 +122,8 @@ func _ready() -> void:
 	net.rooms_listed.connect(func(rooms: Array) -> void: menus.set_rooms(rooms))
 	get_window().size_changed.connect(_fit_window)
 	_fit_window()
+	if dev != null:
+		add_child(dev)
 	show_title()
 
 
@@ -150,7 +165,7 @@ func _load_settings() -> void:
 	var file := ConfigFile.new()
 	player_name = NEW_PLAYER_NAMES.pick_random()
 	var saved := ""
-	if file.load(SETTINGS) == OK:
+	if file.load(settings_path) == OK:
 		player_name = str(file.get_value("player", "name", player_name))
 		saved = str(file.get_value("player", "skin", ""))
 		course_id = str(file.get_value("race", "course", course_id))
@@ -177,7 +192,7 @@ func save_settings() -> void:
 	file.set_value("race", "course", course_id)
 	file.set_value("race", "level", level)
 	file.set_value("race", "best", best_times)
-	file.save(SETTINGS)
+	file.save(settings_path)
 
 
 func set_player(new_name: String, new_skin: String) -> void:
@@ -207,7 +222,7 @@ func set_level(value: String) -> void:
 # ---------------------------------------------------------------- building a race
 
 func on_new_track() -> bool:
-	return NEW_TRACKS or OS.get_cmdline_user_args().has("track")
+	return NEW_TRACKS or dev != null or OS.get_cmdline_user_args().has("track")
 
 
 func _ensure_course(id: String) -> void:
@@ -216,7 +231,8 @@ func _ensure_course(id: String) -> void:
 			track = Track.new()
 			track.process_mode = Node.PROCESS_MODE_PAUSABLE
 			add_child(track)
-			track.build(TEST_TRACK[0], TEST_TRACK[1])
+			var which: Array = dev.course() if dev != null else TEST_TRACK
+			track.build(which[0], which[1])
 			world.hide_far()
 		return
 	if course != null and course.id == id:
@@ -280,6 +296,9 @@ func _start_demo() -> void:
 
 
 func show_title() -> void:
+	if dev != null:
+		dev.begin()
+		return
 	if net.active() or net.ws != null:
 		net.leave()
 	state = "title"
@@ -289,6 +308,8 @@ func show_title() -> void:
 
 
 func open_online() -> void:
+	if dev != null:
+		return
 	state = "online"
 	menus.show_screen("online")
 	net.list_rooms()
@@ -304,6 +325,9 @@ func _solo_field() -> Array:
 
 
 func start_solo() -> void:
+	if dev != null:
+		dev.begin()
+		return
 	online = false
 	_ensure_course(course_id)
 	var grid := _solo_field()

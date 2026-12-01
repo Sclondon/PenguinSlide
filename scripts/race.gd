@@ -32,13 +32,21 @@ enum Phase { GRID, COUNTDOWN, RACING, OVER }
 const FINISH_WINDOW := 40.0
 ## Alone, the race is called this long after you finish (the computer's times are worked out).
 const SOLO_WRAP := 2.5
-const OFF_COURSE_AFTER := 1.3
-const STUCK_AFTER := 2.5
 ## A computer racer on foot that gets no further for this long is put back (seconds).
 const BOT_LOST_AFTER := 6.0
 ## Put back twice within this long, it goes back to its last gate (seconds).
 const AGAIN_WITHIN := 8.0
 
+## Off the course this long, or going nowhere this long, and a racer is put back (seconds).
+@export var off_after: float = 1.3
+@export var stuck_after: float = 2.5
+## A snowball goes this much faster than whoever threw it, going at least this fast, for
+## this long (m/s, m/s, seconds). It hits this far along and across (metres).
+@export var ball_faster: float = 24.0
+@export var ball_least: float = 16.0
+@export var ball_life: float = 3.2
+@export var ball_along: float = 2.6
+@export var ball_across: float = 1.9
 ## A rival this far ahead (metres along), and this close across, gives a slipstream.
 @export var slip_near: float = 2.0
 @export var slip_far: float = 14.0
@@ -80,6 +88,9 @@ var _frame := TrackMap.Frame.new()
 var _flight := TrackMap.Flight.new()
 var _place := TrackMap.Place.new()
 var _slip_open := true
+var _floor_frame := TrackMap.Frame.new()
+var _spot := TrackMap.State.new()
+var _blocks: Array[Vector3] = []
 
 
 ## `grid` is [{id, seat, name, skin, bot}] in start order. seat is -1 for a computer racer.
@@ -277,8 +288,8 @@ func _track_racers(delta: float) -> void:
 				r["far"] = at.s
 			if float(r["lost"]) > BOT_LOST_AFTER:
 				r["lost"] = 0.0
-				r["stuck"] = STUCK_AFTER + 1.0
-		if float(r["off"]) > OFF_COURSE_AFTER or float(r["stuck"]) > STUCK_AFTER:
+				r["stuck"] = stuck_after + 1.0
+		if float(r["off"]) > off_after or float(r["stuck"]) > stuck_after:
 			respawn(r)
 		# computer racers ease off out in front of the players and dig in behind them
 		if bool(r["bot"]) and node.brain != null and best_human > -INF:
@@ -563,8 +574,8 @@ func throw_ball(r: Dictionary) -> void:
 	var node: RigidBody3D = r["node"]
 	var ball := {
 		"n": int(r["id"]) * 1000 + _ball_seq, "owner": int(r["id"]),
-		"pos": RaceItems._pack(course.surface_point(float(r["s"]) + 2.5, clampf(float(r["lat"]), -course.half_width * 0.75, course.half_width * 0.75))),
-		"speed": snappedf(maxf(node.get_speed(), 16.0) + 24.0, 0.01),
+		"pos": RaceItems._pack(point_ahead(r["at"], 2.5, 0.0)), "route": Array(r["at"].route),
+		"speed": snappedf(maxf(node.get_speed(), ball_least) + ball_faster, 0.01),
 	}
 	add_ball(ball)
 	event.emit("ball", ball)
@@ -573,26 +584,48 @@ func throw_ball(r: Dictionary) -> void:
 ## A snowball, thrown here or reported by another machine. It runs down the track in its
 ## lane, faster than whoever threw it.
 func add_ball(ball: Dictionary) -> void:
-	var at: Dictionary = course.where(RaceItems._unpack(ball.get("pos")))
+	var at: TrackMap.State = map.where(RaceItems._unpack(ball.get("pos")))
+	var route := PackedInt32Array()
+	route.resize(map.data.splits.size())
+	route.fill(-1)
+	var sent: Variant = ball.get("route")
+	if sent is Array:
+		for k in mini(sent.size(), route.size()):
+			route[k] = clampi(int(sent[k]), -1, map.data.splits[k]["ways"].size() - 1)
+	at.route = route
 	var node := MeshInstance3D.new()
 	node.mesh = RaceItems.Items.mesh("snowball")
 	add_child(node)
-	node.global_position = course.surface_point(float(at["s"]), float(at["lat"]), 0.6)
-	_balls.append({"n": int(ball["n"]), "owner": int(ball["owner"]), "s": float(at["s"]), "lat": float(at["lat"]), "speed": float(ball["speed"]), "life": 3.2, "node": node})
+	node.global_position = map.surface_point(at.piece, at.s, at.lat, 0.6)
+	_balls.append({"n": int(ball["n"]), "owner": int(ball["owner"]), "at": at, "s": at.s, "lat": at.lat, "speed": float(ball["speed"]), "life": ball_life, "node": node})
 
 
 func _move_balls(delta: float) -> void:
 	for ball: Dictionary in _balls.duplicate():
-		ball["s"] = float(ball["s"]) + float(ball["speed"]) * delta
+		var at: TrackMap.State = ball["at"]
+		var step := float(ball["speed"]) * delta
+		# not through anything in the way, or over a launch
+		var gone := float(ball["life"]) <= delta
+		map.obstacles_ahead(at.piece, at.s, at.route, step + 1.0, _blocks)
+		for block in _blocks:
+			gone = gone or absf(block.z - at.lat) < map.data.blocks[int(block.x)].radius + 0.5
+		map.ahead(at.piece, at.s, at.route, step, at)
+		gone = gone or (track != null and map.data.pieces[at.piece].launch >= 0)
+		at.lat = inside(at.piece, at.s, at.lat)
+		ball["s"] = at.s
 		ball["life"] = float(ball["life"]) - delta
 		var node: MeshInstance3D = ball["node"]
-		node.global_position = course.surface_point(float(ball["s"]), float(ball["lat"]), 0.6)
+		if not gone:
+			node.global_position = map.surface_point(at.piece, at.s, at.lat, 0.6)
 		node.rotate_x(-delta * 14.0)
-		var gone: bool = float(ball["life"]) <= 0.0 or float(ball["s"]) > course.finish_s + 40.0
+		if course != null and at.s > course.finish_s + 40.0:
+			gone = true
+		map.frame(at.piece, at.s, _frame)
 		for r: Dictionary in racers:
 			if int(r["id"]) == int(ball["owner"]) or bool(r["finished"]) or not is_local(r) or r["node"].safe_left > 0.0:
 				continue
-			if absf(float(r["s"]) - float(ball["s"])) < 2.6 and absf(float(r["lat"]) - float(ball["lat"])) < 1.9 and float(r["height"]) < 5.0:
+			var off: Vector3 = r["node"].global_position - node.global_position
+			if absf(off.dot(_frame.forward)) < ball_along and absf(off.dot(_frame.right)) < ball_across and absf(off.dot(_frame.up)) < 4.4:
 				gone = true
 				var hurt: bool = r["node"].spin_out()
 				event.emit("ball_gone", {"id": int(r["id"]), "n": int(ball["n"]), "by": int(ball["owner"]), "hurt": hurt})
@@ -603,9 +636,33 @@ func _move_balls(delta: float) -> void:
 			_burst(ball)
 
 
+## A side position kept off the edges.
+func inside(piece: int, s: float, lat: float) -> float:
+	var sides: Vector2 = map.limits(piece, s) if course != null else _floor(piece, s)
+	return clampf(lat, sides.x * 0.8, sides.y * 0.8)
+
+
+func _floor(piece: int, s: float) -> Vector2:
+	map.frame(piece, s, _floor_frame)
+	return Vector2(-_floor_frame.left_width, _floor_frame.right_width)
+
+
+## The ground this far ahead of a racer on its own way and side, or the end of the track
+## before a launch.
+func point_ahead(from: TrackMap.State, metres: float, lift: float) -> Vector3:
+	map.ahead(from.piece, from.s, from.route, metres, _spot)
+	if track != null and map.data.pieces[_spot.piece].launch >= 0:
+		_spot.piece = map.data.launches[map.data.pieces[_spot.piece].launch].before
+		_spot.s = map.data.pieces[_spot.piece].length - 0.5
+	return map.surface_point(_spot.piece, _spot.s, inside(_spot.piece, _spot.s, from.lat), lift)
+
+
 func _burst(ball: Dictionary) -> void:
 	var node: MeshInstance3D = ball["node"]
-	course.puff(node.global_position, 0.9)
+	if course != null:
+		course.puff(node.global_position, 0.9)
+	else:
+		add_child(RaceItems.spray(RaceItems.Items.DROP, 14, 0.5, node.global_position))
 	node.queue_free()
 	_balls.erase(ball)
 

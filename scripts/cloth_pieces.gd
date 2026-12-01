@@ -19,7 +19,7 @@ extends RefCounted
 ##            worked out each step; carry: how much of the body's own rocking and turning just
 ##            takes it along, 0 to 1
 
-const TABLE := {
+static var TABLE := {
 	"cape": {
 		"sheet": true, "across": 0.8, "slant": 0.45,
 		"gravity": 0.8, "face": 2.2, "skin": 0.10, "flutter": 1.0, "damping": 3.0, "spring": 14.0, "bend": 0.12,

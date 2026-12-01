@@ -18,6 +18,8 @@ extends Node
 
 var main: Node
 var hud: CanvasLayer
+## A new finger that starts on any of these does nothing here (the dev panel).
+var keep_off: Array[Rect2] = []
 
 var steer_id := -1
 var steer_from := Vector2.ZERO
@@ -89,6 +91,8 @@ func _input(event: InputEvent) -> void:
 
 func _press(index: int, at: Vector2) -> void:
 	_lift(index, true)  # in case it went up without our hearing of it
+	if keep_off.any(func(rect: Rect2) -> bool: return rect.has_point(at)):
+		return
 	var pad := layout(hud.screen_size())
 	if at.distance_to(pad["pause"]) < float(pad["pause_r"]) * 1.15:
 		main.set_paused(true)

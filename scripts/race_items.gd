@@ -19,6 +19,8 @@ const Items := preload("res://scripts/items.gd")
 const BubbleScene := preload("res://scenes/item_bubble.tscn")
 
 @export_group("Bubbles")
+## The soft shadow under each bubble. The first thing to turn off if a phone is slow.
+@export var bubble_shadows := true
 @export var touch_reach: float = 1.55
 ## How close a racer who can't take it must rush by to make it wobble, and how fast.
 @export var jiggle_reach: float = 2.8
@@ -105,24 +107,33 @@ func setup(the_race: Node) -> void:
 	course = race.course
 	# (a new track has none yet)
 	for spot: Dictionary in (course.bubbles if course != null else []):
-		var bubble := spot.duplicate()
-		bubble["back_at"] = -1.0
-		bubble["shown"] = ""
-		bubble["passed"] = {}
-		bubble["grow"] = 1.0
-		var holder := Node3D.new()
-		holder.position = bubble["pos"]
-		add_child(holder)
-		var film: Node3D = BubbleScene.instantiate()
-		film.set("set_spot", str(bubble["set"]) != "")
-		holder.add_child(film)
-		var food := MeshInstance3D.new()
-		food.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		holder.add_child(food)
-		bubble["holder"] = holder
-		bubble["film"] = film
-		bubble["food"] = food
-		bubbles.append(bubble)
+		add_bubble(spot)
+
+
+## `spot` is a bubble as course.gd makes them, with the piece it's on ("piece") on a new track.
+func add_bubble(spot: Dictionary) -> Dictionary:
+	var bubble := spot.duplicate()
+	bubble["back_at"] = -1.0
+	bubble["shown"] = ""
+	bubble["passed"] = {}
+	bubble["grow"] = 1.0
+	var holder := Node3D.new()
+	holder.position = bubble["pos"]
+	add_child(holder)
+	var film: Node3D = BubbleScene.instantiate()
+	film.set("set_spot", str(bubble["set"]) != "")
+	holder.add_child(film)
+	var food := MeshInstance3D.new()
+	food.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(food)
+	bubble["holder"] = holder
+	bubble["film"] = film
+	bubble["food"] = food
+	bubble["ground"] = race.map.surface_point(int(spot.get("piece", 0)), float(spot["s"]), float(spot["lat"]))
+	bubble["up"] = race.map.normal(int(spot.get("piece", 0)), float(spot["s"]), float(spot["lat"]))
+	bubble["shadow"] = false
+	bubbles.append(bubble)
+	return bubble
 
 
 func _process(delta: float) -> void:
@@ -374,6 +385,11 @@ func _draw_bubbles(delta: float) -> void:
 		# the pop is drawn at full size; what comes back grows in
 		holder.scale = Vector3.ONE * near
 		film.scale = Vector3.ONE * maxf(0.01, smoothstep(0.0, 1.0, float(bubble["grow"])) if back else 1.0)
+		# only at full size, and left alone while it pops
+		var shadow: bool = bubble_shadows and (float(bubble["grow"]) >= 1.0 and near >= 1.0 if back else bool(bubble["shadow"]))
+		if shadow != bool(bubble["shadow"]):
+			bubble["shadow"] = shadow
+			film.set_ground(bubble["ground"] if shadow else film.global_position, bubble["up"])
 		food.scale = Vector3.ONE * float(Items.TABLE[item]["size"]) * maxf(0.01, float(bubble["grow"])) * lerpf(0.5, 1.0, float(bubble["swap"]))
 		# side-on to the camera (the models are longest along Z), swinging a little
 		var to_eye := eye - (bubble["pos"] as Vector3)
@@ -412,9 +428,7 @@ func use(r: Dictionary) -> bool:
 				return false
 			var n := _next(id)
 			var from: Vector3 = node.global_position + Vector3.UP * 0.5
-			var at: Dictionary = course.where(node.global_position, int(r["index"]))
-			var lat := clampf(float(at["lat"]), -course.half_width * 0.8, course.half_width * 0.8)
-			var to: Vector3 = course.surface_point(float(at["s"]) + puff_throw + node.get_speed() * puff_flight, lat, 0.4)
+			var to: Vector3 = race.point_ahead(r["at"], puff_throw + node.get_speed() * puff_flight, 0.4)
 			_send({"k": "puff", "id": id, "n": n, "from": _pack(from), "to": _pack(to)})
 			_add_puffer(id, n, from, to)
 		"shrimp":
@@ -438,16 +452,15 @@ func use(r: Dictionary) -> bool:
 # ---------------------------------------------------------------- slicks
 
 func _add_slick(id: int, n: String, near: Vector3) -> void:
-	var at: Dictionary = course.where(near)
-	var index := int(at["index"])
-	var lat := clampf(float(at["lat"]), -course.half_width * 0.85, course.half_width * 0.85)
-	var spot: Vector3 = course.surface_point(float(at["s"]), lat, 0.03)
+	var at: RefCounted = race.map.where(near)
+	var lat: float = race.inside(at.piece, at.s, at.lat)
+	var spot: Vector3 = race.map.surface_point(at.piece, at.s, lat, 0.03)
 	var node := MeshInstance3D.new()
 	node.mesh = Items.mesh(Items.INK)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
-	var up: Vector3 = course.normal_at(float(at["s"]), lat)
-	var along: Vector3 = (course.tangents[index] as Vector3).slide(up).normalized()
+	var up: Vector3 = race.map.normal(at.piece, at.s, lat)
+	var along: Vector3 = race.map.frame(at.piece, at.s, race.TrackMap.Frame.new()).forward.slide(up).normalized()
 	node.global_transform = Transform3D(Basis.looking_at(along, up).scaled_local(Vector3.ONE * slick_scale), spot)
 	slicks.append({"n": n, "owner": id, "pos": spot, "age": 0.0, "clear": false, "node": node})
 	while slicks.size() > slick_cap:

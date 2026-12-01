@@ -146,7 +146,7 @@ func _draw_board() -> void:
 ## How far down the course we are: a line, a bead and the finish.
 func _draw_progress(size: Vector2, mine: Dictionary) -> void:
 	var done := clampf(float(mine["progress"]) / race.map.data.laps, 0.0, 1.0)
-	if race.map.data.laps > 1:
+	if race.map.data.laps > 1 and race.map.data.laps < 100:
 		_text(Vector2(size.x * 0.5, 96.0), "%d/%d" % [clampi(mine["at"].lap, 1, race.map.data.laps), race.map.data.laps], 30, INK, true)
 	var from := Vector2(size.x * 0.5 - minf(size.x * 0.17, 130.0), 50.0)
 	var to := Vector2(size.x - from.x, 50.0)

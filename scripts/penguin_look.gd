@@ -11,9 +11,9 @@ const Cloth := preload("res://scripts/cloth.gd")
 const ClothPieces := preload("res://scripts/cloth_pieces.gd")
 const CourseWind := preload("res://scripts/course_wind.gd")
 ## Turns the moving cape, scarf and bobble off everywhere (they keep their own shapes).
-const CLOTH_ON := true
+static var cloth_on := true
 ## A gentle wind for every course, until each has its own.
-const WIND := CourseWind.BREEZE
+static var wind: Dictionary = CourseWind.BREEZE.duplicate()
 const COLOUR_PATH := "res://models/penguin/%s.png"
 ## From the capsule's centre to the middle of its round end.
 const CAPSULE_HALF := 0.25
@@ -171,7 +171,7 @@ static func meshes_of(penguin_model: Node3D) -> Array[MeshInstance3D]:
 ## Makes what the model wears move. `main` for the player's own; `number` keeps penguins
 ## from all working theirs out on the same frame. Null if it's turned off.
 static func add_cloth(penguin_model: Node3D, id: String, main: bool, number := 0) -> SkeletonModifier3D:
-	if not CLOTH_ON:
+	if not cloth_on:
 		return null
 	var kind := ClothPieces.of("first")
 	var made: SkeletonModifier3D = Cloth.new()
@@ -187,6 +187,14 @@ static func wear_cloth(made: SkeletonModifier3D, id: String) -> void:
 		var look := Looks.read(id)
 		made.wear([Looks.HEADS[look[1]], Looks.BODIES[look[2]]])
 		made.reset()
+
+
+## Makes the cloth again, after its numbers have changed.
+func rebuild_cloth() -> void:
+	if cloth != null:
+		cloth.wear([])
+		cloth.queue_free()
+	cloth = add_cloth(model, body.skin, body.controls != null, body.racer_id)
 
 
 ## It has been put somewhere else.
@@ -377,7 +385,7 @@ func _move_cloth(v: Vector3) -> void:
 	_wind_in -= 1
 	if _wind_in <= 0:
 		_wind_in = 3
-		_wind = CourseWind.at(WIND, body.global_position, Time.get_ticks_msec() * 0.001)
+		_wind = CourseWind.at(wind, body.global_position, Time.get_ticks_msec() * 0.001)
 	var gap := 0.0 if body.grounded else maxf(0.0, body.ground_clear)
 	cloth.feed(v, _wind, body.size, _up, gap + _raise + sin(_hop * PI) * hop_height)
 	# (not the flicker near its end, or it would loosen and stiffen)
