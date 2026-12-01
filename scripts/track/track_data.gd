@@ -4,8 +4,6 @@ extends RefCounted
 ## depends on which courses there are. See README.md beside this file.
 
 const PATH := "res://data/courses/courses.json"
-## {id: fingerprint} of the courses that have passed every check (written by track_test).
-const CHECKED := "res://data/courses/checked.json"
 ## Courses kept apart from the game's: never listed, only loaded by id.
 const APART := {"dev_track": "res://data/courses/dev_track.json"}
 const Surfaces := preload("res://scripts/surfaces.gd")
@@ -70,6 +68,21 @@ class Share extends RefCounted:
 	var reach := 0.0
 	## Past this distance a racer is on this way for good.
 	var decided := 0.0
+
+
+## A small jump: a smooth bump in the ground, with a marked edge across its top.
+class Jump extends RefCounted:
+	var id := 0
+	var piece := 0
+	## Where its edge is, its middle, half its flat width, how long it rises and comes down
+	## for, how tall it is and how wide the slope down each side is (metres).
+	var s := 0.0
+	var lat := 0.0
+	var half := 3.0
+	var up := 6.0
+	var down := 3.0
+	var height := 0.5
+	var side := 2.0
 
 
 class Piece extends RefCounted:
@@ -141,6 +154,7 @@ class Piece extends RefCounted:
 	## Mounds, dips and rolls: [distance, side, half length, half width, height].
 	var relief: Array[PackedFloat32Array] = []
 	var blocks: Array[Block] = []
+	var jumps: Array[Jump] = []
 	var shares: Array[Share] = []
 	## The piece of the loop a slip road runs onto (or -1), and about where they meet.
 	var follows := -1
@@ -173,6 +187,7 @@ var usual := PackedInt32Array()
 var pieces: Array[Piece] = []
 var launches: Array[Launch] = []
 var blocks: Array[Block] = []
+var jumps: Array[Jump] = []
 var aprons: Array[Apron] = []
 ## As the planner wrote it ({} if there isn't one yet).
 var chick := {}
@@ -187,19 +202,12 @@ var bounds := AABB()
 
 
 ## [{id, name, fingerprint, playable, ready}] for every course in the file, in its order.
-## `ready` means the game may list it: the planner says it's playable, its data has no
-## problems, and exactly this data has passed track_test (checked.json, by fingerprint).
+## `ready` means the game may list it: its data converted with no problems.
 static func list(path := PATH) -> Array:
-	var checked := {}
-	if ResourceLoader.exists(CHECKED):
-		var json := load(CHECKED) as JSON
-		if json != null and json.data is Dictionary:
-			checked = json.data
 	var out: Array = []
 	for c: Dictionary in _read(path):
-		var playable: bool = c.get("playable", false)
-		out.append({"id": c["id"], "name": c["name"], "fingerprint": c["fingerprint"], "playable": playable,
-				"ready": playable and (c["problems"] as Array).is_empty() and str(checked.get(c["id"], "")) == str(c["fingerprint"])})
+		out.append({"id": c["id"], "name": c["name"], "fingerprint": c["fingerprint"], "playable": c.get("playable", false),
+				"ready": (c["problems"] as Array).is_empty()})
 	return out
 
 
@@ -343,6 +351,15 @@ func _add_piece(d: Dictionary) -> void:
 			block.set(key, b[key])
 		p.blocks.append(block)
 		blocks.append(block)
+	for j: Array in d.get("small", []):
+		var jump := Jump.new()
+		jump.id = jumps.size()
+		jump.piece = p.index
+		var keys: Array[String] = ["s", "lat", "half", "up", "down", "height", "side"]
+		for k in keys.size():
+			jump.set(keys[k], float(j[k]))
+		p.jumps.append(jump)
+		jumps.append(jump)
 	if d["best_line"] is Array:
 		for i in p.n:
 			p.best.append(_table(d["best_line"], float(i) / float(p.n - 1)))

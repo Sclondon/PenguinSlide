@@ -27,10 +27,9 @@ const Items := preload("res://scripts/items.gd")
 const Warmup := preload("res://scripts/warmup.gd")
 const Account := preload("res://scripts/account.gd")
 
+const GrandPrix := preload("res://scripts/grand_prix.gd")
 const Track := preload("res://scripts/track/track.gd")
-## The new tracks. Off until they can replace the old courses: until then, only with `track`
-## after a `--` on the command line, and only the track core's small test course.
-const NEW_TRACKS := false
+## With `track` after a `--` on the command line, only the track core's small test course.
 const TEST_TRACK := ["small", "res://tests/small_course_data.json"]
 const SETTINGS := "user://penguin_slide.cfg"
 ## Nobody can choose their name. It's the signed-in account's (set_account_name), or this.
@@ -64,6 +63,8 @@ var course: Node3D
 ## The dev page's tools (scripts/dev/), and nothing at all in the real game.
 var dev: Node
 var track: Node3D
+## The Grand Prix being raced, or null.
+var grand_prix: GrandPrix
 var settings_path := SETTINGS
 var race: Node3D
 var cam: Camera3D
@@ -180,7 +181,7 @@ func _load_settings() -> void:
 		best_times = file.get_value("race", "best", {})
 	# someone new gets a random look, and a save from before colours gets a colour: once
 	skin = Looks.random() if saved == "" else Looks.from_save(saved)
-	if not Courses.COURSES.has(course_id):
+	if not Courses.has(course_id):
 		course_id = "bunny"
 	if not LEVELS.has(level):
 		level = "normal"
@@ -249,7 +250,7 @@ func set_level(value: String) -> void:
 # ---------------------------------------------------------------- building a race
 
 func on_new_track() -> bool:
-	return NEW_TRACKS or dev != null or OS.get_cmdline_user_args().has("track")
+	return dev != null or OS.get_cmdline_user_args().has("track")
 
 
 func _ensure_course(id: String) -> void:
@@ -262,22 +263,42 @@ func _ensure_course(id: String) -> void:
 			track.build(which[0], which[1])
 			world.hide_far()
 		return
+	if Courses.is_new(id):
+		if track != null and track.data.id == id:
+			return
+		_clear_ground()
+		track = Track.new()
+		track.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(track)
+		track.build(id)
+		world.hide_far()
+		return
 	if course != null and course.id == id:
 		for group: Array in [course.snowmen]:
 			for item: Dictionary in group:
 				item["back"] = 0.0
 				(item["node"] as Node3D).visible = true
 		return
+	_clear_ground()
+	course = Course.new()
+	course.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(course)
+	course.build(id, Courses.get_course(id))
+	world.show_far()
+	world.dress(course)
+
+
+## Takes away the race and whatever it was on, old course or new track.
+func _clear_ground() -> void:
 	if race != null:
 		race.free()
 		race = null
 	if course != null:
 		course.free()
-	course = Course.new()
-	course.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(course)
-	course.build(id, Courses.get_course(id))
-	world.dress(course)
+		course = null
+	if track != null:
+		track.free()
+		track = null
 
 
 func _new_race(grid: Array, my_id: int, host: bool, alone: bool, race_level: String) -> void:
@@ -326,6 +347,9 @@ func show_title() -> void:
 	if dev != null:
 		dev.begin()
 		return
+	grand_prix = null
+	if not Courses.has(course_id):
+		course_id = "bunny"
 	if net.active() or net.ws != null:
 		net.leave()
 	state = "title"
@@ -351,13 +375,37 @@ func _solo_field() -> Array:
 	return grid
 
 
+func start_grand_prix() -> void:
+	if Courses.new_tracks().is_empty():
+		return
+	grand_prix = GrandPrix.new()
+	grand_prix.begin(_solo_field())
+	_start_alone(grand_prix.next_course(), grand_prix.grid.duplicate(true))
+
+
+## The standings' one button: the next race, then the podium, then the title.
+func next_in_grand_prix() -> void:
+	if grand_prix == null:
+		show_title()
+	elif not grand_prix.over():
+		_start_alone(grand_prix.next_course(), grand_prix.grid.duplicate(true))
+	elif menus.podium_shown():
+		show_title()
+	else:
+		menus.show_podium(grand_prix.rows.slice(0, 3))
+
+
 func start_solo() -> void:
 	if dev != null:
 		dev.begin()
 		return
+	_start_alone(course_id, _solo_field())
+
+
+## (A Grand Prix's courses aren't the one chosen on the course screen.)
+func _start_alone(id: String, grid: Array) -> void:
 	online = false
-	_ensure_course(course_id)
-	var grid := _solo_field()
+	_ensure_course(id)
 	var me := 0
 	for entry: Dictionary in grid:
 		if int(entry["seat"]) == 0:
@@ -372,8 +420,9 @@ func start_solo() -> void:
 
 ## Called by netsync when the host's "start" arrives (and on the host itself).
 func begin_online_race(message: Dictionary) -> void:
+	grand_prix = null
 	course_id = str(message.get("course", course_id))
-	if not Courses.COURSES.has(course_id):
+	if not Courses.has(course_id):
 		course_id = "bunny"
 	_ensure_course(course_id)
 	var grid: Array = message["grid"]
@@ -395,7 +444,7 @@ func begin_online_race(message: Dictionary) -> void:
 func to_lobby() -> void:
 	state = "lobby"
 	online = false
-	course_id = net.course if Courses.COURSES.has(net.course) else course_id
+	course_id = net.course if Courses.has(net.course) else course_id
 	_start_demo()
 	menus.show_screen("lobby")
 
@@ -450,7 +499,10 @@ func reset_racer() -> void:
 
 func restart_race() -> void:
 	set_paused(false)
-	start_solo()
+	if grand_prix != null:
+		_start_alone(grand_prix.next_course(), grand_prix.grid.duplicate(true))
+	else:
+		start_solo()
 
 
 func quit_race() -> void:
@@ -487,8 +539,8 @@ func _on_race_event(kind: String, data: Dictionary) -> void:
 
 
 func _record_best(time: float) -> void:
-	if track != null:
-		return  # the test course isn't one to keep times for
+	if on_new_track() or grand_prix != null:
+		return  # (a Grand Prix only keeps points)
 	var key := course_id
 	if not best_times.has(key) or time < float(best_times[key]):
 		best_times[key] = snappedf(time, 0.001)
@@ -498,6 +550,10 @@ func _record_best(time: float) -> void:
 func _show_results() -> void:
 	state = "results"
 	hud.visible = false
+	if grand_prix != null:
+		grand_prix.add(race.results)
+		menus.show_standings(grand_prix, race.my_id)
+		return
 	menus.show_results(race.results, race.my_id)
 
 
@@ -507,7 +563,7 @@ func _on_room_changed() -> void:
 	if state == "online" or state == "title":
 		to_lobby()
 	elif state == "lobby":
-		if Courses.COURSES.has(net.course) and net.course != course_id:
+		if Courses.has(net.course) and net.course != course_id:
 			course_id = net.course
 			_start_demo()
 		menus.refresh()

@@ -138,7 +138,7 @@ export function shape({ c, pieces, names, lapJoint, lack, bad }) {
       rows.push([r5(sA), r5(lat), r5(m.s), r5(m.lat)]);
       const gap = dA + dB, dy = Math.abs(m.y - q.y), reach = APART + Math.max(0, APART - gap);
       biggest = Math.max(biggest, dy);
-      if (!whole && k >= 4 && (gap >= APART || dy > reach * LEAN)) { nose = true; break; }
+      if (!whole && k >= 2 && (gap >= APART || dy > reach * LEAN)) { nose = true; break; }
       if (end === 'from' ? m.s >= B.length - 0.5 : m.s <= 0.5) break;
     }
     const last = rows[rows.length - 1], reachOf = (p, s) => (end === 'from' ? s : p.length - s);
@@ -167,17 +167,22 @@ export function shape({ c, pieces, names, lapJoint, lack, bad }) {
           Object.assign(p.E[key][i], { lip: 0, soft: 0, rim: 0, fence: 0, shared: 1 });
         }
       }
-      const iN = clamp(Math.round((end === 'from' ? until : p.length - until) / p.step), 0, p.n - 1);
-      wide = floor[iN] - (sgn > 0 ? p.half_right : p.half_left)[iN];
+      // how far the shared floor goes past this way's own edge at the tip itself, which is
+      // usually between two samples
+      wide = sgn * last[kl] - half(p, sgn, end === 'from' ? until : p.length - until);
       if (!whole) for (let i = 0; i < p.n; i++) {
         const d = reachOf(p, i * p.step) - until;
         if (d <= 1e-6 || (d > 14 && !rocky) || p.E[key][i].shared) continue;
         // past the wedge: back to its own width, with a fence from the very tip
-        if (d < 4) floor[i] = r3((sgn > 0 ? p.half_right : p.half_left)[i] + wide * (1 - smooth(d / 4)));
-        const e = p.E[key][i], q = p.at(i), other = p === A ? B : A, s = i * p.step, edge = sgn * floor[i];
+        const own = (sgn > 0 ? p.half_right : p.half_left)[i];
+        const e = p.E[key][i], q = p.at(i), other = p === A ? B : A, s = i * p.step, edge = sgn * own;
         const m = project(other, q.x - q.fz * edge, q.z + q.fx * edge, clamp(end === 'from' ? s : other.length - (p.length - s), 0, other.length));
-        const gap = -sgn * m.lat - half(other, -sgn, m.s), room = Math.max(0.02, gap / 2);
-        if (gap < 0.04 && d < 14) floor[i] = r3(floor[i] - (0.04 - gap) / 2);
+        // each has half of the gap between their own edges, for any extra floor and then its
+        // edge, so neither can ever stick out over the other
+        const mine = (-sgn * m.lat - half(other, -sgn, m.s)) / 2;
+        const extra = d < 14 ? Math.min(wide * (1 - smooth(d / 4)), mine - 0.02) : 0;
+        if (d < 14) floor[i] = r3(own + extra);
+        const room = Math.max(0.02, mine - extra);
         if (rocky && d > 14 && (m.s < 0 || m.s > other.length)) continue;
         const now = { soft: Math.min(p.own[key].soft * smooth(d / 14), room * 0.5) };
         now.rim = rocky ? Math.min(ROCK_REACH, room - now.soft) : Math.min(p.own[key].rim, room);
@@ -278,8 +283,10 @@ export function shape({ c, pieces, names, lapJoint, lack, bad }) {
       else if (o.kind === 'step') {
         // up, then gently back down to the end of the piece, so its joint stays level
         const s = o.at * p.length, ramp = o.ramp || +(/([\d.]+) m long/.exec(o.safe?.how || '') || [])[1];
-        steps.push([s, p.length - 0.3, -99, 99, o.height, 0]);
-        if (p.length - 0.3 - s < 2) bad(`${p.id}: only ${(p.length - s).toFixed(1)} m after its step to come back down to the joint`);
+        // (or, right before a launch, it stays up: the flight starts from the ground there)
+        const pad = p.next.every(k => pieces[k].type === 'launch');
+        steps.push(pad ? [s, p.length + 2, -99, 99, o.height, o.height] : [s, p.length - 0.3, -99, 99, o.height, 0]);
+        if (!pad && p.length - 0.3 - s < 2) bad(`${p.id}: only ${(p.length - s).toFixed(1)} m after its step to come back down to the joint`);
         if (ramp && o.safe?.lat) steps.push([s - ramp, s, o.safe.lat[0], o.safe.lat[1], 0, o.height]);
         else lack(p.id, "its step's ramp (safe.lat, and its length in safe.how)");
       } else if (typeof o.lat === 'number' && (o.radius || o.size)) {

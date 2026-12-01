@@ -34,6 +34,7 @@ const ROOF := Color(0.45, 0.5, 0.62)
 const BLOCK := Color(0.4, 0.36, 0.36)
 const PAD := Color(0.98, 0.74, 0.16)
 const LANDING := Color(0.5, 0.88, 0.6)
+const JUMP := Color(0.95, 0.2, 0.6)
 const LAP_LINE := Color(0.9, 0.18, 0.2)
 ## A stripe down both sides of each way of a split.
 const WAYS: Array[Color] = [Color(0.95, 0.5, 0.2), Color(0.25, 0.7, 0.4), Color(0.6, 0.4, 0.85)]
@@ -183,8 +184,10 @@ func _rows(p: Piece) -> Array[Row]:
 	for i in p.n:
 		at[snappedf(i * p.step, 0.0001)] = true
 	if p.wave_count > 0 or not p.relief.is_empty() or p.follows >= 0:
-		for k in int(p.length / FINE):
-			at[snappedf(k * FINE, 0.0001)] = true
+		# (hills bend most, and all at once at each crest)
+		var fine := FINE * 0.5 if p.wave_count > 0 else FINE
+		for k in int(p.length / fine):
+			at[snappedf(k * fine, 0.0001)] = true
 	else:
 		# more rows where it bends up or down, or the sides rise or sink quickly
 		for i in p.n - 1:
@@ -199,6 +202,10 @@ func _rows(p: Piece) -> Array[Row]:
 	var must: Array[float] = [0.0, p.length]
 	for box in p.steps:
 		must.append_array([box[0], box[1]])
+	for jump in p.jumps:
+		must.append_array([jump.s - 0.9, jump.s])
+		for k in int((jump.up + jump.down) / 0.25):
+			at[snappedf(jump.s - jump.up + k * 0.25, 0.0001)] = true
 	for patch: Dictionary in p.patches:
 		must.append_array([float(patch["from"]), float(patch["to"])])
 	for roof in p.roofs:
@@ -270,6 +277,10 @@ func _columns(p: Piece) -> Array[Vector2]:
 		for lat: float in [patch["left"], patch["right"]]:
 			if lat > -widest.x + 0.05 and lat < widest.y - 0.05:
 				out.append(Vector2(1, lat))
+	for jump in p.jumps:
+		for k in 5:
+			out.append(Vector2(1, jump.lat - jump.half - jump.side * k / 4.0))
+			out.append(Vector2(1, jump.lat + jump.half + jump.side * k / 4.0))
 	# closer together beside another way, where the two floors are joined
 	for share in p.shares:
 		for back: float in [0.25, 0.5, 0.8, 1.15, 1.6, 2.2]:
@@ -331,6 +342,9 @@ func _side(p: Piece, row: Row, side: int, edge: Vector3, foot: float) -> PackedV
 func _colour(p: Piece, s: float, lat: float, share: float) -> Color:
 	if p.lap and p.from == data.lap_joint and s < 1.2:
 		return LAP_LINE if posmod(int(floor(lat / 1.2)), 2) == 0 else Color.WHITE
+	for jump in p.jumps:
+		if s > jump.s - 0.9 and s < jump.s and absf(lat - jump.lat) < jump.half:
+			return JUMP
 	for k in p.next:
 		if data.pieces[k].launch >= 0 and s > p.length - 4.0:
 			return PAD
@@ -645,7 +659,7 @@ func _ends(p: Piece, rows: Array[Row]) -> void:
 		for drop: Dictionary in data.drops:
 			if int(drop["piece"]) == p.index:
 				deep = float(drop["height"]) + THICK
-		_cap(last, deep, false)
+		_cap(last, deep, false, p)
 	if p.type == "start" and not has_before:
 		var left := first.left[1]
 		var right := first.right[1]
@@ -654,11 +668,13 @@ func _ends(p: Piece, rows: Array[Row]) -> void:
 		_quad_both(first.left[0], first.right[0], left, right)
 
 
-func _cap(row: Row, deep: float, at_start: bool) -> void:
+func _cap(row: Row, deep: float, at_start: bool, p: Piece = null) -> void:
 	for j in row.points.size() - 1:
-		var a := row.points[j]
-		var b := row.points[j + 1]
-		var down := Vector3.DOWN * deep
+		# (as high as any step that goes on to the end)
+		var lift := 0.0 if p == null else map.step_height(p, row.s - 0.01, (row.lats[j] + row.lats[j + 1]) * 0.5)
+		var a := row.points[j] + Vector3.UP * lift
+		var b := row.points[j + 1] + Vector3.UP * lift
+		var down := Vector3.DOWN * (deep + lift)
 		if at_start:
 			_quad(_drawn, a, b, a + down, b + down, UNDER, true)
 		else:

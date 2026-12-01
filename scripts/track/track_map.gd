@@ -225,6 +225,18 @@ func _own(p: Piece, s: float, lat: float) -> float:
 				var k := -lump[4] * 0.5 * PI * sin(PI * r) / r
 				_along += k * ds / lump[2]
 				_across += k * dl / lump[3]
+	for jump in p.jumps:
+		var before := s - jump.s
+		var aside := absf(lat - jump.lat) - jump.half
+		if before > -jump.up and before < jump.down and aside < jump.side:
+			var long := jump.up if before < 0.0 else jump.down
+			var a := 1.0 - absf(before) / long
+			var b := clampf(1.0 - aside / jump.side, 0.0, 1.0)
+			var rise := a * a * (3.0 - 2.0 * a)
+			var wide := b * b * (3.0 - 2.0 * b)
+			y += jump.height * rise * wide
+			_along -= jump.height * wide * 6.0 * a * (1.0 - a) / long * signf(before)
+			_across -= jump.height * rise * 6.0 * b * (1.0 - b) / jump.side * signf(lat - jump.lat)
 	return y
 
 
@@ -935,6 +947,9 @@ func _clear(p: Piece, s: float, lat: float) -> bool:
 	for box in p.steps:
 		if s > box[0] - CLEAR_OF and s < box[1] + 1.0:
 			return false
+	for jump in p.jumps:
+		if s > jump.s - jump.up - 2.0 and s < jump.s + jump.down:
+			return false
 	for b in p.blocks:
 		if s > b.s - CLEAR_OF - b.radius and s < b.s + b.radius + 1.0 and absf(lat - b.lat) < b.radius + 1.2:
 			return false
@@ -1138,6 +1153,30 @@ func next_launch(state: State, reach := 120.0) -> Vector2:
 		if data.pieces[piece].launch >= 0:
 			return Vector2(data.pieces[piece].launch, metres)
 		metres += data.pieces[piece].length
+	return Vector2(-1.0, 0.0)
+
+
+## [number in data.jumps, metres to its edge] of the next small jump on this racer's way and
+## side, or [-1, 0]. Just past an edge the metres are below 0, down to -`past`.
+func next_jump(state: State, reach := 60.0, past := 6.0) -> Vector2:
+	if state.launch >= 0:
+		return Vector2(-1.0, 0.0)
+	var metres := -state.s
+	var piece := state.piece
+	for hop in 6:
+		if metres > reach:
+			break
+		var nearest := Vector2(-1.0, reach)
+		for jump in data.pieces[piece].jumps:
+			var off := metres + jump.s
+			if off > -past and off < nearest.y and absf(state.lat - jump.lat) < jump.half + jump.side * 0.5:
+				nearest = Vector2(jump.id, off)
+		if nearest.x >= 0.0:
+			return nearest
+		metres += data.pieces[piece].length
+		piece = next_piece(piece, state.route)
+		if data.pieces[piece].launch >= 0:
+			break
 	return Vector2(-1.0, 0.0)
 
 

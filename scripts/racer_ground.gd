@@ -35,6 +35,12 @@ func normal_at(s: float, lat: float) -> Vector3:
 	return map.normal(_spot.piece, _spot.s, lat)
 
 
+## [number, metres to its edge] of the next small jump, or [-1, 0]. An old course has no such
+## call: there, letting go always jumps.
+func next_jump() -> Vector2:
+	return map.next_jump(at)
+
+
 func _find(s: float) -> void:
 	if s >= 0.0 and s <= map.data.pieces[at.piece].length:
 		_spot.piece = at.piece

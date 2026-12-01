@@ -30,7 +30,7 @@ const SEND_EVERY := 1.0 / 15.0
 const FIELD := 6
 ## Bump when the packets, the courses or the rules of a race change, so a player on an old
 ## page is told to reload.
-const PROTOCOL := 6
+const PROTOCOL := 7
 ## The host starts the countdown without a machine that hasn't built the course by now.
 const LOAD_WAIT := 10.0
 

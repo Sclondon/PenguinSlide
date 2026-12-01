@@ -71,6 +71,12 @@ func _ready() -> void:
 ## The plain new tracks have only their own sea.
 func hide_far() -> void:
 	_ocean.visible = false
+	if is_instance_valid(_clouds):
+		_clouds.visible = false
+
+
+func show_far() -> void:
+	_ocean.visible = true
 
 
 func dress(course: Node3D) -> void:

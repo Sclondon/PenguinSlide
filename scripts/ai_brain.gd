@@ -11,6 +11,7 @@ extends Node
 ## "aim" is how often it works out what a bubble will be showing when it gets there.
 ## "wave" is how far out its timing can be on the hills (seconds).
 ## "start" is the chance of a good start, and of one held too long.
+const TrackMap := preload("res://scripts/track/track_map.gd")
 const Items := preload("res://scripts/items.gd")
 
 static var LEVELS := {
@@ -40,6 +41,9 @@ const TUCK_REST := 1.6
 var skill := 0.5
 var level := "normal"
 ## The race, for finding who is in front.
+var _spot := TrackMap.State.new()
+var _frame := TrackMap.Frame.new()
+var _blocks: Array[Vector3] = []
 var race: Node
 
 var _lane := 0.0
@@ -85,11 +89,13 @@ func catch_up() -> float:
 ## Called by penguin.gd each physics step. Returns one step of intent.
 func poll(penguin: Node3D, delta: float) -> Dictionary:
 	var cmd := {"stick": Vector2.ZERO, "view": penguin.track_forward, "action": false, "throw": false, "hold": penguin.riding}
-	if penguin.riding or race.course == null:
+	if penguin.riding:
 		return cmd
 	if penguin.locked:
 		cmd["action"] = race.phase == race.Phase.COUNTDOWN and race.countdown < _start_hold
 		return cmd
+	if race.course == null:
+		return _on_track(penguin, delta, cmd)
 	if penguin.on_foot:
 		return _on_foot(penguin, delta, cmd)
 	var course: Node = race.course
@@ -138,6 +144,89 @@ func poll(penguin: Node3D, delta: float) -> Dictionary:
 
 	cmd["throw"] = _wants_to_use(penguin, delta, absf(bend))
 	return cmd
+
+
+## On a new track: picks a way at each split, and steers for the line to take, or a bubble.
+func _on_track(penguin: Node3D, delta: float, cmd: Dictionary) -> Dictionary:
+	var map: RefCounted = race.map
+	var at: TrackMap.State = race.racer(penguin.racer_id)["at"]
+	if at.launch >= 0:
+		return cmd
+	var split: Vector2 = map.next_split(at, 60.0)
+	var side := INF
+	if split.x >= 0.0:
+		var n := int(split.x)
+		var ways: Array = map.data.splits[n]["ways"]
+		if at.route[n] < 0:
+			# the better ones take the riskier ways more often
+			var risky := ways.filter(func(w: Dictionary) -> bool: return str(w["risk"]) != "safe")
+			var pool: Array = risky if not risky.is_empty() and randf() < skill * 0.5 else ways
+			at.route[n] = ways.find(pool[randi() % pool.size()])
+		if split.y > 0.0 and split.y < 45.0:
+			side = map.data.pieces[ways[at.route[n]]["pieces"][0]].from_offset
+	var speed: float = penguin.get_speed()
+	var look := FOOT_AHEAD if penguin.on_foot else 8.0 + speed * 0.5
+	map.ahead(at.piece, at.s, at.route, look, _spot)
+	map.frame(_spot.piece, _spot.s, _frame)
+	var bend: float = _frame.bend
+	var lane: float = map.best_line(_spot.piece, _spot.s)
+	map.obstacles_ahead(at.piece, at.s, at.route, 40.0, _blocks)
+	if side != INF and _spot.piece == at.piece:
+		lane = side
+	elif _blocks.is_empty():
+		_lane_clock -= delta
+		if _lane_clock <= 0.0:
+			_lane_clock = 2.0 + fmod(_seed, 2.0)
+			_lane = randf_range(-0.5, 0.5) + (skill - 0.5) * 0.2
+		lane += _lane * minf(_frame.left_width, _frame.right_width) * 0.7
+		if penguin.item == "" and not penguin.on_foot:
+			lane = _bubble_side(at, speed, lane)
+	lane = clampf(lane, -_frame.left_width * 0.72, _frame.right_width * 0.72)
+	var aim: Vector3 = map.surface_point(_spot.piece, _spot.s, lane)
+	if map.data.pieces[_spot.piece].launch >= 0:
+		# straight on, over the pad
+		aim = penguin.global_position + penguin.track_forward * look
+	var to_aim := Vector3(aim.x - penguin.global_position.x, 0.0, aim.z - penguin.global_position.z)
+	var ahead := Vector3(penguin.track_forward.x, 0.0, penguin.track_forward.z).normalized()
+	if penguin.on_foot:
+		_holding = false
+		_hold_clock = 1.0
+		to_aim = to_aim.normalized()
+		cmd["stick"] = Vector2(to_aim.dot(ahead.cross(Vector3.UP)), -to_aim.dot(ahead))
+		_tap_left = maxf(0.0, _tap_left - delta)
+		_tap_rest = maxf(0.0, _tap_rest - delta)
+		var near_edge: bool = penguin.edge_gap > 0.0 and penguin.edge_gap < _edge_jump
+		if _tap_rest <= 0.0 and penguin.grounded and (near_edge or map.next_step_up(at, STEP_JUMP) >= 0.0):
+			_tap_left = TAP
+			_tap_rest = TAP_REST
+		cmd["action"] = _tap_left > 0.0
+		cmd["throw"] = _wants_to_use(penguin, delta, 0.0)
+		return cmd
+	var v: Vector3 = penguin.linear_velocity
+	var heading := Vector3(v.x, 0.0, v.z)
+	if heading.length() < 1.5:
+		heading = ahead
+	if to_aim.length() > 0.01:
+		var err := atan2(heading.cross(to_aim).y, heading.dot(to_aim))
+		cmd["stick"] = Vector2(clampf(-err / deg_to_rad(22.0), -1.0, 1.0), 0.0)
+	var settings: Dictionary = LEVELS[level]
+	cmd["action"] = _button(penguin, delta, speed * speed * absf(bend) < float(settings["grip"]), settings)
+	cmd["throw"] = _wants_to_use(penguin, delta, absf(bend))
+	return cmd
+
+
+## The side of the nearest bubble ahead on this piece that it can reach, or `lane`.
+func _bubble_side(at: TrackMap.State, speed: float, lane: float) -> float:
+	var least := INF
+	for bubble: Dictionary in race.items.bubbles:
+		if int(bubble.get("piece", -1)) != at.piece or not race.items.ready_at(bubble):
+			continue
+		var gap := float(bubble["s"]) - at.s
+		var across := absf(float(bubble["lat"]) - at.lat)
+		if gap > 4.0 and gap < 20.0 + speed and across < gap * 0.45 and across + gap * 0.1 < least:
+			least = across + gap * 0.1
+			lane = float(bubble["lat"])
+	return lane
 
 
 const WORTH := {"mackerel": 2.0, "sardines": 3.0, "squid": 1.5, "snowball": 2.0, "pufferfish": 2.0, "shrimp": 3.0, "crystal": 3.5, "jelly": 2.0, "jelly_triple": 3.0, "shark": 4.0}

@@ -10,11 +10,17 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shape } from './course_shape.mjs';
+import { jumps } from './course_jumps.mjs';
 import { minimap } from './course_mini.mjs';
 import { load, build, laps, rideLap, ride, arc, end, RAD, angle } from '../art/courses/course_lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const plans = load();
+// the stages the planner hasn't laid out (tools/make_more_courses.mjs), unless it now has
+if (!process.argv[2]) {
+  const more = JSON.parse(fs.readFileSync(path.join(here, 'more_courses.json'), 'utf8')).courses;
+  plans.courses.push(...more.filter(c => !plans.courses.some(p => p.id === c.id)));
+}
 const data = process.argv[2] ? { ...plans, ...JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) } : plans;
 if (data.numbers_extra) data.numbers = { ...plans.numbers, ...data.numbers_extra };
 const out = process.argv[3] || path.join(here, '../data/courses/courses.json');
@@ -109,11 +115,12 @@ function convert(id) {
       profile: p.profile || null, profile_numbers: p.profile_numbers || null, bank_side: p.bank_side || '', edge_left: p.edge_left || null, edge_right: p.edge_right || null,
       half_left: line.map(q => r3(q.hw_left ?? q.hw)), half_right: line.map(q => r3(q.hw_right ?? q.hw)),
       relief: p.relief || [], best_line: p.best_line || null,
-      waves: p.waves || null, bubbles: p.bubbles || [], pads: p.pads || [] };
+      waves: p.waves || null, bubbles: p.bubbles || [], pads: p.pads || [], jumps: p.jumps || [] };
   });
 
   const aprons = shape({ c, pieces, joints: c.joints, names: joints, lapJoint, lack, bad });
 
+  jumps(pieces, lack);
   const mini = minimap(c, pieces, order);
 
   // where one start piece stands above the next, racers jump down
