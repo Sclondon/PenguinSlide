@@ -50,6 +50,8 @@ func _ready() -> void:
 		"respawn": _sweep(500.0, 250.0, 0.25, 0.3, 0.0),
 		"over": _tone([[784, 0.1], [1047, 0.25]], 0.35),
 	}
+	_sounds["blocked"] = _sounds["puff_burst"]
+	_sounds["shark"] = _sounds["start_boost"]
 	for i in 6:
 		var player := AudioStreamPlayer.new()
 		add_child(player)

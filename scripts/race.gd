@@ -378,7 +378,7 @@ func _old_features(r: Dictionary, delta: float) -> void:
 		var item: Dictionary = course.snowmen[i]
 		if node.safe_left <= 0.0 and float(item["back"]) <= 0.0 and absf(float(item["s"]) - at.s) < 3.0 and absf(float(item["lat"]) - at.lat) < 1.7 and at.height < 4.5:
 			_take(r, "snowman", i)
-			node.spin_out()
+			node.spin_out(false)
 	r["pad"] = maxf(0.0, float(r["pad"]) - delta)
 	if node.grounded and not node.on_foot and float(r["pad"]) <= 0.0:
 		for pad: Dictionary in course.pads:
@@ -453,6 +453,7 @@ func _finish(r: Dictionary, time: float) -> void:
 	r["finished"] = true
 	r["time"] = time
 	(r["node"] as RigidBody3D).finished = true
+	r["node"].end_ride()
 	if first_finish < 0.0:
 		first_finish = clock
 	_rank()
@@ -569,6 +570,10 @@ func show_results(rows: Array) -> void:
 		return
 	phase = Phase.OVER
 	items.clear_puffers()
+	items.clear_jellies()
+	for r: Dictionary in racers:
+		if is_local(r):
+			r["node"].end_ride()
 	results = rows
 	for r: Dictionary in racers:
 		(r["node"] as RigidBody3D).finished = true

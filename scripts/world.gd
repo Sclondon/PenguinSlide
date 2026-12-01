@@ -2,6 +2,7 @@ extends Node3D
 ## Everything around a course that isn't the course: sky, sun, sea, clouds, icebergs.
 ## The sea, cloud and iceberg scripts and shaders are the prototype's.
 
+const JellyLook := preload("res://scripts/jelly_look.gd")
 const Mats := preload("res://scripts/mats.gd")
 const Bubble := preload("res://scripts/item_bubble.gd")
 const OceanScript := preload("res://scripts/ocean.gd")
@@ -49,6 +50,7 @@ func _ready() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
 	Bubble.set_light(Mats.TO_SUN, sun.light_color, sky_material.sky_top_color, Mats.HORIZON, sky_material.ground_bottom_color)
+	JellyLook.set_light(Mats.TO_SUN, sun.light_color, sky_material.sky_top_color, Mats.HORIZON, sky_material.ground_bottom_color)
 
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(6000, 6000)

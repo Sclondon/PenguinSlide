@@ -6,11 +6,9 @@ const KINDS: Array[String] = ["ours", "emperor", "magellanic", "macaroni", "chin
 ## The title's button. Its screens are in scripts/ui/grand_prix.gd, but nothing opens them
 ## yet, and the trophy there is still a stand-in.
 const GRAND_PRIX := false
-## Whether these items' buttons show if a racer has one. Nothing gives them out yet: the
-## game has to add them to items.gd first. Then hud.gd has to send what their buttons need
-## (see "Items" in scripts/ui/README.md).
-const JELLIES := false
-const SHARK := false
+## Whether these items are in the game: in bubbles, and on the button.
+const JELLIES := true
+const SHARK := true
 
 
 static func item_shown(id: String) -> bool:

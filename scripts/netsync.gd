@@ -3,7 +3,7 @@ extends Node
 ##
 ## Each machine runs its own penguin; the host's also runs the computer racers. Fifteen
 ## times a second each sends where the racers it runs are:
-##   S  race number, then per racer: id, flags, moves, extra, item held, protection left, position (3 floats), velocity (3 x 16 bit)
+##   S  race number, then per racer: id, flags, moves, extra, item held, protection left, jellies and shark, sting, position (3 floats), velocity (3 x 16 bit)
 ## Everything else is a small JSON message (J):
 ##   start   host: the course and the grid, with everyone's look; everyone builds it and answers
 ##   loaded  ...with this, so the host can start the countdown when all are ready
@@ -219,6 +219,8 @@ func _send_state(race: Node) -> void:
 		body.put_u8(node.net_extra())
 		body.put_u8(node.net_held())
 		body.put_u8(node.net_safe())
+		body.put_u8(node.net_more())
+		body.put_u8(node.net_zap())
 		body.put_float(position.x)
 		body.put_float(position.y)
 		body.put_float(position.z)
@@ -252,7 +254,7 @@ func _read_state(from: int, data: PackedByteArray) -> void:
 		return
 	var count := buffer.get_u8()
 	for i in count:
-		if buffer.get_available_bytes() < 24:
+		if buffer.get_available_bytes() < 26:
 			return
 		var id := buffer.get_u8()
 		var flags := buffer.get_u8()
@@ -260,13 +262,15 @@ func _read_state(from: int, data: PackedByteArray) -> void:
 		var extra := buffer.get_u8()
 		var held := buffer.get_u8()
 		var safe := buffer.get_u8()
+		var more := buffer.get_u8()
+		var zapped := buffer.get_u8()
 		var position := Vector3(buffer.get_float(), buffer.get_float(), buffer.get_float())
 		var v := Vector3(buffer.get_16(), buffer.get_16(), buffer.get_16()) / 100.0
 		var r: Dictionary = race.racer(id)
 		if r.is_empty() or race.is_local(r):
 			continue
 		if _runs(from, r):
-			(r["node"] as RigidBody3D).net_update(position, v, flags, moves, extra, held, safe)
+			(r["node"] as RigidBody3D).net_update(position, v, flags, moves, extra, held, safe, more, zapped)
 
 
 ## A player may only speak for their own penguin; the host speaks for the computer's.

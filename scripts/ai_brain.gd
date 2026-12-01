@@ -84,8 +84,8 @@ func catch_up() -> float:
 
 ## Called by penguin.gd each physics step. Returns one step of intent.
 func poll(penguin: Node3D, delta: float) -> Dictionary:
-	var cmd := {"stick": Vector2.ZERO, "view": penguin.track_forward, "action": false, "throw": false}
-	if race.course == null:
+	var cmd := {"stick": Vector2.ZERO, "view": penguin.track_forward, "action": false, "throw": false, "hold": penguin.riding}
+	if penguin.riding or race.course == null:
 		return cmd
 	if penguin.locked:
 		cmd["action"] = race.phase == race.Phase.COUNTDOWN and race.countdown < _start_hold
@@ -140,7 +140,7 @@ func poll(penguin: Node3D, delta: float) -> Dictionary:
 	return cmd
 
 
-const WORTH := {"mackerel": 2.0, "sardines": 3.0, "squid": 1.5, "snowball": 2.0, "pufferfish": 2.0, "shrimp": 3.0, "crystal": 3.5}
+const WORTH := {"mackerel": 2.0, "sardines": 3.0, "squid": 1.5, "snowball": 2.0, "pufferfish": 2.0, "shrimp": 3.0, "crystal": 3.5, "jelly": 2.0, "jelly_triple": 3.0, "shark": 4.0}
 
 ## The lane of the bubble worth most that it can reach. Set spots are up where it's risky:
 ## only the better ones go for those, and only from nearby.
@@ -158,7 +158,7 @@ func _bubble_lane(penguin: Node3D, s: float, speed: float, half: float, lane: fl
 		if across > gap * 0.45:
 			continue
 		var then: float = race.clock + (gap / maxf(speed, 8.0) if careful else 0.0)
-		var value := float(WORTH[Items.showing(bubble, then)]) if careful else 1.0
+		var value := float(WORTH[race.items.showing_for(bubble, then, race.racer(penguin.racer_id))]) if careful else 1.0
 		value -= across * 0.25
 		if value > best:
 			best = value
@@ -166,12 +166,14 @@ func _bubble_lane(penguin: Node3D, s: float, speed: float, half: float, lane: fl
 	return found
 
 
-## Round slicks, and pufferfish that are about to go off.
+## Round slicks, jellies, and pufferfish that are about to go off.
 func _clear_lane(penguin: Node3D, s: float, speed: float, lane: float) -> float:
 	if penguin.is_ice():
 		return lane
 	for slick: Dictionary in race.items.slicks:
 		lane = _dodge(penguin, s, speed, slick["pos"], race.items.slick_radius + 1.2, lane)
+	for jelly: Dictionary in race.items.jellies:
+		lane = _dodge(penguin, s, speed, jelly["pos"], 2.0, lane)
 	for puffer: Dictionary in race.items.puffers:
 		lane = _dodge(penguin, s, speed, puffer["to"], race.items.puff_radius + 0.8, lane)
 	return lane
@@ -208,6 +210,11 @@ func _wants_to_use(penguin: Node3D, delta: float, bend: float) -> bool:
 		if absf(gap) < 7.0:
 			close += 1
 	match str(penguin.item):
+		"jelly", "jelly_triple":
+			# out at once, and then mostly kept as a guard
+			return not penguin.jelly_out or (behind > 0 and randf() < 0.25)
+		"shark":
+			return true
 		"mackerel", "sardines":
 			return bend < 0.005 and penguin.boosting <= 0.0
 		"squid":

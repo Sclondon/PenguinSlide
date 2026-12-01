@@ -19,7 +19,8 @@ const Look := preload("res://scripts/penguin_look.gd")
 ## The track it loads: the first of these that's there. Neither is ever in the game's list.
 const COURSES := [["dev_track", "res://data/courses/dev_track.json"], ["small", "res://tests/small_course_data.json"]]
 const ITEM_NAMES := {"mackerel": "Mackerel", "sardines": "Sardines", "squid": "Squid", "snowball": "Snowball",
-	"pufferfish": "Pufferfish", "shrimp": "Shrimp", "crystal": "Ice crown"}
+	"pufferfish": "Pufferfish", "shrimp": "Shrimp", "crystal": "Ice crown", "jelly": "Jelly",
+	"jelly_triple": "Three jellies", "shark": "Shark"}
 ## "normal" is the section's own speed, if it has one.
 const SPEEDS := {"still": 0.0, "normal": 15.0, "fast": 35.0}
 const ENDLESS := 100000
@@ -455,7 +456,7 @@ func hit_me(what: String) -> void:
 			var behind := TrackMap.State.new()
 			race.map.ahead(at.piece, at.s, at.route, -10.0, behind)
 			race._ball_seq += 1
-			race.add_ball({"n": 900000 + race._ball_seq, "owner": -2, "speed": maxf(node.get_speed(), race.ball_least) + race.ball_faster,
+			race.add_ball({"n": 900000 + race._ball_seq, "owner": -2, "speed": node.get_speed() + race.ball_faster,
 				"pos": items._pack(race.map.surface_point(behind.piece, behind.s, at.lat)), "route": Array(at.route)})
 		"squid":
 			items._add_slick(-2, items._next(-2), race.point_ahead(at, 4.0 + node.get_speed() * 0.5, 0.0))

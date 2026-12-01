@@ -10,6 +10,9 @@ const Items := preload("res://scripts/items.gd")
 const BubbleScene := preload("res://scenes/item_bubble.tscn")
 const RaceItems := preload("res://scripts/race_items.gd")
 const Look := preload("res://scripts/penguin_look.gd")
+const ZapLook := preload("res://scripts/zap_look.gd")
+const SharkRide := preload("res://scripts/shark_ride.gd")
+const JellyLook := preload("res://scripts/jelly_look.gd")
 
 const COVER := Color(0.05, 0.16, 0.24)
 ## Frames before the pop, and in all. The droplets need about half a second after it.
@@ -19,6 +22,8 @@ const FRAMES := 52
 var _cover: CanvasLayer
 var _stage: Node3D
 var _bubbles: Array = []
+var _shark: Node3D
+var _jelly: MeshInstance3D
 var _frame := 0
 
 
@@ -42,6 +47,8 @@ func _process(_delta: float) -> void:
 		_set_out()
 	# held in front of the camera, wherever it is
 	_stage.global_transform = cam.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -6.0))
+	_shark.warm(_stage.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -1.0)))
+	JellyLook.put(_jelly, _stage.global_transform * Vector3(0.3, 0.2, 0.5), Basis.IDENTITY, 0.3)
 	if _frame == POP_AT:
 		_bubbles[1].jiggle(1.0)
 		_bubbles[2].pop(Vector3.BACK)
@@ -63,7 +70,17 @@ func _set_out() -> void:
 	var meshes: Array = Items.IDS.duplicate()
 	meshes.append_array([Items.PUFFED, Items.INK])
 	for k in meshes.size():
-		_show(Items.mesh(meshes[k]), k, null)
+		if Items.mesh(meshes[k]) != null:
+			_show(Items.mesh(meshes[k]), k, null)
+	var shark := SharkRide.item()
+	shark.position = Vector3(0.0, 0.3, 0.5)
+	_stage.add_child(shark)
+	_shark = SharkRide.make_all(_stage, 1)[0]
+	_jelly = JellyLook.make_node(_stage)
+	JellyLook.send_state(_jelly, 0.3, 1.0, 0.0, 1.0)
+	_jelly.visible = true
+	var stung := _penguin(0, 0.6)
+	ZapLook.warm(stung.get_node("penguin_rig/Skeleton3D/skeleton"), Look.meshes_of(stung))
 	var penguin := _penguin(0, -0.6)
 	for mesh in Look.meshes_of(penguin):
 		mesh.material_override = Items.ice(mesh.name == &"penguin")

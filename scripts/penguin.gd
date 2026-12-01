@@ -261,6 +261,11 @@ const LAYER_FENCE := 4
 @export_group("Spin-out")
 @export var stun_time: float = 1.333
 ## Speed kept when a snowball or a snowman gets you.
+@export var zap_time: float = 0.917
+## A circling jelly that takes a hit also keeps off others for this long (seconds).
+@export var block_time: float = 0.6
+## Protected for this long after getting off a shark (seconds).
+@export var shark_safe: float = 1.0
 @export var stun_keep: float = 0.5
 
 @onready var ground_cast: RayCast3D = $GroundCast
@@ -302,6 +307,19 @@ var uses := 0
 var asked_shrink := ""
 var small_left := 0.0
 var ice_left := 0.0
+## Its jellies are out, circling it: `uses` is how many.
+var jelly_out := false
+## A jelly has just taken a hit for it, and whether one took the last.
+var guard_left := 0.0
+var blocked := false
+## Seconds since a jelly stung it. Only the first zap_time of that shows; -1 is long ago.
+var zapped_ago := -1.0
+## On a shark: race_items.gd moves it. For how long, and whether it has held on all along.
+var riding := false
+var ride_age := 0.0
+var ride_held := false
+## The stick was up at the last step: a thrown jelly goes ahead.
+var aim_ahead := false
 ## How big it is drawn, 1 being the usual.
 var size := 1.0
 var boosting := 0.0
@@ -421,6 +439,10 @@ func _ready() -> void:
 func set_remote(on: bool) -> void:
 	if on == remote:
 		return
+	if riding:
+		riding = false
+		if not on:
+			spend_item()
 	remote = on
 	asked_shrink = ""
 	_end_move()
@@ -440,7 +462,7 @@ func set_locked(on: bool) -> void:
 
 
 func _refresh_body() -> void:
-	var ghost := remote or arc
+	var ghost := remote or arc or riding
 	freeze = remote or locked or _slip_left > 0.0
 	collision_layer = 0 if ghost else LAYER_PENGUIN
 	collision_mask = 0 if ghost else (LAYER_WORLD | LAYER_PENGUIN | LAYER_FENCE)
@@ -461,6 +483,12 @@ func place(at: Transform3D, speed := 0.0) -> void:
 	_kick = 0.0
 	_slip_left = 0.0
 	_dash_left = 0.0
+	if riding:
+		riding = false
+		spend_item()
+	look.end_shark()
+	if zapped_ago >= 0.0:
+		zapped_ago = maxf(zapped_ago, zap_time)
 	arc = false
 	on_foot = false
 	on_butt = false
@@ -543,7 +571,8 @@ func _ride_arc(delta: float) -> void:
 	dashing = false
 	_end_tumble(false)
 	var cmd := _poll(delta)
-	var able := stunned <= 0.0 and not finished
+	var able := stunned <= 0.0 and not finished and not is_zapped()
+	aim_ahead = (cmd.get("stick", Vector2.ZERO) as Vector2).y < -0.5
 	_use_button(bool(cmd.get("action", false)), bool(cmd.get("cancel", false)), false, able, delta)
 	steer = clampf(_read_stick(cmd).x, -1.0, 1.0) if able else 0.0
 	braking = 0.0
@@ -597,6 +626,7 @@ func get_speed() -> float:
 func give_item(id: String, count: int) -> void:
 	item = id
 	uses = count
+	jelly_out = false
 	asked_shrink = ""
 	did.emit("item")
 
@@ -607,6 +637,7 @@ func spend_item() -> void:
 	if uses <= 0:
 		uses = 0
 		item = ""
+		jelly_out = false
 		asked_shrink = ""
 
 
@@ -625,7 +656,7 @@ func is_ice() -> bool:
 
 
 func can_shrink() -> bool:
-	return not finished and ice_left <= 0.0 and small_left <= 0.0 and safe_left <= 0.0
+	return not finished and not riding and ice_left <= 0.0 and small_left <= 0.0 and safe_left <= 0.0
 
 
 ## Half size for a while. Not if it's ice or protected, and one that's already small gets
@@ -644,7 +675,7 @@ func turn_to_ice(seconds: float) -> void:
 
 ## A pufferfish's blast, or an ice racer: over it goes, unless it's ice, down or safe.
 func knock_over() -> bool:
-	if not _can_be_hit():
+	if not _can_be_hit() or _block():
 		return false
 	_tumble(stun_keep)
 	_protect(tumble_time)
@@ -663,9 +694,9 @@ func _add_speed(amount: float) -> void:
 
 
 ## Something got us. False if it couldn't. On the belly it spins there; on foot or on its
-## butt it tumbles.
-func spin_out() -> bool:
-	if not _can_be_hit():
+## butt it tumbles. Jellies don't help against what's part of the track (`stoppable` false).
+func spin_out(stoppable := true) -> bool:
+	if not _can_be_hit() or (stoppable and _block()):
 		return false
 	if on_foot or on_butt:
 		_tumble(stun_keep)
@@ -677,8 +708,88 @@ func spin_out() -> bool:
 	return true
 
 
+## Stung by a jelly. It keeps the pose it was in, and is protected from now on. False if
+## it couldn't be.
+func zap() -> bool:
+	if not _can_be_hit() or _block():
+		return false
+	_lose_speed(0.0, stun_keep)
+	cheer_left = 0.0
+	zapped_ago = 0.0
+	safe_left = zap_time + safe_time
+	did.emit("hit")
+	return true
+
+
+func is_zapped() -> bool:
+	return zapped_ago >= 0.0 and zapped_ago < zap_time
+
+
+## A circling jelly takes the hit.
+func _block() -> bool:
+	blocked = jelly_out and uses > 0
+	if blocked:
+		spend_item()
+		guard_left = block_time
+		did.emit("blocked")
+	return blocked
+
+
+## Can anything hit it at all just now? (For whoever asks before touching it.)
+func can_be_hit() -> bool:
+	return _can_be_hit()
+
+
+## Onto a shark. Nothing can hurt it until after end_ride().
+func start_ride() -> void:
+	_end_move()
+	boosting = 0.0
+	_dash_left = 0.0
+	dashing = false
+	braking = 0.0
+	cheer_left = 0.0
+	waving = false
+	riding = true
+	ride_age = 0.0
+	ride_held = true
+	_refresh_body()
+	did.emit("shark")
+
+
+## Off it, at the speed it's going and the way it was before: never onto its belly by itself.
+func end_ride() -> void:
+	if not riding:
+		return
+	riding = false
+	spend_item()
+	if on_foot and (linear_velocity.length() > drop_speed or not bool(surface["walk"])):
+		on_foot = false
+		on_butt = true
+	safe_left = maxf(safe_left, shark_safe)
+	_jumped = false
+	_jump_lock = 0.0
+	air_time = 0.0
+	_mode_clock = 0.0
+	_belly_left = belly_time
+	_prev_intended_h = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	_last_v = linear_velocity
+	_refresh_body()
+
+
+func _on_shark(delta: float) -> void:
+	var cmd := _poll(delta)
+	_was_held = bool(cmd.get("action", false))
+	_hold = "spent" if _was_held else ""
+	# once it has let go, it can't get back on
+	ride_held = ride_held and bool(cmd.get("hold", false))
+	air_time = 0.0
+	_dash_left = 0.0
+	surge = move_toward(surge, 1.0, delta * 4.0)
+	_face(delta)
+
+
 func _can_be_hit() -> bool:
-	return safe_left <= 0.0 and ice_left <= 0.0 and not finished and not locked and _slip_left <= 0.0
+	return not riding and guard_left <= 0.0 and safe_left <= 0.0 and ice_left <= 0.0 and not finished and not locked and _slip_left <= 0.0
 
 
 ## Protected from a hit that puts it down for `down` seconds. Protection it already has is
@@ -728,6 +839,12 @@ func _physics_process(delta: float) -> void:
 	_surge_left = maxf(0.0, _surge_left - delta)
 	safe_left = maxf(0.0, safe_left - delta)
 	cheer_left = maxf(0.0, cheer_left - delta)
+	guard_left = maxf(0.0, guard_left - delta)
+	if zapped_ago >= 0.0:
+		# kept for longer than it shows, so nothing that arrives late can start it again
+		zapped_ago += delta
+		if zapped_ago > zap_time + safe_time:
+			zapped_ago = -1.0
 	if not remote:
 		small_left = maxf(0.0, small_left - delta)
 		ice_left = maxf(0.0, ice_left - delta)
@@ -736,6 +853,9 @@ func _physics_process(delta: float) -> void:
 		_apply_net(delta)
 		return
 	_update_ground()
+	if riding:
+		_on_shark(delta)
+		return
 	if arc:
 		_ride_arc(delta)
 		return
@@ -762,13 +882,16 @@ func _physics_process(delta: float) -> void:
 		_jumped = false
 
 	var cmd := _poll(delta)
-	var able := stunned <= 0.0 and not finished
+	var able := stunned <= 0.0 and not finished and not is_zapped()
+	aim_ahead = (cmd.get("stick", Vector2.ZERO) as Vector2).y < -0.5
 	var stick := _read_stick(cmd) if able else Vector2.ZERO
 	var press := _use_button(bool(cmd.get("action", false)), bool(cmd.get("cancel", false)), riding, able, delta)
 	steer = 0.0 if on_foot else clampf(stick.x, -1.0, 1.0)
 	braking = 0.0 if on_foot else clampf((stick.y - brake_dead) / (1.0 - brake_dead), 0.0, 1.0)
 	if able and bool(cmd.get("throw", false)) and item != "":
 		did.emit("use")
+		if riding:
+			return
 	tucked = not on_foot and not on_butt and (_hold == "tuck" or _hold == "carried" or _hold == "wave")
 	if not riding:
 		_turn_flip(_hold == "flip", delta)
@@ -1384,8 +1507,27 @@ func net_held() -> int:
 	return Items.number(item) | (uses << 4)
 
 
+const NET_JELLIES := 1
+const NET_RIDING := 2
+
+## A sixth: whether its jellies are out, and whether it's on a shark.
+func net_more() -> int:
+	return (NET_JELLIES if jelly_out else 0) | (NET_RIDING if riding else 0)
+
+
+## A seventh: how long ago it was stung, in fiftieths of a second from 1, while that shows.
+func net_zap() -> int:
+	return clampi(roundi(zapped_ago / SAFE_STEP) + 1, 1, 255) if is_zapped() else 0
+
+
 ## A report from the machine that runs this penguin.
-func net_update(position: Vector3, vel: Vector3, flags: int, moves: int, extra: int, held: int, safe: int) -> void:
+func net_update(position: Vector3, vel: Vector3, flags: int, moves: int, extra: int, held: int, safe: int, more := 0, zapped := 0) -> void:
+	jelly_out = more & NET_JELLIES != 0
+	riding = more & NET_RIDING != 0
+	# heard of once, and then it runs by itself, so it never flickers back
+	if zapped > 0 and zapped_ago < 0.0:
+		zapped_ago = float(zapped - 1) * SAFE_STEP
+		did.emit("hit")
 	safe_left = float(safe) * SAFE_STEP
 	small_left = 0.3 if extra & NET_SMALL != 0 else 0.0
 	ice_left = 0.0
@@ -1429,6 +1571,8 @@ func net_update(position: Vector3, vel: Vector3, flags: int, moves: int, extra: 
 ## eases toward that: a steady stream looks smooth, a late packet doesn't make it stop.
 func _apply_net(delta: float) -> void:
 	_net_age += delta
+	if _net_age > 2.0:
+		riding = false
 	var target := _net_pos + _net_vel * minf(_net_age, 0.35)
 	global_position = global_position.lerp(target, 1.0 - exp(-16.0 * delta))
 	ground_normal = ground_normal.lerp(track_up, clampf(delta * 8.0, 0.0, 1.0)).normalized()

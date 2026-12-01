@@ -11,6 +11,9 @@ extends RefCounted
 ##   strong  never in a course's first row, and its bubble takes far longer to come back
 ##   size    its scale inside a bubble
 
+const Features := preload("res://scripts/features.gd")
+const JellyLook := preload("res://scripts/jelly_look.gd")
+
 const TABLE := {
 	"mackerel": {"mesh": "mackerel", "icon": "icon_mackerel", "uses": 1, "often": 4, "turn": 1.0, "strong": false, "size": 1.0},
 	"sardines": {"mesh": "sardines", "icon": "icon_sardines", "uses": 3, "often": 4, "turn": 1.0, "strong": false, "size": 1.0},
@@ -19,9 +22,13 @@ const TABLE := {
 	"pufferfish": {"mesh": "pufferfish", "icon": "icon_pufferfish", "uses": 1, "often": 2, "turn": 1.0, "strong": false, "size": 1.0},
 	"shrimp": {"mesh": "shrimp", "icon": "icon_shrimp", "uses": 1, "often": 1, "turn": 0.5, "strong": true, "size": 1.0},
 	"crystal": {"mesh": "ice_crystal", "icon": "icon_ice_crystal", "uses": 1, "often": 1, "turn": 0.5, "strong": true, "size": 1.0},
+	"jelly": {"mesh": "jelly", "icon": "icon_jelly", "uses": 1, "often": 2, "turn": 1.0, "strong": false, "size": JellyLook.BUBBLE_ONE},
+	"jelly_triple": {"mesh": "jelly_triple", "icon": "icon_jelly_triple", "uses": 3, "often": 1, "turn": 1.0, "strong": false, "size": JellyLook.BUBBLE_THREE},
+	# it has no mesh here: SharkRide.item() is the one in bubbles. Only racers near the back see it.
+	"shark": {"mesh": "", "icon": "icon_shark", "uses": 1, "often": 1, "turn": 1.0, "strong": true, "size": 1.0},
 }
 ## Sent online as a number (place in this list + 1), so only ever add to the end.
-const IDS: Array[String] = ["mackerel", "sardines", "squid", "snowball", "pufferfish", "shrimp", "crystal"]
+const IDS: Array[String] = ["mackerel", "sardines", "squid", "snowball", "pufferfish", "shrimp", "crystal", "jelly", "jelly_triple", "shark"]
 const SCENE := "res://models/items/items.glb"
 const ICON := "res://models/items/%s.png"
 ## The pufferfish puffed up, and the slick: not items of their own.
@@ -49,6 +56,9 @@ static func load_all() -> void:
 	for found: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		_meshes[str(found.name)] = found.mesh
 	scene.free()
+	JellyLook.load_all()
+	_meshes["jelly"] = JellyLook.bubble_mesh(1)
+	_meshes["jelly_triple"] = JellyLook.bubble_mesh(3)
 	for id in IDS:
 		var path: String = ICON % TABLE[id]["icon"]
 		if ResourceLoader.exists(path):
@@ -57,9 +67,10 @@ static func load_all() -> void:
 	ice(false)
 
 
+## Null for the shark.
 static func mesh(id: String) -> Mesh:
 	load_all()
-	return _meshes[str(TABLE[id]["mesh"]) if TABLE.has(id) else id]
+	return _meshes.get(str(TABLE[id]["mesh"]) if TABLE.has(id) else id)
 
 
 ## Null until the icon has been drawn.
@@ -103,7 +114,7 @@ static func from_number(n: int) -> String:
 static func order(rng: RandomNumberGenerator, with_strong: bool) -> Array:
 	var pool: Array = []
 	for id in IDS:
-		if with_strong or not bool(TABLE[id]["strong"]):
+		if Features.item_shown(id) and (with_strong or not bool(TABLE[id]["strong"])):
 			for k in int(TABLE[id]["often"]):
 				pool.append(id)
 	for k in range(pool.size() - 1, 0, -1):
@@ -135,9 +146,26 @@ static func round_time(items: Array) -> float:
 
 
 ## What a bubble shows at \`clock\`. Only the clock decides, so it keeps step while popped.
-static func showing(bubble: Dictionary, clock: float) -> String:
+## `shark` is whether whoever is looking could get one. Everyone else sees another item.
+static func showing(bubble: Dictionary, clock: float, shark := false) -> String:
 	if str(bubble["set"]) != "":
 		return bubble["set"]
+	var found := _turn_at(bubble, clock)
+	return instead(bubble) if found == "shark" and not shark else found
+
+
+## What a bubble shows in the shark's turn to anyone who can't get one.
+static func instead(bubble: Dictionary) -> String:
+	var items: Array = bubble["order"]
+	var at := items.find("shark")
+	for k in range(2, items.size()):
+		var id: String = items[(at + k) % items.size()]
+		if not bool(TABLE[id]["strong"]):
+			return id
+	return "mackerel"
+
+
+static func _turn_at(bubble: Dictionary, clock: float) -> String:
 	var items: Array = bubble["order"]
 	var t := fposmod(clock + float(bubble["phase"]), float(bubble["round"]))
 	for id: String in items:
@@ -151,7 +179,7 @@ static func showing(bubble: Dictionary, clock: float) -> String:
 static func could_show(bubble: Dictionary, id: String, clock: float, slack: float) -> bool:
 	var t := clock - slack
 	while t <= clock + slack:
-		if showing(bubble, t) == id:
+		if showing(bubble, t) == id or showing(bubble, t, true) == id:
 			return true
 		t += 0.1
 	return false

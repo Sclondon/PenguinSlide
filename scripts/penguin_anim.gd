@@ -8,10 +8,10 @@ const STAND_IN := {
 	"stand": [], "walk": ["stand"], "run": ["walk", "stand"], "slide": [], "tuck": ["slide"], "brake": ["slide"],
 	"butt_slide": ["slide"], "butt_air": ["butt_slide", "slide"], "tumble": ["spin_out", "slide"],
 	"spin_out": ["slide"], "spin_out_stand": ["stand"], "cheer_stand": ["stand"], "cheer_slide": ["slide"],
-	"trick_1": ["flip"], "trick_2": ["flip"], "trick_3": ["flip"],
+	"zapped": ["trick_3", "slide"], "ride": ["slide"], "trick_1": ["flip"], "trick_2": ["flip"], "trick_3": ["flip"],
 }
 ## These start from the beginning each time, and stop at the end.
-const ONCE: Array[String] = ["tumble", "spin_out", "spin_out_stand", "cheer_stand", "cheer_slide", "trick_1", "trick_2", "trick_3"]
+const ONCE: Array[String] = ["tumble", "spin_out", "spin_out_stand", "cheer_stand", "cheer_slide", "trick_1", "trick_2", "trick_3", "zapped"]
 const LEANS: Array[String] = ["slide_left", "slide", "slide_right"]
 
 ## What is playing, as asked for (not its stand-in), and how fast.
@@ -41,6 +41,12 @@ func setup(model: Node3D) -> void:
 		graph.add_node("clip_" + id, _lean_space() if id == "slide" and leans else _clip_node(source(id)))
 		graph.add_node("speed_" + id, AnimationNodeTimeScale.new())
 		graph.connect_node("speed_" + id, 0, "clip_" + id)
+		if id == "zapped":
+			# (so a copy that hears of the sting late joins in at the right place)
+			graph.add_node("seek_zapped", AnimationNodeTimeSeek.new())
+			graph.connect_node("seek_zapped", 0, "speed_" + id)
+			graph.connect_node("pick", index, "seek_zapped")
+			continue
 		graph.connect_node("pick", index, "speed_" + id)
 	graph.connect_node("output", 0, "pick")
 	_tree = AnimationTree.new()
@@ -71,6 +77,11 @@ func play(id: String, speed := 1.0, blend := 0.15) -> void:
 		clip = id
 	rate = speed
 	_tree.set("parameters/speed_%s/scale" % id, speed)
+
+
+## Straight to this far into the zapped clip (seconds).
+func seek_zapped(at: float) -> void:
+	_tree.set("parameters/seek_zapped/seek_request", at)
 
 
 ## -1 hard left, 1 hard right. Only the sliding clips use it.

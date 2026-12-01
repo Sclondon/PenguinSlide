@@ -265,7 +265,7 @@ func _rows() -> Array:
 			out.append(["buttons", 2, [["Pop the nearest", d.pop_bubble, false, true], ["Remove bubbles", d.clear_bubbles, false, true]]])
 			out.append(["note", "Mixed bubbles always show"])
 			out.append(["buttons", 2, _items(d.set_bubble_always, d.bubble_always)])
-			out.append(["note", "Not ready yet: the jellies, the shark, the new bouncing snowball, and wearing the ice crown. Removed bubbles come back with the next restart."])
+			out.append(["note", "Removed bubbles come back with the next restart."])
 		"Dummies":
 			out.append(["note", "How many dummies (changing this starts again where you are)"])
 			out.append(["buttons", 3, [["Fewer", func() -> void: d.set_dummies(d.dummies - 1), false, d.dummies > 0], [str(d.dummies), func() -> void: pass, false, false],

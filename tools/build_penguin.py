@@ -2443,6 +2443,8 @@ def main():
     draft.name = "draft"
     draft_ob = make_object(draft, mats["penguin"], rig)
     make_clips(rig, draft_ob, draft.parts["torso"])
+    sys.path.insert(0, HERE); import penguin_zap; penguin_zap.add(globals(), rig)
+    sys.path.insert(0, HERE); import penguin_ride; penguin_ride.add(globals())
     make_moves(rig, draft_ob, draft)
     draft_mesh = draft_ob.data
     bpy.data.objects.remove(draft_ob)

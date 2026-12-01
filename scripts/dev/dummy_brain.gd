@@ -17,4 +17,4 @@ func catch_up() -> float:
 
 
 func poll(penguin: Node3D, _delta: float) -> Dictionary:
-	return {"stick": Vector2.ZERO, "view": penguin.track_forward, "action": false, "throw": false}
+	return {"stick": Vector2.ZERO, "view": penguin.track_forward, "action": false, "throw": false, "hold": true}

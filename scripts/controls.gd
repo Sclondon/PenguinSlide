@@ -2,7 +2,9 @@ extends Node
 ## The player's input: keyboard, gamepad, and the on-screen controls (scripts/hud.gd
 ## writes into `touch_*`). A penguin asks for one step of intent with poll(), the same shape
 ## the computer racers produce: {stick (x right, y down),
-## view (which way the camera looks), action (held), throw, cancel}.
+## view (which way the camera looks), action (held), throw (use the item), hold (the item's
+## button is held), cancel}. The item's key and gamepad button work the one on the screen
+## (hud.gd), so nothing is used twice.
 ##
 ##   stick   WASD, arrows, left stick     snowball   E, F, Ctrl, pad B or RB
 ##   action  Space, pad A                 pause      Esc, P, pad Start
@@ -15,6 +17,8 @@ var touch_action := false
 ## A tap that begins and ends between two physics steps still counts.
 var touch_tap := false
 var touch_throw := false
+## An item that's held (the shark) is being held. Anything that lets go of it clears this.
+var item_hold := false
 ## Off while a menu is up.
 var enabled := true:
 	set(value):
@@ -59,6 +63,7 @@ func _action(action: String, keys: Array, buttons: Array) -> void:
 func release_all() -> void:
 	touch_stick = Vector2.ZERO
 	touch_throw = false
+	item_hold = false
 	cancel_action()
 
 
@@ -67,6 +72,11 @@ func cancel_action() -> void:
 	touch_action = false
 	touch_tap = false
 	_cancel = true
+
+
+## The item's key or gamepad button has just gone down, and not to close the pause screen.
+func item_key_down() -> bool:
+	return enabled and Input.is_action_just_pressed("throw") and Engine.get_physics_frames() > _quiet_until
 
 
 func poll() -> Dictionary:
@@ -86,7 +96,8 @@ func poll() -> Dictionary:
 		"stick": stick.clamp(-Vector2.ONE, Vector2.ONE),
 		"view": -cam.global_basis.z if cam != null else Vector3.FORWARD,
 		"action": held,
-		"throw": (Input.is_action_just_pressed("throw") and Engine.get_physics_frames() > _quiet_until) or touch_throw,
+		"throw": touch_throw,
+		"hold": item_hold,
 		"cancel": cancelled,
 	}
 	touch_tap = false

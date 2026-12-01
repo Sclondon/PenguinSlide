@@ -79,6 +79,10 @@ func _ready() -> void:
 	screen.action_released.connect(func() -> void: controls.touch_action = false)
 	screen.action_cancelled.connect(func() -> void: controls.cancel_action())
 	screen.item_used.connect(func() -> void: controls.touch_throw = true)
+	screen.item_hold_started.connect(func() -> void:
+		controls.touch_throw = true
+		controls.item_hold = true)
+	screen.item_hold_ended.connect(func() -> void: controls.item_hold = false)
 	screen.pause_pressed.connect(func() -> void: main.set_paused(true))
 	screen.set_swapped(main.swapped)
 
@@ -107,6 +111,10 @@ func clear_message() -> void:
 
 
 func _process(delta: float) -> void:
+	if Input.is_action_just_released("throw"):
+		screen.item_key(false)
+	elif main.controls.item_key_down():
+		screen.item_key(true)
 	if not visible or race == null or not is_instance_valid(race):
 		return
 	_clock += delta
@@ -141,7 +149,8 @@ func _show() -> void:
 	var laps: int = race.map.data.laps
 	var item: Variant = null
 	if Features.item_shown(node.item):
-		item = Items.icon(node.item)
+		# once they're out, each is one jelly
+		item = Items.icon("jelly" if node.jelly_out else node.item)
 		if item == null:
 			# a bare board that still works
 			item = Items.ICON % Items.TABLE[node.item]["icon"]
@@ -150,7 +159,10 @@ func _show() -> void:
 		"lap": clampi(mine["at"].lap, 1, laps), "laps": laps if laps <= MOST_LAPS else 1,
 		"action": _next_action(node), "held": node.tucked or node.rev > 0.0,
 		"on_foot": node.on_foot,
-		"item": item, "count": node.uses if node.item == "sardines" else 0,
+		"item": item, "count": node.uses if node.item == "sardines" or node.jelly_out else 0,
+		"out": node.jelly_out, "can_throw_ahead": node.jelly_out,
+		"hold": node.item == "shark", "riding": node.riding,
+		"ride_left": 1.0 - node.ride_age / maxf(0.1, race.items.shark_most) if node.riding else 1.0,
 		"ready": 1.0 - race.items.shrink_wait() / race.items.shrink_gap if node.item == "shrimp" else 1.0,
 		"link": link,
 	})

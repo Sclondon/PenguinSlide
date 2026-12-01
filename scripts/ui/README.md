@@ -4,8 +4,7 @@ Carved, painted wood with snow and wool. Each screen takes plain data through fu
 them reads the race, the network or the save. `scripts/hud.gd` (the race) and `scripts/menus.gd` (the rest) connect them
 to the game, and `scripts/ui_link.gd` turns looks and courses into their data.
 
-**Not used yet:** other kinds of penguin, the Grand Prix, jelly marks, held items (`controls.gd` still reads the "throw"
-key itself, so don't use `item_key()` until it stops), tap to hold, ready in the lobby (the server doesn't keep it), and
+**Not used yet:** other kinds of penguin, the Grand Prix, tap to hold, ready in the lobby (the server doesn't keep it), and
 pictures on the course screen, which shows the route large instead. `scripts/features.gd` has the switches.
 
 - **Pieces:** `tools/build_ui.py` (Blender) makes `textures/ui/atlas_*.png`, `wardrobe_tall.png` and `wardrobe_wide.png`

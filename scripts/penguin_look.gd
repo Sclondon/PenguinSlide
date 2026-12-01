@@ -9,6 +9,8 @@ const Anim := preload("res://scripts/penguin_anim.gd")
 const Items := preload("res://scripts/items.gd")
 const LeanFold := preload("res://scripts/lean_fold.gd")
 const Flap := preload("res://scripts/flap.gd")
+const ZapLook := preload("res://scripts/zap_look.gd")
+const SharkRide := preload("res://scripts/shark_ride.gd")
 const Cloth := preload("res://scripts/cloth.gd")
 const ClothPieces := preload("res://scripts/cloth_pieces.gd")
 const CourseWind := preload("res://scripts/course_wind.gd")
@@ -19,13 +21,14 @@ const PEAKS_APART := 0.5
 ## A gentle wind for every course, until each has its own.
 static var wind: Dictionary = CourseWind.BREEZE.duplicate()
 ## Everything that's different about each kind (in Looks.KINDS' order): its files' name, its
-## cloth's, how far below the body its tricks reach, and the line it leans round.
+## name for the cloth, zap and jellies, how far below the body its tricks reach, the line it
+## leans round, and where its ice crown goes on its head bone: y, z and its scale.
 const KINDS := [
-	{"file": "", "cloth": "first", "trick_reach": 0.28, "lean_axis": 0.250},
-	{"file": "emperor", "cloth": "emperor", "trick_reach": 0.38, "lean_axis": 0.268},
-	{"file": "magellanic", "cloth": "magellanic", "trick_reach": 0.28, "lean_axis": 0.325},
-	{"file": "macaroni", "cloth": "macaroni", "trick_reach": 0.32, "lean_axis": 0.233},
-	{"file": "chinstrap", "cloth": "chinstrap", "trick_reach": 0.28, "lean_axis": 0.308},
+	{"file": "", "cloth": "first", "trick_reach": 0.28, "lean_axis": 0.250, "crown": Vector3(0.4791, -0.3152, 1.0)},
+	{"file": "emperor", "cloth": "emperor", "trick_reach": 0.38, "lean_axis": 0.268, "crown": Vector3(0.5234, -0.2825, 0.791)},
+	{"file": "magellanic", "cloth": "magellanic", "trick_reach": 0.28, "lean_axis": 0.325, "crown": Vector3(0.4439, -0.2657, 0.862)},
+	{"file": "macaroni", "cloth": "macaroni", "trick_reach": 0.32, "lean_axis": 0.233, "crown": Vector3(0.4005, -0.3312, 0.954)},
+	{"file": "chinstrap", "cloth": "chinstrap", "trick_reach": 0.28, "lean_axis": 0.308, "crown": Vector3(0.4453, -0.2786, 0.876)},
 ]
 ## The macaroni's crest, one for each kind of headwear. They wear the body's colours.
 const CRESTS: Array[StringName] = [&"crest", &"crest_tucked_hat", &"crest_tucked_band"]
@@ -161,6 +164,17 @@ var _since_peak := 10.0
 ## The share of pixels left out just now.
 var flash := 0.0
 var _raise := 0.0
+var zap: RefCounted
+## This sting's X-ray has been dealt with, shown or not.
+var _zap_begun := false
+## How long the flash while it is protected still has to wait, whatever cuts the zap short.
+var _flash_wait := 0.0
+## How long ago each flash of any kind in the last second was.
+var _peaks: Array[float] = []
+var _crown: MeshInstance3D
+## Every shark in the race (race_items.gd sets this), and the one it's on.
+var sharks: Array = []
+var shark: Node3D
 var _last_flip := 0.0
 var _hidden := false
 var _wobble_clock := 0.0
@@ -205,6 +219,17 @@ func setup(penguin: RigidBody3D) -> void:
 	anim = Anim.new()
 	anim.setup(model)
 	anim.play("stand")
+	zap = ZapLook.new()
+	zap.setup(model.get_node("penguin_rig/Skeleton3D/skeleton"), meshes_of(model))
+	var head := BoneAttachment3D.new()
+	model.get_node("penguin_rig/Skeleton3D").add_child(head)
+	head.bone_name = "head"
+	var crown_at: Vector3 = KINDS[kind]["crown"]
+	_crown = MeshInstance3D.new()
+	_crown.mesh = Items.mesh("ice_crown_worn")
+	_crown.transform = Transform3D(Basis.from_scale(Vector3.ONE * crown_at.z), Vector3(0.0, crown_at.x, crown_at.y))
+	_crown.visible = false
+	head.add_child(_crown)
 	face(body.face_dir)
 
 
@@ -297,7 +322,7 @@ static func flash_material(mesh: MeshInstance3D) -> ShaderMaterial:
 static func meshes_of(penguin_model: Node3D) -> Array[MeshInstance3D]:
 	var out: Array[MeshInstance3D] = []
 	for node in penguin_model.get_node("penguin_rig/Skeleton3D").get_children():
-		if node is MeshInstance3D:
+		if node is MeshInstance3D and node.name != &"skeleton":
 			out.append(node)
 	return out
 
@@ -347,6 +372,7 @@ static func dress_model(penguin_model: Node3D, id: String) -> void:
 	var look := Looks.read(id)
 	var skeleton := penguin_model.get_node("penguin_rig/Skeleton3D")
 	var kind := kind_of(penguin_model)
+	skeleton.get_node("skeleton").visible = false
 	if kind == 0:
 		skeleton.get_node("penguin").set_surface_override_material(0, _colour_made[look[0]])
 	else:
@@ -413,15 +439,18 @@ func update(delta: float) -> void:
 	_flame.emitting = body.boosting > 0.0
 	if _flame.emitting:
 		_flame.direction = -_face_dir
+	_move_zap()
 	_play(standing, Vector2(v.x, v.z).length(), delta)
 	anim.lean(_turn)
 	_tilt_over(v, standing, delta)
 	_flap_flippers(v, delta)
 	_move_flash(delta)
 	_wear()
+	zap.update(body.zapped_ago)
 	var want := clampf(trick_reach - body.ground_clear, 0.0, trick_reach) if anim.clip.begins_with("trick") and anim.tricks else 0.0
 	_raise = move_toward(_raise, want, delta * 4.0)
 	_pose()
+	_ride_shark(v)
 	_move_cloth(v)
 	_update_spray(v)
 
@@ -449,13 +478,13 @@ func _pose() -> void:
 	shift += up * lerpf(lean_lift * side, lerpf(lean_foot_lift * side, lean_base_lift * side * side, _lean), _on_base) * body.size
 	# how far that leaves its middle from where it would be, for the cloth
 	_tilt_lift = shift.dot(up)
-	_fold.fold = tilt * lean_fold * (1.0 - _on_base)
+	_fold.fold = 0.0 if _on_shark() else tilt * lean_fold * (1.0 - _on_base)
 	pose = pose.rotated(forward, tilt)
 	pivot.global_basis = pose.orthonormalized().scaled_local(Vector3.ONE * body.size)
 	# on a slope the capsule's round end sits nearer the surface than its length
 	pivot.position = up * (CAPSULE_HALF * (1.0 - up.y) - (prone_drop + tuck_drop * _tuck) * _lean + _raise + sin(_hop * PI) * hop_height
 			# however big it is drawn, it lies on the ground
-			- GROUND * (1.0 - body.size)) + shift
+			+ _zap_lift() - GROUND * (1.0 - body.size)) + shift
 
 
 ## Both only while it slides on its belly or butt, with the flippers out to the sides.
@@ -491,7 +520,8 @@ func _tilt_over(v: Vector3, standing: bool, delta: float) -> void:
 	# a knock or being put somewhere else isn't a turn
 	_turning = lerpf(_turning, clampf(turn, -6.0, 6.0), clampf(delta * 18.0, 0.0, 1.0))
 	var want := 0.0
-	var able: bool = body.stunned <= 0.0 and not body.tumbling and absf(body.flip_angle) < 0.05 and not body.locked
+	var able: bool = body.stunned <= 0.0 and not body.tumbling and absf(body.flip_angle) < 0.05 and not body.locked \
+			and not _is_zapped() and not _on_shark()
 	if able and standing:
 		want = lean_foot * clampf(_turning / 3.0, -1.0, 1.0) * clampf(speed / 3.0, 0.0, 1.0)
 	elif able:
@@ -513,12 +543,73 @@ func _tilt_over(v: Vector3, standing: bool, delta: float) -> void:
 	_on_base = move_toward(_on_base, 1.0 if base else 0.0, delta * 5.0)
 
 
+## Being stung is all over at once if it turns to ice, is put back on the track or finishes.
+func _is_zapped() -> bool:
+	return body.zapped_ago >= 0.0 and body.zapped_ago < body.zap_time and body.ice_left <= 0.0 and not body.finished
+
+
+## Its X-ray flashes twice. If it has just been flashing for another reason, it's one steady
+## X-ray, or none, so there are never more than 3 flashes in any second.
+func _move_zap() -> void:
+	if not _is_zapped():
+		zap.stop()
+		_zap_begun = false
+	elif not _zap_begun and body.zapped_ago < ZapLook.TIME:
+		_zap_begun = true
+		_flash_wait = ZapLook.TIME - body.zapped_ago
+		if _peaks.size() < 2:
+			zap.start(body.zap_time, not _peaks.is_empty())
+			# the last of them is over this long from now
+			_since_peak = minf(0.0, body.zapped_ago - ZapLook.FLASHES[-1].y)
+			_peaks.append(0.0)
+
+
+func _zap_lift() -> float:
+	return ZapLook.lift(body.zapped_ago, body.zap_time, KINDS[kind_of(model)]["cloth"]) * body.size if _is_zapped() else 0.0
+
+
+func _on_shark() -> bool:
+	return shark != null and shark.wants_ride()
+
+
+## It comes when the racer starts riding, and leaves by itself when that ends for any reason.
+func _ride_shark(v: Vector3) -> void:
+	if shark != null and (not is_instance_valid(shark) or not shark.busy() or shark.rider != self):
+		shark = null
+	if body.riding and shark == null and not sharks.is_empty():
+		shark = SharkRide.free_one(sharks)
+		if shark != null:
+			shark.start(self, Transform3D(Basis(Quaternion(Vector3.UP, _up)), body.global_position - _up * GROUND))
+	elif not body.riding and shark != null:
+		shark.stop("toss")
+	if shark == null:
+		return
+	var forward := v.normalized() if v.length() > 1.0 else _face_dir
+	var up := _up
+	if body.track_up.is_equal_approx(Vector3.UP) and not body.grounded:
+		up = (Vector3.UP - forward * forward.y).normalized()
+	shark.place(body.global_position, forward, up, v.length(), body.steer, body.size)
+	pivot.global_transform = shark.pose(pivot.global_transform)
+
+
+## Cut short: it's being put somewhere else.
+func end_shark() -> void:
+	if shark != null and is_instance_valid(shark) and shark.rider == self:
+		shark.stop("dive")
+
+
 func _play(standing: bool, speed: float, delta: float) -> void:
 	var was: String = anim.clip
 	var clip := "slide"
 	var rate := 1.0
 	var blend := clip_blend
-	if body.tumbling:
+	if _on_shark():
+		clip = "ride"
+	elif _is_zapped():
+		clip = "zapped"
+		rate = anim.length(clip) / body.zap_time
+		blend = 0.1
+	elif body.tumbling:
 		clip = "tumble"
 		rate = anim.length(clip) / body.tumble_time if anim.source(clip) != "tumble" else 1.0
 	elif body.stunned > 0.0:
@@ -559,6 +650,8 @@ func _play(standing: bool, speed: float, delta: float) -> void:
 		blend = 0.06
 	_last_flip = body.flip_angle
 	anim.play(clip, rate, blend)
+	if clip == "zapped" and was != clip and body.zapped_ago > 0.1:
+		anim.seek_zapped(body.zapped_ago * rate)
 
 
 func _update_spray(v: Vector3) -> void:
@@ -567,7 +660,8 @@ func _update_spray(v: Vector3) -> void:
 	var back := -flat.normalized() if speed > 0.5 else -_face_dir
 	var power := clampf((speed - spray_min_speed) / maxf(0.1, spray_full_speed - spray_min_speed), 0.0, 1.0)
 	var kick: float = (1.5 if body.rough else 0.7) + body.surge * 0.6
-	var on: bool = body.grounded and not body.locked and speed > (1.0 if body.on_foot else spray_min_speed)
+	# (nor while the star is in the air)
+	var on: bool = body.grounded and not _is_zapped() and not body.riding and not body.locked and speed > (1.0 if body.on_foot else spray_min_speed)
 	if body.locked:
 		# kicked up behind while it runs on the spot
 		power = clampf(body.rev / body.start_late, 0.0, 1.0) * 0.6
@@ -602,7 +696,11 @@ func _move_cloth(v: Vector3) -> void:
 	var gap := 0.0 if body.grounded else maxf(0.0, body.ground_clear)
 	# on its butt or on foot the cape hangs to the ground: its floor is raised as it leans
 	gap -= cape_rise * _on_base * absf(sin(deg_to_rad(_tilt - _clip_tilt))) * body.size
-	cloth.feed(v, _wind, body.size, _up, gap + _raise + _tilt_lift + sin(_hop * PI) * hop_height)
+	if shark != null:
+		cloth.feed(v, _wind, body.size, pivot.global_basis.y.normalized(), 0.0)
+	else:
+		var puff := ZapLook.puff(body.zapped_ago, _up) if _is_zapped() else Vector3.ZERO
+		cloth.feed(v, _wind + puff, body.size, _up, gap + _zap_lift() + _raise + _tilt_lift + sin(_hop * PI) * hop_height)
 	# (not the flicker near its end, or it would loosen and stiffen)
 	cloth.set_ice(body.ice_left > 0.0)
 
@@ -615,6 +713,11 @@ func _move_cloth(v: Vector3) -> void:
 ## 3 in any second.
 func _move_flash(delta: float) -> void:
 	_since_peak += delta
+	_flash_wait = maxf(0.0, _flash_wait - delta)
+	for k in range(_peaks.size() - 1, -1, -1):
+		_peaks[k] += delta
+		if _peaks[k] > 1.2:
+			_peaks.remove_at(k)
 	if body.ice_left > 0.0:
 		# a flash it was in the middle of finishes on the ice: cutting it off is another flash
 		if _pulse(_flash_phase) > 0.0 and fposmod(_flash_phase, 1.0) > 0.0:
@@ -628,7 +731,9 @@ func _move_flash(delta: float) -> void:
 		return
 	_ice_phase = 0.0
 	var left: float = body.safe_left
-	if left <= 0.0:
+	# (after a sting it starts from nothing, once the X-ray's time is up, so the two never
+	# flash too fast together)
+	if left <= 0.0 or _flash_wait > 0.0 or body.riding:
 		_flash_phase = 0.0
 		flash = 0.0
 		return
@@ -668,6 +773,7 @@ func _pulse(phase: float) -> float:
 func _note_peak(before: float, now: float) -> void:
 	if floorf(now - 0.5) > floorf(before - 0.5):
 		_since_peak = 0.0
+		_peaks.append(0.0)
 
 
 ## Ice over everything, fading in and out near its end; or else the flash while it's protected; or
@@ -676,17 +782,22 @@ func _wear() -> void:
 	var want := ""
 	if body.ice_left > 0.0:
 		want = "ice" if flash <= 0.0 else "ice_flash"
-	elif body.safe_left > 0.0:
+	elif zap.playing():
+		want = "zap"
+	elif body.safe_left > 0.0 and not body.riding:
 		want = "flash"
 	var meshes := meshes_of(model)
 	if want != _worn:
 		_worn = want
+		_wear_crown(want.begins_with("ice"))
 		for mesh: MeshInstance3D in meshes:
 			match want:
 				"ice":
 					mesh.material_override = ice_for(mesh, kind_of(model))
 				"ice_flash":
 					mesh.material_override = _flash_for(ice_for(mesh, kind_of(model)))
+				"zap":
+					mesh.material_override = ZapLook.material_for(mesh)
 				"flash":
 					mesh.material_override = flash_material(mesh)
 				_:
@@ -695,6 +806,23 @@ func _wear() -> void:
 		for mesh: MeshInstance3D in meshes:
 			if mesh.visible:
 				mesh.set_instance_shader_parameter(&"flash", flash)
+
+
+## While it's ice, instead of whatever is on its head.
+func _wear_crown(on: bool) -> void:
+	if on == _crown.visible:
+		return
+	_crown.visible = on
+	dress_model(model, body.skin)
+	if not on:
+		return
+	var skeleton := model.get_node("penguin_rig/Skeleton3D")
+	for piece in Looks.HEADS:
+		if piece != "":
+			skeleton.get_node(piece).visible = false
+	for crest in CRESTS:
+		if skeleton.has_node(NodePath(crest)):
+			skeleton.get_node(NodePath(crest)).visible = crest == &"crest_tucked_hat"
 
 
 ## A soft round puff for the snow spray: a billboard with a radial fade.
