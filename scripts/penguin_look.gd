@@ -13,6 +13,8 @@ const ClothPieces := preload("res://scripts/cloth_pieces.gd")
 const CourseWind := preload("res://scripts/course_wind.gd")
 ## Turns the moving cape, scarf and bobble off everywhere (they keep their own shapes).
 static var cloth_on := true
+const ICE_RATE := 2.0
+const PEAKS_APART := 0.5
 ## A gentle wind for every course, until each has its own.
 static var wind: Dictionary = CourseWind.BREEZE.duplicate()
 const COLOUR_PATH := "res://models/penguin/%s.png"
@@ -116,6 +118,9 @@ var _wind_in := 0
 var _worn := ""
 ## How many flashes so far; the middle of each is at a half.
 var _flash_phase := 0.0
+var _ice_phase := 0.0
+## Seconds since the middle of the last flash of either kind.
+var _since_peak := 10.0
 ## The share of pixels left out just now.
 var flash := 0.0
 var _raise := 0.0
@@ -477,28 +482,73 @@ func _move_cloth(v: Vector3) -> void:
 
 ## Keeps the flashes even and no faster than flash_rate, and ends on a solid one just as the
 ## protection ends, whatever is said meanwhile about how long is left.
+##
+## Ice near its end fades in and out the same way, at most ICE_RATE times a second. Neither
+## starts within PEAKS_APART of the other's last one, so both together are never more than
+## 3 in any second.
 func _move_flash(delta: float) -> void:
+	_since_peak += delta
+	if body.ice_left > 0.0:
+		# a flash it was in the middle of finishes on the ice: cutting it off is another flash
+		if _pulse(_flash_phase) > 0.0 and fposmod(_flash_phase, 1.0) > 0.0:
+			var was := _flash_phase
+			_flash_phase += flash_rate * delta
+			_note_peak(was, _flash_phase)
+			flash = flash_peak * _pulse(_flash_phase)
+			return
+		_flash_phase = 0.0
+		_move_ice_flash(delta)
+		return
+	_ice_phase = 0.0
 	var left: float = body.safe_left
 	if left <= 0.0:
 		_flash_phase = 0.0
+		flash = 0.0
+		return
+	if _flash_phase == 0.0 and _since_peak < PEAKS_APART - 0.5 / maxf(flash_rate, 0.1):
 		flash = 0.0
 		return
 	var whole := floorf(_flash_phase + left * flash_rate)
 	var rate := flash_rate
 	if whole > _flash_phase:
 		rate = minf(flash_rate, (whole - _flash_phase) / left)
+	var before := _flash_phase
 	_flash_phase += rate * delta
-	var off := absf(fposmod(_flash_phase, 1.0) - 0.5) / maxf(0.01, flash_share * 0.5)
-	flash = flash_peak * clampf(1.0 - off, 0.0, 1.0) * clampf(left / maxf(0.01, flash_end), 0.0, 1.0)
+	_note_peak(before, _flash_phase)
+	flash = flash_peak * _pulse(_flash_phase) * clampf(left / maxf(0.01, flash_end), 0.0, 1.0)
 
 
-## Ice over everything, flickering near its end; or else the flash while it's protected; or
+func _move_ice_flash(delta: float) -> void:
+	flash = 0.0
+	if body.ice_left >= body.ice_warning:
+		_ice_phase = 0.0
+		return
+	var count := maxf(1.0, floorf(body.ice_warning * ICE_RATE))
+	var rate := minf(ICE_RATE, count / maxf(body.ice_warning, 0.1))
+	if _ice_phase == 0.0 and _since_peak < PEAKS_APART - 0.5 / rate:
+		return
+	var before := _ice_phase
+	# another copy only knows that it's ending, not when: it stays solid after the last one
+	_ice_phase = minf(count, _ice_phase + rate * delta)
+	_note_peak(before, _ice_phase)
+	flash = flash_peak * _pulse(_ice_phase)
+
+
+func _pulse(phase: float) -> float:
+	return clampf(1.0 - absf(fposmod(phase, 1.0) - 0.5) / maxf(0.01, flash_share * 0.5), 0.0, 1.0)
+
+
+func _note_peak(before: float, now: float) -> void:
+	if floorf(now - 0.5) > floorf(before - 0.5):
+		_since_peak = 0.0
+
+
+## Ice over everything, fading in and out near its end; or else the flash while it's protected; or
 ## else just its own colour and clothes, which stay on underneath.
 func _wear() -> void:
 	var want := ""
 	if body.ice_left > 0.0:
-		if body.ice_left >= body.ice_warning or fmod(_wobble_clock, 0.2) < 0.12:
-			want = "ice"
+		want = "ice" if flash <= 0.0 else "ice_flash"
 	elif body.safe_left > 0.0:
 		want = "flash"
 	var meshes := meshes_of(model)
@@ -508,11 +558,13 @@ func _wear() -> void:
 			match want:
 				"ice":
 					mesh.material_override = Items.ice(mesh.name == &"penguin")
+				"ice_flash":
+					mesh.material_override = _flash_for(Items.ice(mesh.name == &"penguin"))
 				"flash":
 					mesh.material_override = flash_material(mesh)
 				_:
 					mesh.material_override = null
-	if want == "flash":
+	if want == "flash" or want == "ice_flash":
 		for mesh: MeshInstance3D in meshes:
 			if mesh.visible:
 				mesh.set_instance_shader_parameter(&"flash", flash)
