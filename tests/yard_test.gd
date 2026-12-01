@@ -145,6 +145,7 @@ func _run() -> void:
 	cam.make_current()
 	await _moves()
 	await _margins()
+	await _poses()
 	await _camera()
 	await _starts()
 	await _full_grid()
@@ -214,12 +215,12 @@ func _moves() -> void:
 	await frames(50)
 	var walking := flat_speed()
 	await shot("walk")
-	var walk_clip: String = node.look._clip
+	var walk_clip: String = node.look.anim.clip
 	hands.stick = Vector2(0, -1)
 	await frames(30)
 	var running := flat_speed()
 	await shot("run")
-	check("a small push walks and a full push runs", walk_clip == "walk" and node.look._clip == "run" and walking < 1.6 and running > 3.0, "%.2f then %.2f m/s" % [walking, running])
+	check("a small push walks and a full push runs", walk_clip == "walk" and node.look.anim.clip == "run" and walking < 1.6 and running > 3.0, "%.2f then %.2f m/s" % [walking, running])
 	hands.stick = Vector2.ZERO
 	await frames(25)
 	check("letting go stops it", flat_speed() < 0.1)
@@ -294,7 +295,7 @@ func _margins() -> void:
 		await physics_frame
 		if not node.on_foot:
 			break
-	check("steep ground puts it on its belly, keeping its speed", not node.on_foot and node.get_speed() > before - 0.5, "%.1f then %.1f m/s" % [before, node.get_speed()])
+	check("steep ground puts it on its butt, keeping its speed", node.on_butt and not node.on_foot and node.get_speed() > before - 0.5, "%.1f then %.1f m/s" % [before, node.get_speed()])
 	check("and it stays down", (await changes(60)) == 0)
 
 	# the button held across the change must not jump or dive
@@ -307,10 +308,10 @@ func _margins() -> void:
 		if not node.on_foot:
 			break
 	await frames(10)
-	var tucked: bool = node.tucked
+	var sat: bool = node.on_butt and not node.tucked
 	hands.held = false
 	await frames(20)
-	check("a button held while it goes down becomes a tuck, and letting go does nothing", tucked and not did.has("jump") and not did.has("dive"))
+	check("a button held while it sits down does nothing, then or when let go", sat and node.on_butt and not did.has("jump") and not did.has("dive"))
 	await put(76.0, 7.0)
 	hands.held = true
 	for i in 240:
@@ -353,6 +354,189 @@ func _margins() -> void:
 	race.reset_mine()
 	await frames(30)
 	check("put back on the flat: on its feet, where it was", node.on_foot and absf(at() - HALFWAY) < 1.5)
+
+
+func pose_name() -> String:
+	if node.tumbling:
+		return "tumbling"
+	return "foot" if node.on_foot else ("butt" if node.on_butt else "belly")
+
+
+## Puts it `up` metres above the ground at `spot`, in a pose, and lets it fall.
+func drop(spot: float, up: float, pose: String, speed := 0.0) -> void:
+	hands.stick = Vector2.ZERO
+	hands.held = false
+	await frames(2)
+	var s: float = course.start_s + spot
+	node.place(Transform3D(Basis.looking_at(course.forward_at(s), Vector3.UP), course.surface_point(s, 0.0, 0.72 + up)), speed)
+	row["index"] = course.index_at(s)
+	hands.view = course.forward_at(s)
+	node.safe_left = 0.0
+	node.on_foot = pose == "foot"
+	node.on_butt = pose == "butt"
+	node.air_time = 0.3
+	await frames(2)
+	did.clear()
+
+
+func _poses() -> void:
+	# on its butt for a long time, and by the button onto its belly
+	await put(153.0, 0.0, true)
+	hands.stick = Vector2(0, -1)
+	for i in 300:
+		await physics_frame
+		if node.on_butt:
+			break
+	hands.stick = Vector2.ZERO
+	var stayed: bool = node.on_butt
+	# ten seconds of it: put back up the long slope each time it nears the end
+	for i in 600:
+		await physics_frame
+		if at() > 290.0:
+			var keep: float = node.get_speed()
+			node.place(Transform3D(Basis.looking_at(course.forward_at(course.start_s + 200.0), Vector3.UP), course.surface_point(course.start_s + 200.0, 0.0, 0.72)), minf(keep, 12.0))
+			node.on_butt = true
+			row["index"] = course.index_at(course.start_s + 200.0)
+		if not node.on_butt:
+			stayed = false
+	check("stays on its butt for 10 s down a long slope", stayed, pose_name())
+	await put(205.0, 10.0)
+	node.on_butt = true
+	await frames(10)
+	var speed: float = node.get_speed()
+	hands.held = true
+	await frames(4)
+	check("the button takes it from its butt to its belly and into a tuck, at the same speed", pose_name() == "belly" and node.tucked and absf(node.get_speed() - speed) < 1.0)
+	var lifted := 0.0
+	for i in 20:
+		await physics_frame
+		lifted = maxf(lifted, node.look._hop)
+	hands.held = false
+	await frames(10)
+	check("letting go of that press doesn't jump, and the change is drawn as a hop", not did.has("jump") and lifted > 0.3 and node.grounded)
+	hands.held = true
+	await frames(10)
+	hands.held = false
+	await frames(4)
+	check("the next press tucks and jumps as usual", did.has("jump"))
+
+	# it lands the way it was in the air
+	for c: Array in [["foot", HALFWAY, "foot"], ["foot", 205.0, "butt"], ["butt", 205.0, "butt"], ["belly", 205.0, "belly"], ["foot", STEEP, "butt"]]:
+		await drop(c[1], 1.6, c[0])
+		var seen_belly := false
+		for i in 60:
+			await physics_frame
+			if c[0] != "belly" and pose_name() == "belly":
+				seen_belly = true
+		check("%s in the air, landing at %d m: %s" % [c[0], int(c[1]), c[2]], pose_name() == c[2] and not seen_belly, pose_name())
+	for pose: String in ["butt", "belly"]:
+		await drop(HALFWAY, 1.6, pose)
+		node._belly_left = 5.0  # don't get up before it's looked at
+		await frames(45)
+		check("%s in the air, landing on the flat: still %s" % [pose, pose], pose_name() == pose, pose_name())
+		node._belly_left = 0.0
+		await frames(40)
+		check("and, slow there, it gets up", pose_name() == "foot", pose_name())
+
+	# tricks, finished and not, from each pose
+	for pose: String in ["foot", "butt", "belly"]:
+		await drop(205.0, 6.0, pose, 8.0)
+		var first: int = node.trick
+		hands.held = true
+		await frames(24)
+		var now: int = node.trick
+		var clip: String = node.look.anim.clip
+		hands.held = false
+		for i in 120:
+			await physics_frame
+			if node.grounded:
+				break
+		await frames(3)
+		check("a trick from the %s, landed clean: back as it was, with a cheer" % pose, did.has("flip") and not did.has("botch") and pose_name() == ("belly" if pose == "belly" else "butt") and node.cheer_left > 0.0, "%s, %s" % [pose_name(), str(did)])
+		check("the next trick each time", now == (first + 1) % 3 and clip == "trick_%d" % (now + 1), clip)
+		await drop(205.0, 1.6, pose, 8.0)
+		hands.held = true
+		for i in 90:
+			await physics_frame
+			if node.tumbling:
+				break
+		var after: float = node.get_speed()
+		hands.held = false
+		check("landed mid-trick from the %s: one tumble" % pose, node.tumbling and did.count("botch") == 1 and not did.has("hit") and after > 3.0, "%.1f m/s" % after)
+		await frames(75)
+		check("a tumble on a slope ends on its belly", pose_name() == "belly" and node.stunned <= 0.0, pose_name())
+	await drop(205.0, 14.0, "belly", 8.0)
+	var seen := {}
+	hands.held = true
+	for i in 100:
+		await physics_frame
+		seen[node.trick] = true
+		if node.time_to_land() < 0.35:
+			break
+	hands.held = false
+	check("held longer, it goes on to the next trick", seen.size() >= 2, str(seen.keys()))
+	await frames(60)
+
+	# hits in each pose, and the safe time after
+	for pose: String in ["foot", "butt", "belly"]:
+		await put(HALFWAY if pose == "foot" else 205.0, 0.0 if pose == "foot" else 10.0, pose == "foot")
+		node.on_butt = pose == "butt"
+		node.safe_left = 0.0
+		var speed_before: float = node.get_speed()
+		node.spin_out()
+		await frames(2)
+		var clip: String = node.look.anim.clip
+		check("hit on its %s" % pose, node.stunned > 0.5 and node.tumbling == (pose != "belly") and clip == ("tumble" if pose != "belly" else "spin_out"), "%s, %.1f then %.1f m/s" % [clip, speed_before, node.get_speed()])
+		check("and not knocked down again while down", not node.spin_out() and did.count("hit") == 1)
+		await frames(84)
+		var up_again := pose_name()
+		check("ends %s, and is safe for a moment" % ("standing" if pose == "foot" else "on its belly"), up_again == ("foot" if pose == "foot" else "belly") and node.stunned <= 0.0 and not node.spin_out(), up_again)
+
+	# knocks: a run into the step is nothing, a hard one is a tumble
+	await put(97.0, 0.0, true)
+	hands.stick = Vector2(0, -1)
+	await frames(90)
+	check("running into the step doesn't knock it over", node.on_foot and not did.has("hit"))
+	await put(97.0, 14.0)
+	node.on_butt = true
+	node._belly_left = 5.0
+	for i in 40:
+		await physics_frame
+		if node.tumbling:
+			break
+	check("sliding hard into it on its butt does, once", node.tumbling and did.count("hit") == 1, pose_name())
+	await frames(80)
+	check("and it ends up able to go on", node.stunned <= 0.0 and not node.tumbling, pose_name())
+
+	# cheers are cut short by anything
+	await put(205.0, 10.0)
+	node.cheer()
+	var started: bool = node.cheer_left > 0.0
+	hands.stick = Vector2(1, 0)
+	await frames(3)
+	check("steering cuts a cheer short", started and node.cheer_left <= 0.0)
+	hands.stick = Vector2.ZERO
+	await frames(20)
+	node.cheer()
+	hands.held = true
+	await frames(3)
+	check("so does a tuck", node.cheer_left <= 0.0)
+	hands.held = false
+
+	# a tuck turns less
+	var turned: Array = []
+	for tucking: bool in [false, true]:
+		await put(205.0, 14.0)
+		hands.held = tucking
+		await frames(5)
+		var from: Vector3 = node.linear_velocity
+		hands.stick = Vector2(0.6, 0)
+		await frames(15)
+		turned.append(absf(from.signed_angle_to(node.linear_velocity, node.ground_normal)))
+		hands.stick = Vector2.ZERO
+		hands.cancel = true
+		hands.held = false
+	check("a tuck turns about half as much", turned[1] < turned[0] * 0.65 and turned[1] > turned[0] * 0.3, "%.2f against %.2f rad" % [turned[1], turned[0]])
 
 
 ## On foot the camera must not turn with the stick (the stick is read through it).
@@ -428,13 +612,13 @@ func _start(plan: Array, run := true, jump_at := -1.0, cancel_at := -1.0) -> Dic
 			break
 	var speed: float = node.get_speed()
 	await frames(40)
-	return {"did": did.duplicate(), "top": top, "still": still, "time": time, "edge": edge, "moved": moved, "rev": revved, "speed": speed, "later": node.get_speed(), "belly": not node.on_foot, "at": at()}
+	return {"did": did.duplicate(), "top": top, "still": still, "time": time, "edge": edge, "moved": moved, "rev": revved, "speed": speed, "later": node.get_speed(), "belly": not node.on_foot and not node.on_butt, "butt": node.on_butt, "at": at()}
 
 
 func _starts() -> void:
 	var r: Dictionary = await _start([])
 	check("no hold: a normal run, about 2 to 3 s to the edge, held still before GO", r["top"] < 3.6 and r["edge"] > 2.0 and r["edge"] < 3.0 and r["moved"] < 0.1 and not r["did"].has("start_boost") and not r["did"].has("slip"), "%.1f s to the edge, %.1f m/s" % [r["edge"], r["top"]])
-	check("no jump: drops onto the slide, belly down, no edge boost", r["belly"] and not r["did"].has("edge") and not r["did"].has("jump") and r["later"] > 2.0, "%.1f m/s" % r["later"])
+	check("no jump: drops onto the slide, on its butt, no edge boost", r["butt"] and not r["did"].has("edge") and not r["did"].has("jump") and r["later"] > 2.0, "%.1f m/s" % r["later"])
 	var plain: float = r["time"]
 	r = await _start([[0.3, true]])
 	check("too short a hold: nothing", not r["did"].has("start_boost") and not r["did"].has("slip") and r["top"] < 3.6, "held %.2f s" % r["rev"])
@@ -455,7 +639,7 @@ func _starts() -> void:
 	r = await _start([], true, 0.6)
 	check("a jump near the edge, landed: faster than dropping off", r["did"].has("jump") and r["did"].has("edge") and r["belly"] and r["time"] < plain - 0.1, "%.2f against %.2f s to 30 m" % [r["time"], plain])
 	r = await _start([], true, 5.0)
-	check("a jump too early: back on the platform, no edge boost", r["did"].has("jump") and not r["did"].has("edge") and r["belly"])
+	check("a jump too early: back on the platform, no edge boost", r["did"].has("jump") and not r["did"].has("edge") and r["butt"])
 	r = await _start([], false)
 	check("nobody has to go: standing on the platform is fine", node.on_foot and r["at"] < 0.0)
 	hands.stick = Vector2(0, 1)
@@ -469,7 +653,7 @@ func _starts() -> void:
 	race.start_countdown(3.0)
 	hands.held = true
 	await frames(70)
-	check("holding it runs on the spot, faster and faster", node.look._clip == "run" and node.look._player.speed_scale > 2.0)
+	check("holding it runs on the spot, faster and faster", node.look.anim.clip == "run" and node.look.anim.rate > 2.0)
 	await shot("rev")
 	await frames(40)
 	await shot("rev_too_long")

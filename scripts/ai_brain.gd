@@ -14,9 +14,13 @@ const LEVELS := {
 	"normal": {"pace": [1.2, 0.98], "grip": 7.5, "wobble": 0.3, "items": 0.7, "flips": 0.5, "start": [0.4, 0.12], "catch_up": 0.8},
 	"hard": {"pace": [1.02, 0.86], "grip": 10.0, "wobble": 0.15, "items": 1.0, "flips": 0.8, "start": [0.65, 0.06], "catch_up": 0.4},
 }
-## A flip needs this much room under it (metres), and is let go after this long (seconds).
-const FLIP_HEIGHT := 2.2
+## A trick is let go after this long, and only started with this long to spare after the
+## time it takes (seconds).
 const FLIP_HOLD := 0.36
+const FLIP_SPARE := 0.25
+## How long it stays on its butt before choosing its belly: this, up to twice as long for
+## the worst (seconds).
+const BUTT_WAIT := 0.5
 ## On foot: aim this far ahead, jump a step when this near, tap for this long, and wait
 ## this long before another jump.
 const FOOT_AHEAD := 5.0
@@ -45,6 +49,7 @@ var _start_hold := 0.0
 var _edge_jump := 0.8
 var _tap_left := 0.0
 var _tap_rest := 0.0
+var _butt_clock := 0.0
 
 
 func setup(racer_skill: float, difficulty: String, race_node: Node) -> void:
@@ -178,14 +183,23 @@ func _button(penguin: Node3D, delta: float, straight: bool, settings: Dictionary
 			if _hold_clock <= 0.0:
 				_holding = false
 		elif not _tried_flip and penguin.air_time > 0.2:
-			var height := float(race.racer(penguin.racer_id)["height"]) - float(race.course.profile(penguin.track_lat))
-			if height > FLIP_HEIGHT:
+			if penguin.time_to_land() > TAU / penguin.flip_rate + FLIP_SPARE:
 				_tried_flip = true
 				if randf() < float(settings["flips"]):
 					_holding = true
 					_hold_clock = FLIP_HOLD
 		return _holding
 	_tried_flip = false
+	if penguin.on_butt:
+		_holding = false
+		_hold_clock = 0.0
+		_butt_clock += delta
+		if _butt_clock > BUTT_WAIT * (2.0 - skill) * (1.0 + 0.3 * sin(_seed)):
+			_butt_clock = 0.0
+			_holding = true
+			_hold_clock = TUCK_MIN
+		return _holding
+	_butt_clock = 0.0
 	if _hold_clock <= 0.0 and _holding != straight:
 		_holding = straight
 		_hold_clock = TUCK_MIN if straight else TUCK_REST

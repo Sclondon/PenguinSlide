@@ -8,13 +8,16 @@ extends RigidBody3D
 ##
 ## On gentle ground that can be walked on (its surface says so, see surfaces.gd) a penguin
 ## that has slowed down gets up. On foot nothing moves it but the stick, in any direction as
-## the camera sees it. Steep ground, or a surface that can't be walked on, puts it back on
-## its belly at the speed it had. Pulling the stick down on the belly is the brake.
+## the camera sees it. Steep ground, or a surface that can't be walked on, puts it on its
+## butt at the speed it had. It only ever gets onto its belly by choice (the button, a dive,
+## a running jump off the start platform) or by tumbling there, and it lands the way it was
+## in the air. Pulling the stick down while sliding is the brake.
 ##
 ## One button does the rest:
 ##   held on the ice      tuck: less drag, less grip
 ##   let go on the ice    jump
-##   held in the air      flip; let go before landing
+##   pressed on its butt  onto the belly and into a tuck (letting go doesn't jump)
+##   held in the air      a trick, and then the next; let go before landing
 ##   tapped on foot       jump
 ##   held while running   dive onto the belly when let go
 ##   held for the start   a press of the right length at GO is a burst of speed; one held
@@ -31,6 +34,7 @@ extends RigidBody3D
 const Look := preload("res://scripts/penguin_look.gd")
 
 const MAX_SNOWBALLS := 1
+const TRICKS := 3
 const LAYER_WORLD := 1
 const LAYER_PENGUIN := 2
 ## The unseen fences along the track (see course.gd).
@@ -99,6 +103,22 @@ const LAYER_FENCE := 4
 @export var stick_release: float = 0.2
 @export var foot_blend: float = 0.3
 
+@export_group("Butt, tumbles and cheers")
+## Drag while on its butt, against the belly's.
+@export var butt_drag: float = 1.15
+## A tumble ends on the belly; or, if it is slow on ground it could stand on tumble_up_at
+## seconds in (when the clip is upright), standing there and then.
+@export var tumble_time: float = 0.917
+@export var tumble_up_at: float = 0.583
+## Losing more than this much speed at once to something solid, on foot or on its butt, is
+## a tumble. Well above a run or a step.
+@export var bump_speed: float = 9.0
+## After a hit or a tumble ends, nothing can knock it down again for this long.
+@export var safe_time: float = 1.2
+@export var cheer_time: float = 0.833
+## Steering harder than this cuts a cheer short.
+@export var cheer_steer: float = 0.35
+
 @export_group("Start")
 ## How long the button has been held at GO: from start_early to start_late is a burst of
 ## speed (the best is halfway), longer is a spin-out (seconds).
@@ -135,9 +155,8 @@ const LAYER_FENCE := 4
 @export var flip_grace: float = 0.8
 ## How far from level a landing may be (radians).
 @export var land_tolerance: float = 1.0
-## Speed kept, and how long the tumble lasts, after a botched flip.
+## Speed kept after a botched trick.
 @export var botch_keep: float = 0.6
-@export var botch_time: float = 0.7
 
 @export_group("Speed")
 ## A clean landing adds this much speed, plus flip_kick for each flip. A short hop pays
@@ -164,7 +183,7 @@ const LAYER_FENCE := 4
 @export var pad_time: float = 1.1
 
 @export_group("Spin-out")
-@export var stun_time: float = 1.3
+@export var stun_time: float = 1.333
 ## Speed kept when a snowball or a snowman gets you.
 @export var stun_keep: float = 0.5
 
@@ -207,7 +226,15 @@ var grounded := false
 var surface: Dictionary = {"walk": false, "friction": 0.035, "brake": 0.25, "foot_grip": 0.5}
 var rough := false
 var on_foot := false
-## 0..1, on the belly only.
+var on_butt := false
+var tumbling := false
+## Which of the three tricks, while flip_angle is turning.
+var trick := 0
+var cheer_left := 0.0
+var safe_left := 0.0
+## How high the body is above the ground here (set by race.gd).
+var ground_clear := 0.0
+## 0..1, sliding only.
 var braking := 0.0
 ## How long the button has been held on the start line.
 var rev := 0.0
@@ -225,7 +252,7 @@ var face_dir := Vector3.FORWARD
 var ground_normal := Vector3.UP
 ## Something happened this step, for the race, the sound and the HUD: fish, snowball,
 ## boost, hit, jump, land, flip, botch, throw, dive, start_boost, slip (a start held too
-## long), edge (the jump off the platform).
+## long), edge (the jump off the platform), belly (chosen, from its butt).
 signal did(what: String)
 
 ## penguin_look.gd
@@ -233,8 +260,8 @@ var look: Node
 var _kick := 0.0
 var _surge_left := 0.0
 var _jumped := false
-## What the button is doing: "", "tuck", "flip", "foot" (a jump or a dive), "carried" (held
-## while it went down: a tuck, but no jump), or "spent" (nothing until it is let go).
+## What the button is doing: "", "tuck", "flip", "foot" (a jump or a dive), "carried" (the
+## press that took it from its butt to its belly: a tuck, but no jump), or "spent" (nothing until it is let go).
 var _hold := ""
 var _hold_time := 0.0
 var _mode_clock := 0.0
@@ -246,6 +273,8 @@ var _dash_speed := 0.0
 var _slip_left := 0.0
 var _edge_share := 0.0
 var _rev_on := false
+var _tumble_judged := false
+var _finish_cheered := false
 var _was_held := false
 var _prev_intended_h := Vector3.ZERO
 var _jump_lock := 0.0
@@ -257,7 +286,10 @@ var _net_vel := Vector3.ZERO
 var _net_age := 0.0
 var _net_fresh := false
 var _net_flip := false
+var _net_trick := 0
 var _net_surge := false
+var _net_turn := 0.0
+var _last_heading := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -320,10 +352,15 @@ func place(at: Transform3D, speed := 0.0) -> void:
 	_slip_left = 0.0
 	_dash_left = 0.0
 	on_foot = false
+	on_butt = false
+	cheer_left = 0.0
 	_mode_clock = 0.0
 	_down_blocked = false
 	_end_move()
 	_refresh_body()
+	# or for one step it would still go by the ground it was on before
+	ground_cast.force_raycast_update()
+	_update_ground()
 	reset_physics_interpolation()
 	look.face(face_dir)
 
@@ -333,6 +370,7 @@ func _end_move() -> void:
 	tucked = false
 	flip_angle = 0.0
 	flips = 0
+	tumbling = false
 	_jumped = false
 	_edge_share = 0.0
 	_net_flip = false
@@ -342,6 +380,8 @@ func _end_move() -> void:
 ## On its feet at once (the start, or put back on the track somewhere flat).
 func stand() -> void:
 	on_foot = true
+	on_butt = false
+	tumbling = false
 	braking = 0.0
 	_mode_clock = 0.0
 	_foot_share = 1.0
@@ -396,12 +436,41 @@ func _add_speed(amount: float) -> void:
 	_surge_left = 0.6
 
 
-## A snowball or a snowman got us.
-func spin_out() -> void:
-	if stunned > 0.0 or finished:
-		return
-	_lose_speed(stun_time, stun_keep)
+## Something got us. False if it couldn't. On the belly it spins there; on foot or on its
+## butt it tumbles.
+func spin_out() -> bool:
+	if stunned > 0.0 or finished or safe_left > 0.0:
+		return false
+	if on_foot or on_butt:
+		_tumble(stun_keep)
+	else:
+		_lose_speed(stun_time, stun_keep)
+		safe_left = stun_time + safe_time
 	did.emit("hit")
+	return true
+
+
+## Rolls over, keeping `keep` of its speed. That is all a tumble costs.
+func _tumble(keep: float) -> void:
+	_lose_speed(tumble_time, keep)
+	safe_left = tumble_time + safe_time
+	on_foot = false
+	on_butt = false
+	tumbling = true
+	_tumble_judged = false
+
+
+## A quick cheer. It changes nothing but how it looks.
+func cheer() -> void:
+	if stunned <= 0.0 and not tucked and absf(steer) <= cheer_steer:
+		cheer_left = cheer_time
+
+
+## Seconds until it comes down, if it is in the air.
+func time_to_land() -> float:
+	var up := velocity().dot(track_up)
+	var pull := maxf(gravity * track_up.y, 1.0)
+	return (up + sqrt(maxf(0.0, up * up + 2.0 * pull * maxf(ground_clear, 0.0)))) / pull
 
 
 func _lose_speed(seconds: float, keep: float) -> void:
@@ -418,6 +487,8 @@ func _physics_process(delta: float) -> void:
 	boosting = maxf(0.0, boosting - delta)
 	stunned = maxf(0.0, stunned - delta)
 	_surge_left = maxf(0.0, _surge_left - delta)
+	safe_left = maxf(0.0, safe_left - delta)
+	cheer_left = maxf(0.0, cheer_left - delta)
 	if remote:
 		_apply_net(delta)
 		return
@@ -433,6 +504,7 @@ func _physics_process(delta: float) -> void:
 	var riding := grounded and _jump_lock <= 0.0
 	if not riding:
 		air_time += delta
+	_end_tumble(riding)
 	_change_mode(delta, riding)
 	if riding:
 		if _jumped or air_time > 0.4:
@@ -449,15 +521,24 @@ func _physics_process(delta: float) -> void:
 	if able and bool(cmd.get("throw", false)) and snowballs > 0:
 		snowballs -= 1
 		did.emit("throw")
-	tucked = not on_foot and (_hold == "tuck" or _hold == "carried")
+	tucked = not on_foot and not on_butt and (_hold == "tuck" or _hold == "carried")
 	if not riding:
 		_turn_flip(_hold == "flip", delta)
+	if tucked or press != "" or stunned > 0.0 or _hold == "flip" or absf(steer) > cheer_steer:
+		cheer_left = 0.0
+	if finished and not _finish_cheered and linear_velocity.length() < 0.5:
+		_finish_cheered = true
+		cheer_left = cheer_time
 
 	var v := linear_velocity
 	# Anti-snag: if an edge just ate our horizontal momentum (a big single-step drop while
 	# grounded and moving fast) and there's no real wall ahead, restore it.
 	var cur_h := Vector3(v.x, 0.0, v.z)
-	if grounded and not on_foot and stunned <= 0.0 and _prev_intended_h.length() > 3.0 \
+	if (on_foot or on_butt) and stunned <= 0.0 and not finished and safe_left <= 0.0 \
+			and _prev_intended_h.length() - cur_h.length() > bump_speed and _wall_ahead(_prev_intended_h):
+		_tumble(1.0)
+		did.emit("hit")
+	elif grounded and not on_foot and stunned <= 0.0 and _prev_intended_h.length() > 3.0 \
 			and cur_h.length() < _prev_intended_h.length() * 0.55 \
 			and not _wall_ahead(_prev_intended_h):
 		v.x = _prev_intended_h.x
@@ -472,6 +553,9 @@ func _physics_process(delta: float) -> void:
 		# the nearer the platform's edge, the more a clean landing is worth
 		_edge_share = clampf(1.0 - edge_gap / edge_near, 0.0, 1.0) if edge_gap > -0.8 and edge_gap < edge_near else 0.0
 		did.emit("jump")
+		# off the edge of the start platform at a run, it's a dive
+		if _edge_share > 0.0 and Vector2(v.x, v.z).length() > dive_min_speed:
+			_go_down(belly_time)
 	elif press == "dive":
 		_go_down(dive_time)
 		var ahead := Vector3(v.x, 0.0, v.z).normalized() * maxf(dive_speed, Vector2(v.x, v.z).length())
@@ -508,7 +592,7 @@ func _physics_process(delta: float) -> void:
 			v += (track_forward if speed < 4.0 else push) * boost_accel * delta
 	_kick = 0.0
 	surge = move_toward(surge, 1.0 if _surge_left > 0.0 else maxf(bank, slip), delta * 4.0)
-	var k := drag * drag_scale * (0.35 if boosting > 0.0 else (tuck_drag if tucked else 1.0))
+	var k := drag * drag_scale * (butt_drag if on_butt else 1.0) * (0.35 if boosting > 0.0 else (tuck_drag if tucked else 1.0))
 	v -= v * minf(k * speed * delta, 0.5)
 	v -= v * minf(braking * brake_drag * delta, 0.5) * (1.0 if riding else 0.0)
 	var limit := boost_max_speed if boosting > 0.0 else max_speed
@@ -555,44 +639,69 @@ func _read_stick(cmd: Dictionary) -> Vector2:
 	return stick
 
 
-## Gets up, or goes down, when the ground and the speed call for it.
+## Gets up, or sits down, when the ground and the speed call for it. Never onto the belly.
 func _change_mode(delta: float, riding: bool) -> void:
 	var speed := linear_velocity.length()
 	var change := false
 	var wait := 0.0
 	if on_foot:
-		if riding:
-			change = ground_normal.y < cos(deg_to_rad(slide_slope_deg)) or speed > drop_speed or not bool(surface["walk"])
-			wait = slip_delay if bool(surface["walk"]) else 0.0
-		else:
-			change = air_time > fall_delay and not track_walk
+		change = riding and (ground_normal.y < cos(deg_to_rad(slide_slope_deg)) or speed > drop_speed or not bool(surface["walk"]))
+		wait = slip_delay if bool(surface["walk"]) else 0.0
 	else:
-		change = riding and stunned <= 0.0 and not finished and _belly_left <= 0.0 and bool(surface["walk"]) \
-				and ground_normal.y > cos(deg_to_rad(stand_slope_deg)) and speed < stand_speed
+		change = riding and stunned <= 0.0 and not finished and _belly_left <= 0.0 and speed < stand_speed and _can_stand()
 		wait = stand_delay
 	_mode_clock = _mode_clock + delta if change else 0.0
 	if not change or _mode_clock < wait:
 		return
 	if on_foot:
-		_go_down(belly_time)
+		on_foot = false
+		on_butt = true
+		_belly_left = belly_time
+		_dash_left = 0.0
 	else:
-		on_foot = true
-		_foot_share = 0.0
-		_mode_clock = 0.0
-		_down_blocked = true
-		boosting = 0.0
-		if _was_held and _hold != "flip":
-			_hold = "spent"
+		_get_up()
+	_mode_clock = 0.0
+	_down_blocked = true
+	if _was_held and _hold != "flip":
+		_hold = "spent"
+
+
+func _can_stand() -> bool:
+	return bool(surface["walk"]) and ground_normal.y > cos(deg_to_rad(stand_slope_deg))
+
+
+func _get_up() -> void:
+	on_foot = true
+	on_butt = false
+	boosting = 0.0
+	_foot_share = 0.0
+	_down_blocked = true
+
+
+## A tumble ends on its feet if it can, halfway through, or on its belly.
+func _end_tumble(riding: bool) -> void:
+	if not tumbling:
+		return
+	if not _tumble_judged and tumble_time - stunned >= tumble_up_at:
+		_tumble_judged = true
+		if riding and _can_stand() and linear_velocity.length() < stand_speed:
+			tumbling = false
+			stunned = 0.0
+			safe_left = safe_time
+			_get_up()
+			return
+	if stunned <= 0.0:
+		tumbling = false
+		_belly_left = belly_time
 
 
 func _go_down(seconds: float) -> void:
 	on_foot = false
+	on_butt = false
 	_belly_left = seconds
 	_mode_clock = 0.0
 	_down_blocked = true
 	_dash_left = 0.0
-	if _was_held and _hold == "foot":
-		_hold = "carried"
 
 
 ## On foot: toward the speed and direction asked for, as the camera (`view`) sees it.
@@ -638,6 +747,12 @@ func _use_button(held: bool, cancelled: bool, riding: bool, able: bool, delta: f
 		# a bump underfoot isn't a jump: pressing there is still a tuck
 		if not riding and (_jumped or air_time > coyote_time):
 			_hold = "flip"
+			if absf(flip_angle) < 0.05:
+				trick = (trick + 1) % TRICKS
+		elif on_butt:
+			on_butt = false
+			_hold = "carried"
+			did.emit("belly")
 		else:
 			_hold = "foot" if on_foot else "tuck"
 	if released:
@@ -647,7 +762,7 @@ func _use_button(held: bool, cancelled: bool, riding: bool, able: bool, delta: f
 			return ""
 		if was == "foot" and on_foot:
 			return "dive" if riding and _hold_time > tap_time and linear_velocity.length() > dive_min_speed else "jump"
-		if was == "tuck" and not on_foot:
+		if was == "tuck" and not on_foot and not on_butt:
 			return "jump"
 	return ""
 
@@ -655,7 +770,10 @@ func _use_button(held: bool, cancelled: bool, riding: bool, able: bool, delta: f
 ## Held, a flip keeps turning; let go, it carries on (or falls back) to the nearest level.
 func _turn_flip(turning: bool, delta: float) -> void:
 	if turning:
+		var before := int(flip_angle / TAU)
 		flip_angle += flip_rate * delta
+		if int(flip_angle / TAU) > before:
+			trick = (trick + 1) % TRICKS
 	else:
 		flip_angle = move_toward(flip_angle, roundf(flip_angle / TAU) * TAU, flip_level_rate * delta)
 	flips = int(roundf(flip_angle / TAU))
@@ -666,11 +784,12 @@ func _land() -> void:
 	var turning := _hold == "flip"
 	var done := flips
 	if turning and flip_angle < flip_grace:
-		# pressed just before touching down: that is a tuck (or, on foot, nothing)
-		_hold = "spent" if on_foot else "tuck"
+		# pressed just before touching down: the same as pressing just after
+		_hold = "spent" if on_foot else ("carried" if on_butt else "tuck")
+		on_butt = false
 		done = 0
 	elif turning or off > land_tolerance:
-		_lose_speed(botch_time, botch_keep)
+		_tumble(botch_keep)
 		did.emit("botch")
 		return
 	flip_angle = 0.0
@@ -679,10 +798,12 @@ func _land() -> void:
 	_edge_share = 0.0
 	if stunned > 0.0 or finished:
 		return
+	if done > 0:
+		cheer()
 	if on_foot:
 		did.emit("land")
 		return
-	if edge > 0.0:
+	if edge > 0.0 and not on_butt and not bool(surface["walk"]):
 		_add_speed(edge_kick * edge)
 		did.emit("edge")
 	var share := clampf((air_time - land_min_air) / maxf(0.01, land_full_air - land_min_air), 0.0, 1.0)
@@ -834,8 +955,24 @@ func net_moves() -> int:
 			| (clampi(ceili(rev / start_late * 12.0 - 0.001), 0, 15) << 4)
 
 
+const NET_BUTT := 1
+const NET_TUMBLE := 2
+const NET_CHEER := 4
+
+## A third byte: how it is lying, tumbling, cheering, and which trick (two bits).
+func net_extra() -> int:
+	return (NET_BUTT if on_butt else 0) | (NET_TUMBLE if tumbling else 0) | (NET_CHEER if cheer_left > 0.0 else 0) | (trick << 3)
+
+
 ## A report from the machine that runs this penguin.
-func net_update(position: Vector3, vel: Vector3, flags: int, moves: int, balls: int) -> void:
+func net_update(position: Vector3, vel: Vector3, flags: int, moves: int, extra: int, balls: int) -> void:
+	on_butt = extra & NET_BUTT != 0
+	tumbling = extra & NET_TUMBLE != 0
+	if extra & NET_CHEER != 0 and cheer_left <= 0.0:
+		cheer_left = 0.3
+	elif extra & NET_CHEER != 0:
+		cheer_left = maxf(cheer_left, 0.2)
+	_net_trick = (extra >> 3) & 3
 	on_foot = moves & NET_FOOT != 0
 	braking = 1.0 if moves & NET_BRAKE != 0 else 0.0
 	dashing = moves & NET_DASH != 0
@@ -872,5 +1009,14 @@ func _apply_net(delta: float) -> void:
 		flip_angle = 0.0
 	else:
 		_turn_flip(_net_flip, delta)
+		trick = _net_trick
+	# how hard it is turning, from how its heading changes
+	var heading := Vector3(_net_vel.x, 0.0, _net_vel.z)
+	if heading.length() > 3.0 and grounded and not on_foot and _last_heading.length() > 3.0:
+		_net_turn = lerpf(_net_turn, clampf(-_last_heading.signed_angle_to(heading, Vector3.UP) / maxf(delta, 0.001) / turn_rate, -1.0, 1.0), clampf(delta * 3.0, 0.0, 1.0))
+	else:
+		_net_turn = move_toward(_net_turn, 0.0, delta * 2.0)
+	_last_heading = heading
+	steer = _net_turn
 	surge = move_toward(surge, 1.0 if _net_surge else 0.0, delta * 4.0)
 	_face(delta)

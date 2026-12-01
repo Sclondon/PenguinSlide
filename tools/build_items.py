@@ -538,7 +538,7 @@ def snowball():
 
     def skin(P, U, V):
         d = P / np.linalg.norm(P, axis=-1)[..., None]
-        return mix(C("b4d4ee"), C("f8fbff"), np.clip((rad(d) - lo) / (hi - lo), 0, 1))
+        return mix(C("a6cdec"), C("f8fbff"), np.clip((rad(d) - lo) / (hi - lo), 0, 1))
     tube(m, rings, t0, t1, "ball", skin, fold=False)
     return m
 

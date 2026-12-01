@@ -207,6 +207,7 @@ func _track_racers(delta: float) -> void:
 		node.track_side = at.y / course.half_width
 		node.track_bend = course.curvature[index]
 		node.track_walk = course.walkable(index)
+		node.ground_clear = at.z - course.profile(at.y, course.flatness[index]) - 0.7
 		node.edge_gap = course.platform_edge - at.x
 		var local := is_local(r)
 		if phase != Phase.RACING:

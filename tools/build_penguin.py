@@ -103,6 +103,29 @@ def bend(y):
     return {"body": (1 - t) ** 2, "neck": 2 * t * (1 - t), "head": t * t}
 
 
+def tail_share(theta, y):
+    """1 at the tail's tip, fading out over the rump: wider than the tail skin_arc() pulls out,
+    so that it folds without a crease."""
+    off = abs((theta + 180) % 360 - 180)
+    return math.exp(-((180 - off) / 28.4) ** 2) * math.exp(-((y - 440) / (31.0 if y < 440 else 21.6)) ** 2)
+
+
+def nape_share(theta, y):
+    """The upper back and the back of the neck, where the dip behind a raised head would be."""
+    off = abs((theta + 180) % 360 - 180)
+    if not NAPE[-1][0] < y < NAPE[0][0]:
+        return 0.0
+    for (low, a), (high, b) in zip(NAPE, NAPE[1:]):
+        if y >= high:
+            return (a + (b - a) * smooth(0, 1, (low - y) / (low - high))) * smooth(70, 150, off)
+
+
+# (y, share) down the middle of the back, fitted with BELLY so the back runs straight into the head
+NAPE = [(385, 0.0), (345, 0.18), (310, 0.45), (278, 0.60), (250, 0.66), (225, 0.66), (205, 0.57),
+        (185, 0.43), (165, 0.25), (145, 0.0)]
+NAPE_HEAD = 0.8     # how far the nape bone goes with the head
+
+
 def mix(a, b, k):
     out = {n: w * (1 - k) for n, w in a.items()}
     for n, w in b.items():
@@ -360,8 +383,14 @@ class Build:
         return ids
 
 
+def over_back(i, j, p):
+    """As the body's skin there, without the tail (the cape hangs clear of it)."""
+    return mix(bend(p[2]), {"nape": 1.0}, nape_share(math.degrees(math.atan2(p[0], p[1])), p[2]))
+
+
 def by_height(i, j, p):
-    return bend(p[2])
+    w = over_back(i, j, p)
+    return mix(w, {"tail": 1.0}, min(1.0, 1.1 * tail_share(math.degrees(math.atan2(p[0], p[1])), p[2])))
 
 
 def head_only(i, j, p):
@@ -704,25 +733,26 @@ def build_earmuffs():
     n = 14
     path = []
     for i in range(n + 1):
-        a = math.radians(-100 + 200 * i / n)
+        a = math.radians(-88 + 176 * i / n)
         path.append(np.array([114 * math.sin(a), -4.0, 186 - 112 * math.cos(a)]))
 
     def across(i):
-        a = math.radians(-100 + 200 * i / n)
+        a = math.radians(-88 + 176 * i / n)
         return np.array([math.sin(a), 0, -math.cos(a)]) * 5.0, np.array([0, 10.0, 0])
     tube(path, across, head_only, b, "band", "band", n=8)
     for side, tag in ((1, "r"), (-1, "l")):
-        lumpy_ball(b, "puff_" + tag, "puff", (side * 126, -4, 178), (33, 44, 49), 14, 9, 0.055, head_only)
+        lumpy_ball(b, "puff_" + tag, "puff", (side * 126, -4, 163), (33, 44, 46), 14, 9, 0.055, head_only)
     return b
 
 
 def build_cape():
     b = Build("cape")
     cols, rown = 13, 8
-    ys = [236, 252, 275, 305, 342, 382, 422, 458]
-    W = [100, 120, 134, 144, 153, 162, 170, 178]        # half width
-    D = [118, 125, 131, 135, 138, 142, 158, 182]        # how far back its middle is
-    E = [62, 64, 76, 80, 82, 84, 88, 92]                # and its edges
+    ys = [236, 252, 275, 303, 334, 366, 399, 431]
+    cut = lambda v: list(np.interp(ys, [236, 252, 275, 305, 342, 382, 422, 458], v))
+    W = cut([100, 120, 134, 144, 153, 162, 170, 178])       # half width
+    D = cut([118, 125, 131, 135, 138, 142, 158, 182])       # how far back its middle is
+    E = cut([62, 64, 76, 80, 82, 84, 88, 92])               # and its edges
 
     def pt(i, c, off):
         x = c * W[i]
@@ -742,7 +772,7 @@ def build_cape():
         j = int(j) % (2 * cols)
         u = j / (cols - 1) if j < cols else (2 * cols - 1 - j) / (cols - 1)
         return uv("cape", u, 1 - i / (rown - 1))
-    ids = b.grid(rows, by_height, cuv)
+    ids = b.grid(rows, over_back, cuv)
     for i, flip in ((0, False), (rown - 1, True)):      # close the neck edge and the hem
         for k in range(cols - 1):
             q = [k, 2 * cols - 1 - k, 2 * cols - 2 - k, k + 1]
@@ -781,6 +811,10 @@ BONES = {   # head (x, f, y), tail, parent
     "flipper_l": ((-104, -15, 262), (-166, -20, 400), "neck"),
     "foot_r": ((58, -8, 482), (80, 60, 512), "body"),
     "foot_l": ((-58, -8, 482), (-80, 60, 512), "body"),
+    # at rest except in the belly clips: nape lifts the skin of the upper back, so the back
+    # runs straight into the raised head; tail folds the tail back along the body
+    "nape": ((0, -100, 225), (0, -100, 190), "neck"),
+    "tail": ((0, -88, 432), (0, -140, 440), "body"),
 }
 
 
@@ -876,19 +910,56 @@ def prone(lean, neck, head, *more):
 CLIPS = {
     "stand": ([(1, {**flippers(4)}), (24, {"neck": (rx(1.5), None), "head": (rx(1.0), None), **flippers(7)}),
                (48, {**flippers(4)})], None),
-    "slide": ([(1, prone(86, 37, 37, flippers(12, 4), feet(80, 20, 6))),
-               (12, prone(86, 37, 38.5, flippers(15, 4), feet(86, 20, 6))),
-               (24, prone(86, 37, 37, flippers(12, 4), feet(80, 20, 6)))], "ground"),
-    "tuck": ([(1, prone(88, 33, 33, flippers(3, 3), feet(90, 20, -4))),
-              (10, prone(88, 33, 34, flippers(3.5, 3), feet(91, 20, -4))),
-              (20, prone(88, 33, 33, flippers(3, 3), feet(90, 20, -4)))], "ground"),
     "flip": ([(1, prone(82, 14, 14, flippers(48, 0), feet(60, 12, 14))),
               (8, prone(82, 14, 15, flippers(53, 0), feet(64, 12, 14))),
               (16, prone(82, 14, 14, flippers(48, 0), feet(60, 12, 14)))], "centre"),
 }
 
 
+def nape_rest(rig, neck, head, loc):
+    """The rigid move (from the neck) nearest to how the back bent before nape had a share of it."""
+    if not NAPE_POINTS:
+        for th in range(96, 265, 12):
+            for y in range(150, 384, 9):
+                th2 = th if th <= 180 else th - 360
+                k = nape_share(th2, y)
+                if k > 0.01:
+                    NAPE_POINTS.append((P(*skin(th2, y)), bend(y), k * k))
+    n0, h0 = rig.data.bones["neck"].head_local, rig.data.bones["head"].head_local
+    back = neck.inverted()
+    a = np.array([p for p, _, _ in NAPE_POINTS])
+    b = np.array([(n0 + back @ (p - n0)) * w["body"] + p * w["neck"] + (h0 + loc + head @ (p - h0)) * w["head"]
+                  for p, w, _ in NAPE_POINTS])
+    k = np.array([k for _, _, k in NAPE_POINTS])[:, None]
+    ca, cb = (a * k).sum(0) / k.sum(), (b * k).sum(0) / k.sum()
+    u, _, vt = np.linalg.svd(((a - ca) * k).T @ (b - cb))
+    fix = np.diag([1, 1, np.sign(np.linalg.det(vt.T @ u.T))])
+    q = Matrix((vt.T @ fix @ u.T).tolist()).to_quaternion()
+    at = rig.data.bones["nape"].head_local
+    return q, Vector(cb) + q @ (at - Vector(ca)) - at
+
+
+NAPE_POINTS = []
+
+
+def nape_between(rig, pose):
+    """Where nape goes. With nothing asked of it, the back bends as it did before it was there.
+    In the belly poses it goes most of the way with the head, with what the pose asks on top."""
+    q, loc = pose.get("head", (None, None))
+    q, loc = q or Quaternion(), Vector(loc or (0, 0, 0))
+    more, lift = pose.get("nape", (None, None))
+    more, lift = more or Quaternion(), Vector(lift or (0, 0, 0))
+    hinge, at = rig.data.bones["head"].head_local, rig.data.bones["nape"].head_local
+    share = min(1.0, -lift.y / 0.2)
+    q1, l1 = Quaternion().slerp(q, NAPE_HEAD), (hinge + loc + q @ (at - hinge) - at) * NAPE_HEAD
+    if share < 1:
+        q0, l0 = nape_rest(rig, pose.get("neck", (None, None))[0] or Quaternion(), q, loc)
+        q1, l1 = q0.slerp(q1, share), l0.lerp(l1, share)
+    return q1 @ more, l1 + lift
+
+
 def set_pose(rig, pose, root_at=(0, 0, 0)):
+    pose = dict(pose, nape=nape_between(rig, pose))
     for pb in rig.pose.bones:
         q, loc = pose.get(pb.name, (None, None))
         rest = pb.bone.matrix_local.to_quaternion()
@@ -930,7 +1001,7 @@ def make_clips(rig, body, torso):
     set_pose(rig, {})
 
 
-# ------------------------------------------------------------------ walk, run and brake
+# ------------------------------------------------------------------ walk and run
 
 # Keyed on every frame from frame 0. In walk and run each planted foot stays flat at GROUND
 # and goes straight back at a steady speed, 2 * reach / (plant / 24) metres a second: move
@@ -992,62 +1063,406 @@ def gait_pose(rig, b, g, k):
         put_bone(rig, "foot_" + tag, Matrix.Translation(d) @ turn_about(ankle, q))
 
 
-BRAKE = dict(frames=12, lean=77, neck=24, head=43, sweep=53, spread=6, dig=0.02)
+# ------------------------------------------------------------------ sliding, sitting, tricks and reactions
+
+# Every belly clip has the same root turn (PRONE); rolls, leans and trick turns are on "body",
+# so blends between them stay clean. Keyed on every frame from frame 0 at 24 a second.
+# The torso's middle stays over the origin, and on the ground the lowest point stays at GROUND.
+PRONE = 90.0
+LEAN_ROLL = 22.0            # degrees of roll in slide_left and slide_right
+UPRIGHT_FRAME = 14          # in tumble: on its feet, where the game may blend to stand
+
+BELLY = dict(root=-PRONE, body=(0, 0, 0), neck=(0, 0, 0), head=(64, 0, 0), reach=(0.0, 0.077, 0.0),
+             r=(86, 0, -45), l=(86, 0, -45), fr=(82, 0.085, 0.03, 0, 0), fl=(82, 0.085, 0.03, 0, 0),
+             nape=(0.266, -0.10, -26), tail=(75, 0.08, 0.02))
+STAND = dict(root=0, body=(0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0), reach=(0.0, 0.0, 0.0),
+             r=(28, 0, 0), l=(28, 0, 0), fr=(0, 0, 0, 0, 0), fl=(0, 0, 0, 0, 0),
+             nape=(0.0, 0.0, 0), tail=(0, 0.0, 0.0))
+AIR = dict(BELLY, head=(60, 0, 0), r=(96, -14, -45), l=(96, -14, -45),
+           fr=(82, 0.085, 0.03, 10, 0), fl=(82, 0.085, 0.03, 10, 0))
+SIT = dict(STAND, root=24, neck=(-3, 0, 0), head=(-6, 0, 0), r=(80, 12, -30), l=(80, 12, -30),
+           fr=(-20, 0.17, 0.06, 6, 0), fl=(-20, 0.17, 0.06, 6, 0))
 
 
-def brake_pose(rig, body, b, at, k):
-    g = BRAKE
-    k %= g["frames"]
-    shake = math.sin(4 * math.pi * k / g["frames"])
-    side = math.sin(2 * math.pi * k / g["frames"])
-    base = prone(g["lean"], g["neck"], g["head"] + 0.8 * shake, feet(14, 36, 10))
-    base["root"] = (ry(1.2 * side) @ rx(-g["lean"] + 0.5 * shake), None)
-    base["neck"] = (rx(g["neck"]) @ ry(1.0 * side), None)
+def wave(t, beats=1.0):
+    return math.sin(2 * math.pi * beats * t)
 
-    def low(part):
-        pts = posed(body)
-        return min(pts[i].z for i in range(*b.parts[part][:2]))
 
-    set_pose(rig, base, at)
-    at = Vector((0, at.y, at.z + GROUND - low("torso")))
-    set_pose(rig, base, at)
-    # each flipper reaches down until its tip is dug into the ice, each foot until its toes touch it
-    for tag, s in (("r", 1), ("l", -1)):
-        q = rx(g["sweep"]) @ ry(-s * g["spread"] - 1.5 * side)
-        bone = rig.data.bones["flipper_" + tag]
-        along = q @ (bone.tail_local - bone.head_local).normalized()
+def inout(t, a, b):
+    """Up from 0 to 1 by a, and back down to 0 from b to the end."""
+    return smooth(0, a, t) * (1 - smooth(b, 1, t))
+
+
+def mixed(a, b, k):
+    """A spec k of the way from a to b."""
+    out = {}
+    full = lambda v: tuple(v) + (0.0,) * (6 - len(v))
+    for n in a:
+        if isinstance(a[n], tuple):
+            out[n] = tuple(x + (y - x) * k for x, y in zip(full(a[n]), full(b[n])))[:6 if n in "rl" else len(a[n])]
+        else:
+            out[n] = a[n] + (b[n] - a[n]) * k
+    return out
+
+
+def mirrored(s):
+    """The same spec seen in a mirror."""
+    flip = lambda v: (v[0], -v[1], -v[2])
+    return dict(s, body=flip(s["body"]), neck=flip(s["neck"]), head=flip(s["head"]),
+                reach=(-s["reach"][0],) + tuple(s["reach"][1:]), r=s["l"], l=s["r"], fr=s["fl"], fl=s["fr"])
+
+
+def along(rig, tag):
+    bone = rig.data.bones["flipper_" + tag]
+    return (bone.tail_local - bone.head_local).normalized()
+
+
+def pose_of(rig, s):
+    """A spec as bone turns. body, neck and head are (back, side, roll): back raises the head,
+    + side turns it to the right, + roll puts a belly-down penguin's right side down. Flippers
+    are (out from the tail, down toward the belly, twist, longer by, shoulder moved outward, shoulder
+    moved toward the belly), feet are (toes pointed
+    back, toward the belly, toward the head, splay, outward). nape is (lifted, toward the head, turned),
+    tail is (turned to point away from the head, toward the belly, away from the head)."""
+    pose = {"root": (rx(s["root"]), None), "body": (rz(s["body"][2]) @ ry(s["body"][1]) @ rx(s["body"][0]), None),
+            "neck": (rz(s["neck"][2]) @ ry(s["neck"][1]) @ rx(s["neck"][0]), None),
+            "head": (rz(s["head"][2]) @ ry(s["head"][1]) @ rx(s["head"][0]), s["reach"]),
+            "nape": (rx(s["nape"][2]), (0, -s["nape"][0], s["nape"][1])), "tail": (rx(s["tail"][0]), (0, s["tail"][1], -s["tail"][2]))}
+    for tag, side in (("r", 1), ("l", -1)):
+        w = tuple(s[tag]) + (0.0,) * (6 - len(s[tag]))
+        axis = along(rig, tag)
+        q = rz(side * w[1]) @ ry(-side * (w[0] - 24)) @ Quaternion(axis, math.radians(side * w[2]))
+        pose["flipper_" + tag] = (q, (q @ axis) * w[3] + Vector((side * w[4], w[5], 0)))
+        point, vent, up, splay, out = s["f" + tag]
+        pose["foot_" + tag] = (ry(-side * splay) @ rx(-point), (side * out, vent, up))
+    return pose
+
+
+class Stage:
+    """Poses the rig from specs and puts it on the ground or in the air."""
+
+    def __init__(self, rig, body, b):
+        self.rig, self.body, self.b = rig, body, b
+
+    def low(self, pts, *parts):
+        return min(pts[i].z for p in parts for i in range(*self.b.parts[p][:2]))
+
+    def middle(self, pts):
+        a, z = self.b.parts["torso"][:2]
+        return sum((pts[i] for i in range(a, z)), Vector()) / (z - a)
+
+    def put(self, spec, at=(0, 0, 0)):
+        set_pose(self.rig, pose_of(self.rig, spec), at)
+        return posed(self.body)
+
+    def ground(self, spec, parts=("torso",), forward=None):
+        pts = self.put(spec)
+        y = -self.middle(pts).y if forward is None else forward
+        at = Vector((0, y, GROUND - self.low(pts, *parts)))
+        return at, self.put(spec, at)
+
+    def air(self, spec):
+        mid = self.middle(self.put(spec))
+        at = -mid
+        return at, self.put(spec, at)
+
+    def off_ice(self, spec, gap=0.01, parts=("torso",), forward=None):
+        """Lift a flipper that would go through the ice."""
+        spec = dict(spec)
+        at, pts = self.ground(spec, parts, forward)
+        for tag in "rl":
+            if self.low(pts, "flipper_" + tag) < GROUND + gap:
+                self.flipper_to(spec, tag, GROUND + gap, at, -60.0, spec[tag][1])
+        self.put(spec, at)
+        return at
+
+    def flipper_to(self, spec, tag, height, at, lo=0.0, hi=80.0):
+        """Turn a flipper down until its lowest point is at height."""
+        w = tuple(spec[tag])
+        for _ in range(12):
+            mid = (lo + hi) / 2
+            spec[tag] = (w[0], mid) + w[2:]
+            if self.low(self.put(spec, at), "flipper_" + tag) > height:
+                lo = mid
+            else:
+                hi = mid
+        spec[tag] = (w[0], lo) + w[2:]
+
+    def aim(self, tag, target, longest):
+        """The flipper turn and shift that puts its tip on a point of the posed penguin."""
+        neck = self.rig.pose.bones["neck"]
+        p = (neck.matrix @ neck.bone.matrix_local.inverted()).inverted() @ target
+        bone = self.rig.data.bones["flipper_" + tag]
+        span = p - bone.head_local
+        q = along(self.rig, tag).rotation_difference(span.normalized())
+        return q, span.normalized() * min(longest, max(0.0, span.length - 162 * S))
+
+
+def rise(keys, t):
+    """A smooth curve that never turns back through (time, value) keys."""
+    n = len(keys)
+    d = [(keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0]) for i in range(n - 1)]
+    m = [0.0] + [0.0 if d[i - 1] * d[i] <= 0 else 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]) for i in range(1, n - 1)] + [0.0]
+    for i in range(n - 1):
+        if t <= keys[i + 1][0] or i == n - 2:
+            h = keys[i + 1][0] - keys[i][0]
+            u = min(1.0, max(0.0, (t - keys[i][0]) / h))
+            return ((2 * u ** 3 - 3 * u * u + 1) * keys[i][1] + (u ** 3 - 2 * u * u + u) * h * m[i]
+                    + (3 * u * u - 2 * u ** 3) * keys[i + 1][1] + (u ** 3 - u * u) * h * m[i + 1])
+
+
+def slide_spec(t):
+    k = 1.5 * (1 - math.cos(2 * math.pi * t))
+    return dict(BELLY, head=(64 + 0.4 * k, 0, 0), r=(86, -k, -45), l=(86, -k, -45))
+
+
+def move_slide(st, t):
+    st.off_ice(slide_spec(t))
+
+
+def lean_spec(st, t):
+    k = 1.5 * (1 - math.cos(2 * math.pi * t))
+    s = dict(BELLY, body=(0, 3, LEAN_ROLL), neck=(0, 7, -4), head=(64 + 0.4 * k, 12, -6),
+             r=(80, 0, -45), l=(92, -16 - k, -45),
+             fr=(82, 0.085, 0.03, -16, 0), fl=(82, 0.085, 0.03, 16, 0))
+    at, _ = st.ground(s)
+    st.flipper_to(s, "r", GROUND + 0.02 + 0.01 * k, at)
+    return s, at
+
+
+def move_right(st, t):
+    st.put(*lean_spec(st, t))
+
+
+def move_left(st, t):
+    s, at = lean_spec(st, t)
+    st.put(mirrored(s), at)
+
+
+def move_tuck(st, t):
+    k = wave(t)
+    st.ground(dict(BELLY, head=(58 + 0.5 * k, 0, 0), reach=(0, 0.10, 0.02), nape=(0.24, -0.09, -23),
+                   r=(4, 0, 0, 0, 0.056, 0), l=(4, 0, 0, 0, 0.056, 0),
+                   fr=(90 + k, 0.06, 0.03, -20, -0.035), fl=(90 + k, 0.06, 0.03, -20, -0.035)))
+
+
+def move_brake(st, t):
+    shake, side = wave(t, 2), wave(t)
+    s = dict(BELLY, body=(6 + 0.4 * shake, 0, 1.2 * side), neck=(2, 0, 0), head=(64 + 0.8 * shake, 0, 0),
+             r=(84, 62, -45, 0.0), l=(84, 62, -45, 0.0))
+    for f in ("fr", "fl"):
+        s[f] = (14, 0.0, 0.02, 0, 0)
+    at, _ = st.ground(s)
+    for tag in "rl":
         lo, hi = 0.0, 0.25
         for _ in range(12):
             mid = (lo + hi) / 2
-            base["flipper_" + tag] = (q, along * mid)
-            set_pose(rig, base, at)
-            if low("flipper_" + tag) > GROUND - g["dig"]:
+            s[tag] = (84, 62, -45, mid)
+            if st.low(st.put(s, at), "flipper_" + tag) > GROUND - 0.02:
                 lo = mid
             else:
                 hi = mid
-        if k == 0:
-            print(f"BRAKE flipper_{tag} reaches {mid:.3f} m further, its tip at {low('flipper_' + tag):.3f}")
-        q = base["foot_" + tag][0]
+        if t == 0:
+            print(f"BRAKE flipper_{tag} reaches {lo:.3f} m further")
         lo, hi = -0.05, 0.40
         for _ in range(12):
             mid = (lo + hi) / 2
-            base["foot_" + tag] = (q, (0, mid, 0.02))
-            set_pose(rig, base, at)
-            if low("foot_" + tag) > GROUND + 0.001:
+            s["f" + tag] = (14, mid, 0.02, 0, 0)
+            if st.low(st.put(s, at), "foot_" + tag) > GROUND + 0.001:
                 lo = mid
             else:
                 hi = mid
-        base["foot_" + tag] = (q, (0, lo, 0.02))
-        if k == 0:
-            print(f"BRAKE foot_{tag} moved {lo:.3f} m toward the belly")
-    set_pose(rig, base, at)
+        s["f" + tag] = (14, lo, 0.02, 0, 0)
+    st.put(s, at)
+
+
+ALL = ("torso", "foot_r", "foot_l", "flipper_r", "flipper_l", "beak")
+
+
+def sit_spec(t):
+    w, k = wave(t), math.cos(2 * math.pi * t)
+    return dict(SIT, root=24 + 1.2 * k, body=(0, 3.5 * w, 0), neck=(-3, -1.5 * w, 0), head=(-6, -2 * w, 0),
+                r=(80 + 7 * w, 12, -30), l=(80 - 7 * w, 12, -30),
+                fr=(-20 - 4 * w, 0.17, 0.06, 6, 0), fl=(-20 + 4 * w, 0.17, 0.06, 6, 0))
+
+
+def move_sit(st, t):
+    st.ground(sit_spec(t), ALL)
+
+
+def move_sit_air(st, t):
+    at, _ = st.ground(sit_spec(0), ALL)
+    w = wave(t)
+    s = dict(sit_spec(0), r=(89 + 5 * w, 4, -30), l=(89 + 5 * w, 4, -30), body=(0, 1.5 * wave(t), 0),
+             fr=(-34 - 4 * w, 0.19, 0.09, 10, 0), fl=(-34 + 4 * w, 0.19, 0.09, 10, 0))
+    st.put(s, at)
+
+
+def move_spin_out(st, t):
+    e = inout(t, 0.14, 0.74)
+    start = math.exp(-((t - 0.12) / 0.07) ** 2)
+    a = 2 * math.pi * 3 * t
+    s = dict(BELLY, body=(7 * start * e, 4 * e * math.sin(a), 11 * e * math.sin(a)),
+             neck=(5 * e * math.cos(a), 9 * e * math.sin(a), 0),
+             head=(64 + e * (9 * start - 8 + 8 * math.cos(a)), 15 * e * math.sin(a), 12 * e * math.cos(a)),
+             r=(86 + 26 * e * math.cos(a), e * (4 + 28 * math.sin(a)), -45),
+             l=(86 - 26 * e * math.cos(a), e * (4 - 28 * math.sin(a)), -45),
+             fr=(82 - e * (18 + 26 * math.sin(a * 1.0)), 0.085, 0.03, 18 * e, 0),
+             fl=(82 - e * (18 - 26 * math.sin(a * 1.0)), 0.085, 0.03, 18 * e, 0))
+    st.off_ice(s, 0.0)
+
+
+def upright(st, s, world, steps):
+    """Pose the upper body from a spec, then the body and each foot by where they go."""
+    set_pose(st.rig, pose_of(st.rig, s))
+    put_bone(st.rig, "body", world)
+    for tag, (d, q) in steps.items():
+        ankle = st.rig.data.bones["foot_" + tag].head_local.copy()
+        a, z = st.b.parts["foot_" + tag][:2]
+        low = min((q @ (st.b.v[i] - ankle) + ankle + d).z for i in range(a, z))
+        d = d + Vector((0, 0, max(0.0, GROUND - low)))
+        put_bone(st.rig, "foot_" + tag, Matrix.Translation(d) @ turn_about(ankle, q))
+
+
+def move_spin_out_stand(st, t):
+    e = inout(t, 0.14, 0.74)
+    start = math.exp(-((t - 0.12) / 0.07) ** 2)
+    a = 2 * math.pi * 3 * t
+    s = dict(STAND, neck=(5 * e * math.cos(a) + 6 * start * e, 6 * e * math.sin(a), 0),
+             head=(8 * e * math.cos(a) + 8 * start * e, 10 * e * math.sin(a), 0),
+             r=(28 + e * (48 + 20 * math.sin(a)), e * 32 * math.cos(a), -20 * e),
+             l=(28 + e * (48 - 20 * math.sin(a)), -e * 32 * math.cos(a), -20 * e))
+    world = (Matrix.Translation((0.035 * e * math.sin(a), 0, -0.035 * e))
+             @ turn_about(P(0, 0, 405), rx(7 * e * math.cos(a)) @ ry(8 * e * math.sin(a))))
+    steps = {}
+    for tag, side in (("r", 1), ("l", -1)):
+        kick = e * max(0.0, -side * math.sin(a))
+        steps[tag] = (Vector((side * 0.02 * kick, 0.09 * kick, 0.085 * kick)), rx(26 * kick))
+    upright(st, s, world, steps)
+
+
+def move_cheer_slide(st, t):
+    pump = math.sin(2 * math.pi * t) ** 2
+    k = smooth(0, 0.12, t) * (1 - smooth(0.88, 1, t))
+    s = dict(BELLY, body=(0, 0, -5 * pump), head=(64 - 5 * k * pump, 4 * k * wave(t, 2), 0),
+             r=(86 + 36 * pump, -10 * pump, -45), l=(86, -4 * pump, -45))
+    st.off_ice(s, 0.0)
+
+
+def move_cheer_stand(st, t):
+    up = min(1.0, max(0.0, (t - 0.22) / 0.50))
+    hop = 4 * up * (1 - up)
+    squash = math.exp(-((t - 0.13) / 0.06) ** 2) + math.exp(-((t - 0.82) / 0.06) ** 2)
+    squash *= smooth(0, 0.08, t) * (1 - smooth(0.93, 1, t))
+    e = inout(t, 0.30, 0.72)
+    s = dict(STAND, neck=(3 * e, 0, 0), head=(6 * e, 0, 0))
+    out = 28 + e * (66 + 17 * wave(t, 3))
+    s["r"] = s["l"] = (out, 8 * e, -25 * e)
+    world = Matrix.Translation((0, 0, 0.20 * hop - 0.035 * squash))
+    steps = {tag: (Vector((0, 0, 0.20 * hop)), rx(-22 * hop)) for tag in "rl"}
+    upright(st, s, world, steps)
+
+
+def move_trick_1(st, t):
+    c = inout(t, 0.26, 0.70)
+    turn = -360 * smooth(0.04, 0.96, t)
+    ball = dict(AIR, nape=(0.0, 0.0, 0), tail=(0, 0.0, 0.0), neck=(-5, 0, 0), head=(-7, 0, 0), reach=(0, 0, 0),
+                r=(60, 60, 0), l=(60, 60, 0), fr=(-84, 0.40, 0.21, 0, 0.07), fl=(-84, 0.40, 0.21, 0, 0.07))
+    s = mixed(AIR, ball, c)
+    s["body"] = (turn, 0, 0)
+    pts = st.put(s)
+    pose = pose_of(st.rig, s)
+    for tag, side in (("r", 1), ("l", -1)):
+        # the outermost toe, a little outside it
+        a, z = st.b.parts["foot_" + tag][:2]
+        toe = max(range(a, z), key=lambda i: st.b.v[i].x * side)
+        centre = sum((pts[i] for i in range(a, z)), Vector()) / (z - a)
+        target = pts[toe] + (pts[toe] - centre).normalized() * 0.035
+        q, d = st.aim(tag, target, 0.16)
+        own, shift = pose["flipper_" + tag]
+        pose["flipper_" + tag] = (own.slerp(q, c), shift.lerp(d, c))
+    set_pose(st.rig, pose)
+    mid = st.middle(posed(st.body))
+    set_pose(st.rig, pose, -mid)
+
+
+def move_trick_2(st, t):
+    c = inout(t, 0.25, 0.75)
+    s = mixed(AIR, dict(AIR, head=(54, 0, 0), r=(112, 0, -45), l=(70, 0, -45),
+                        fr=(60, 0.085, 0.03, 26, 0), fl=(88, 0.085, 0.03, 26, 0)), c)
+    s["body"] = (0, 0, 360 * smooth(0.04, 0.96, t))
+    st.air(s)
+
+
+def move_trick_3(st, t):
+    star = smooth(0.0, 0.24, t) * (1 - smooth(0.40, 0.58, t))
+    clap = smooth(0.40, 0.60, t) * (1 - smooth(0.76, 1.0, t))
+    pat = clap * (1 - 0.35 * math.exp(-((t - 0.68) / 0.035) ** 2))
+    s = mixed(AIR, dict(AIR, body=(8, 0, 0), head=(66, 0, 0), r=(122, -10, -45), l=(122, -10, -45),
+                        fr=(74, 0.085, 0.03, 48, 0.02), fl=(74, 0.085, 0.03, 48, 0.02)), star)
+    s = mixed(s, dict(AIR, body=(-6, 0, 0), head=(54, 0, 0), r=(88, 125, -60, 0.16, 0.03, 0.25), l=(88, 125, -60, 0.16, 0.03, 0.25),
+                      fr=(60, 0.085, 0.03, 0, 0), fl=(60, 0.085, 0.03, 0, 0)), pat)
+    st.air(s)
+
+
+def move_tumble(st, t):
+    up = UPRIGHT_FRAME / 22
+    turn = rise([(0, 0), (0.10, 16), (up - 0.09, 338), (up, 360), (up + 0.10, 376), (1, 450)], t)
+    ball = math.exp(-((t - 0.30) / 0.16) ** 4)
+    fly = ball * (0.5 - 0.5 * math.cos(2 * math.pi * 3 * t))
+    curled = dict(STAND, neck=(-3, 0, 0), head=(-5, 0, 0), r=(50, 25, -15), l=(50, 25, -15),
+                  fr=(-8, 0.06, 0.03, 0, 0), fl=(-8, 0.06, 0.03, 0, 0))
+    teeter = dict(STAND, r=(88, 0, -30), l=(88, 0, -30))
+    rolled = dict(STAND, neck=(-5, 0, 0), head=(-7, 0, 0), r=(74, 20, -30), l=(74, 20, -30),
+                  fr=(-30, 0.14, 0.06, 8, 0), fl=(-30, 0.14, 0.06, 8, 0))
+    flung = dict(rolled, r=(108, 10, -45), l=(96, 35, -45), fr=(-58, 0.16, 0.08, 30, 0.02), fl=(-12, 0.12, 0.05, 30, 0.02))
+    s = mixed(mixed(curled, rolled, ball), mixed(curled, flung, ball), fly)
+    s = mixed(s, teeter, smooth(up - 0.14, up, t))
+    s = mixed(s, BELLY, smooth(up + 0.03, 1, t))
+    s["root"] = -turn
+    st.ground(s, ALL)
+
+
+# name: (frames, pose, does it loop). make_moves() keys them after the older clips.
+MOVES = {
+    "slide": (24, move_slide, True), "slide_left": (24, move_left, True), "slide_right": (24, move_right, True),
+    "tuck": (20, move_tuck, True), "brake": (12, move_brake, True),
+    "butt_slide": (24, move_sit, True), "butt_air": (24, move_sit_air, True),
+    "spin_out": (32, move_spin_out, False), "spin_out_stand": (32, move_spin_out_stand, False),
+    "cheer_slide": (20, move_cheer_slide, False), "cheer_stand": (20, move_cheer_stand, False),
+    "trick_1": (17, move_trick_1, True), "trick_2": (17, move_trick_2, True), "trick_3": (17, move_trick_3, True),
+    "tumble": (22, move_tumble, False),
+}
+
+
+def clear_the_ice(st, act, frames):
+    """Between two keys a fast roll can dip: raise the keys beside each dip, but not the last."""
+    root = st.rig.data.bones["root"]
+    up = root.matrix_local.to_quaternion().inverted() @ Vector((0, 0, 1))
+    axis = max(range(3), key=lambda i: abs(up[i]))
+    curve = next(c for c in act.fcurves if c.data_path == 'pose.bones["root"].location' and c.array_index == axis)
+    for _ in range(12):
+        lift = [0.0] * (frames + 1)
+        for q in range(frames * 4):
+            bpy.context.scene.frame_set(q // 4, subframe=(q % 4) / 4)
+            bpy.context.view_layer.update()
+            dip = GROUND - 0.006 - st.low(posed(st.body), *ALL)
+            for k in {q // 4, (q + 3) // 4}:
+                if dip > 0 and 0 < k < frames and k != UPRIGHT_FRAME:
+                    lift[k] = max(lift[k], dip)
+        if not any(lift):
+            break
+        for k, v in enumerate(lift):
+            curve.keyframe_points[k].co.y += v * up[axis]
+        curve.update()
 
 
 def make_moves(rig, body, b):
-    """walk, run and brake, after the first four clips, which this leaves alone."""
-    slide_at = CLIPS["slide"][1]
+    """Everything keyed frame by frame: walk and run, then MOVES."""
+    st = Stage(rig, body, b)
     jobs = [(n, g["frames"], (lambda k, g=g: gait_pose(rig, b, g, k))) for n, g in GAITS.items()]
-    jobs.append(("brake", BRAKE["frames"], lambda k: brake_pose(rig, body, b, slide_at, k)))
+    for n, (frames, move, loop) in MOVES.items():
+        jobs.append((n, frames, (lambda k, f=frames, m=move, o=loop: m(st, (k % f if o else k) / f))))
     for name, frames, pose in jobs:
         act = bpy.data.actions.new(name)
         act.use_fake_user = True
@@ -1067,6 +1482,8 @@ def make_moves(rig, body, b):
         for c in act.fcurves:
             for key in c.keyframe_points:
                 key.interpolation = "LINEAR"
+        if name == "tumble":
+            clear_the_ice(st, act, frames)
         if name in GAITS:
             print(f"SPEED {name}: {frames / 24:.3f} s, {GAITS[name]['speed']:.3f} m/s")
     rig.animation_data.action = None
@@ -1075,173 +1492,288 @@ def make_moves(rig, body, b):
 
 # ------------------------------------------------------------------ checks
 
-def check(rig, objs, builds):
-    body, bb = objs["penguin"], builds["penguin"]
+OPEN = {("hat", "crown"), ("goggles", "lens"), ("jumper", "torso"), ("jumper", "sleeve_r"), ("jumper", "sleeve_l")}
+HEAD_WEAR = ("hat", "goggles", "earmuffs")
+BODY_WEAR = ("scarf", "jumper", "cape")
+IN_AIR = ("trick_1", "trick_2", "trick_3", "butt_air", "flip")
 
-    def tree(pts, b, part):
-        _, _, f0, f1 = b.parts[part]
-        return BVHTree.FromPolygons(pts, [tuple(b.f[i]) for i in range(f0, f1)])
 
-    OPEN = ("crown", "lens", "torso", "sleeve_r", "sleeve_l")
+def part_tree(pts, b, part):
+    _, _, f0, f1 = b.parts[part]
+    return BVHTree.FromPolygons(pts, [tuple(b.f[i]) for i in range(f0, f1)])
 
-    def inside(tr, p):
-        d, n, o = Vector((0.137, 0.291, 0.947)).normalized(), 0, p.copy()
+
+def is_inside(tr, p):
+    """By counting crossings, so only for closed shells; two directions must agree."""
+    for d in (Vector((0.137, 0.291, 0.947)), Vector((-0.643, 0.551, -0.532))):
+        d, n, o = d.normalized(), 0, p.copy()
         while n < 60:
             hit = tr.ray_cast(o, d)
             if hit[0] is None:
                 break
             n, o = n + 1, hit[0] + d * 1e-5
-        return n % 2 == 1
+        if n % 2 == 0:
+            return False
+    return True
 
-    def depth(tr, p):   # + outside, - inside, in millimetres
-        co, n, _, d = tr.find_nearest(p)
-        return (d if (p - co).dot(n) >= 0 else -d) * 1000
 
-    stops = [(c, 0) for c in CLIPS]
-    stops += [(c, k) for c, g in (*GAITS.items(), ("brake", BRAKE)) for k in range(0, g["frames"], 2)]
-    for clip, k in stops:
-        at = (0, 0, 0)
-        if clip in CLIPS:
-            rig.animation_data.action = None
-            at = CLIPS[clip][1] or at
-            set_pose(rig, CLIPS[clip][0][0][1], at)
+def sunk(tr, p, closed):
+    """How far p is inside a shell, in millimetres (0 if it is outside). An open shell can only
+    be judged close to its surface, so nothing deeper than 80 mm is counted."""
+    co, n, _, d = tr.find_nearest(p)
+    if closed:
+        return d * 1000 if is_inside(tr, p) else 0.0
+    return d * 1000 if (p - co).dot(n) < 0 and d < 0.08 else 0.0
+
+
+def meeting(pa, a, name_a, part_a, pb, b, name_b, part_b):
+    """(crossing triangle pairs, deepest point in mm) of two parts."""
+    ta, tb = part_tree(pa, a, part_a), part_tree(pb, b, part_b)
+    pairs = len(ta.overlap(tb))
+    if not pairs:
+        return 0, 0.0
+    deep = max((sunk(tb, pa[i], (name_b, part_b) not in OPEN) for i in range(*a.parts[part_a][:2])), default=0)
+    deep = max(deep, max((sunk(ta, pb[i], (name_a, part_a) not in OPEN) for i in range(*b.parts[part_b][:2])), default=0))
+    return pairs, deep
+
+
+def at_frame(rig, clip, k):
+    rig.animation_data.action = bpy.data.actions[clip]
+    bpy.context.scene.frame_set(int(k), subframe=k - int(k))
+    bpy.context.view_layer.update()
+
+
+def bones_at(rig, clip, k):
+    at_frame(rig, clip, k)
+    return {pb.name: (pb.rotation_quaternion.copy(), pb.location.copy()) for pb in rig.pose.bones}
+
+
+def use_bones(rig, bones):
+    rig.animation_data.action = None
+    for pb in rig.pose.bones:
+        pb.rotation_quaternion, pb.location = bones[pb.name]
+    bpy.context.view_layer.update()
+
+
+def halfway(a, b, godot):
+    """Half of each pose. Godot's mixer multiplies half of one turn from rest by half of the other."""
+    out = {}
+    for n in a:
+        (qa, la), (qb, lb) = a[n], b[n]
+        if qa.w < 0:
+            qa = -qa
+        if qb.w < 0:
+            qb = -qb
+        q = Quaternion().slerp(qa, 0.5) @ Quaternion().slerp(qb, 0.5) if godot else qa.slerp(qb, 0.5)
+        out[n] = (q, (la + lb) / 2)
+    return out
+
+
+def apart(a, b):
+    """The furthest any bone differs: (degrees, millimetres)."""
+    turn = max(math.degrees(2 * math.acos(min(1.0, abs(a[n][0].normalized().dot(b[n][0].normalized()))))) for n in a)
+    return turn, max((a[n][1] - b[n][1]).length for n in a) * 1000
+
+
+def check(rig, objs, builds):
+    body, bb = objs["penguin"], builds["penguin"]
+    parts = ("torso", "foot_r", "foot_l", "flipper_r", "flipper_l", "beak")
+    lows = lambda pts: {p: min(pts[i].z for i in range(*bb.parts[p][:2])) - GROUND for p in parts}
+    length = {**{n: g["frames"] for n, g in GAITS.items()}, **{n: m[0] for n, m in MOVES.items()}}
+
+    # ---- loops and joins
+    start = {n: bones_at(rig, n, 0) for n in length}
+    start["stand"] = bones_at(rig, "stand", 1)
+    for n, f in length.items():
+        end = bones_at(rig, n, f)
+        loops = n in GAITS or MOVES[n][2]
+        want = [n] if loops else []
+        if n in ("spin_out", "cheer_slide"):
+            want, first = ["slide"], "slide"
+        elif n in ("spin_out_stand", "cheer_stand"):
+            want, first = ["stand"], "stand"
         else:
-            rig.animation_data.action = bpy.data.actions[clip]
-            bpy.context.scene.frame_set(k)
-            bpy.context.view_layer.update()
-            clip = f"{clip} frame {k}"
-        pts = {k: posed(o) for k, o in objs.items()}
+            first = None
+            if n == "tumble":
+                want = ["slide"]
+        text = ", ".join("end from the start of %s %.3f deg %.3f mm" % ((w,) + apart(end, start[w])) for w in want)
+        if first:
+            text += ", start from the start of %s %.3f deg %.3f mm" % ((first,) + apart(start[n], start[first]))
+        if n in ("trick_2", "trick_3"):
+            text += ", start from trick_1's %.3f deg %.3f mm" % apart(start[n], start["trick_1"])
+        print(f"JOIN {n} ({f} frames, {f / 24:.3f} s): {text}")
+
+    # ---- ground, quarter frames
+    for n, f in length.items():
+        low, high, mids = 9.0, -9.0, []
+        worst = {p: 9.0 for p in parts}
+        for q in range(f * 4 + 1):
+            at_frame(rig, n, q / 4)
+            pts = posed(body)
+            l = lows(pts)
+            m = min(l.values())
+            low, high = min(low, m), max(high, m)
+            for p in parts:
+                worst[p] = min(worst[p], l[p])
+            a, z = bb.parts["torso"][:2]
+            mids.append(sum((pts[i] for i in range(a, z)), Vector()) / (z - a))
+        span = [max(m[k] for m in mids) - min(m[k] for m in mids) for k in range(3)]
+        print(f"GROUND {n}: lowest point {low * 1000:.1f}..{high * 1000:.1f} mm over the ground; "
+              + ", ".join(f"{p} {v * 1000:.0f}" for p, v in worst.items())
+              + f"; torso middle moves {span[0] * 1000:.0f}, {span[1] * 1000:.0f}, {span[2] * 1000:.0f} mm, "
+              f"at {tuple(round(c, 3) for c in mids[0])}")
+
+    # ---- left and right
+    pairs = {}
+    for i, v in enumerate(bb.v):
+        pairs.setdefault((round(v.x, 4), round(v.y, 4), round(v.z, 4)), []).append(i)
+    twin = []
+    for i, v in enumerate(bb.v):
+        near = pairs.get((round(-v.x, 4) + 0.0, round(v.y, 4), round(v.z, 4)))
+        if near:
+            twin.append((i, near[0]))
+    off = 0.0
+    for k in range(0, 24, 3):
+        at_frame(rig, "slide_left", k)
+        left = posed(body)
+        at_frame(rig, "slide_right", k)
+        right = posed(body)
+        for i, j in twin:
+            p = left[j]
+            off = max(off, (right[i] - Vector((-p.x, p.y, p.z))).length)
+    print(f"MIRROR {len(twin)} of {len(bb.v)} points have a twin; left and right differ by at most {off * 1000:.3f} mm")
+
+    # ---- blends, halfway
+    for a, ka, b_, kb in (("slide", 0, "slide_left", 0), ("slide", 0, "slide_right", 0), ("slide", 6, "tuck", 5), ("slide", 0, "brake", 0),
+                          ("trick_1", 0, "slide", 0), ("trick_1", 0, "butt_air", 0), ("trick_1", 0, "stand", 1),
+                          ("butt_slide", 0, "butt_air", 0), ("butt_slide", 0, "tumble", 0), ("run", 2, "tumble", 0),
+                          ("stand", 1, "tumble", 0), ("trick_1", 0, "tumble", 0), ("tumble", UPRIGHT_FRAME, "stand", 1),
+                          ("butt_slide", 0, "stand", 1), ("slide", 0, "butt_slide", 0)):
+        A, B = bones_at(rig, a, ka), bones_at(rig, b_, kb)
+        out = []
+        for godot in (False, True):
+            use_bones(rig, halfway(A, B, godot))
+            pts = posed(body)
+            l = lows(pts)
+            m = min(l, key=l.get)
+            out.append((l[m] * 1000, m, pts))
+        gap = max((x - y).length for x, y in zip(out[0][2], out[1][2])) * 1000
+        print(f"HALF {a} {ka} + {b_} {kb}: lowest {out[1][0]:.0f} mm ({out[1][1]}), plain blend {out[0][0]:.0f} mm "
+              f"({out[0][1]}), the two ways differ by up to {gap:.0f} mm")
+
+    # ---- shape and clipping at chosen frames
+    stops = [("stand", 1), ("slide", 0), ("slide", 12), ("slide_left", 0), ("slide_right", 0), ("slide_right", 12),
+             ("tuck", 5), ("brake", 3), ("butt_slide", 6), ("butt_slide", 18), ("butt_air", 6)]
+    stops += [("spin_out", k) for k in (4, 8, 12, 16, 20)] + [("spin_out_stand", k) for k in (4, 8, 12, 16, 20)]
+    stops += [("cheer_slide", 5), ("cheer_slide", 15), ("cheer_stand", 8), ("cheer_stand", 12)]
+    stops += [("trick_1", k) for k in (3, 6, 9, 12)] + [("trick_2", k) for k in (4, 8, 12)]
+    stops += [("trick_3", k) for k in (0, 5, 10, 12)] + [("tumble", k) for k in (0, 4, 6, 8, 11, 14, 18)]
+    for clip, k in stops:
+        at_frame(rig, clip, k)
+        pts = {n: posed(o) for n, o in objs.items()}
         bp = pts["penguin"]
-        torso = tree(bp, bb, "torso")
-        zs = [p.z for p in bp]
-        ys = [p.y for p in bp]
-        print(f"CHECK {clip}: root at {tuple(round(c, 3) for c in (at or (0, 0, 0)))}, z {min(zs):.3f}..{max(zs):.3f}, y {min(ys):.3f}..{max(ys):.3f}")
-        lows = {p: min(bp[i].z for i in range(*bb.parts[p][:2])) for p in ("torso", "foot_r", "foot_l", "flipper_r", "flipper_l")}
-        print("  lowest: " + ", ".join(f"{p} {v:.4f}" for p, v in lows.items()))
-        chest = [i for i in range(*bb.parts["torso"][:2]) if bb.v[i].y > 0.3 and 270 < 522 - (bb.v[i].z - GROUND) / S < 300]
-        print(f"  front of the chest: {min(bp[i].z for i in chest) - GROUND:.3f} m over the ground")
+        torso = part_tree(bp, bb, "torso")
+        print(f"CLIP {clip} {k}")
+        f0, f1 = bb.parts["torso"][2:]
+
+        def area(P_, q):
+            return sum(((P_[q[j]] - P_[q[0]]).cross(P_[q[j + 1]] - P_[q[0]]) for j in range(1, len(q) - 1)), Vector()).length
+        small = min(area(bp, bb.f[i]) / max(area(bb.v, bb.f[i]), 1e-9) for i in range(f0, f1))
+        ankles = []
         for p in ("foot_r", "foot_l"):
             e = bb.parts[p][1] - 1
-            print(f"  {p}: top of the ankle {'inside' if inside(torso, bp[e]) else 'OUTSIDE'} the body by {torso.find_nearest(bp[e])[3] * 1000:.0f} mm")
-        # folding: every torso face still points the way its skin does
-        v0, v1, f0, f1 = bb.parts["torso"]
-        squash = 9.0
-        rest = bb.v
-        for i in range(f0, f1):
-            q = bb.f[i]
-            area = lambda P_: sum(((P_[q[k]] - P_[q[0]]).cross(P_[q[k + 1]] - P_[q[0]]) for k in range(1, len(q) - 1)), Vector()).length
-            squash = min(squash, area(bp) / max(area(rest), 1e-9))
-        folded = 0
-        for i in range(f0, f1):
-            q = bb.f[i]
-            c = sum((bp[k] for k in q), Vector()) / len(q)
-            n = (bp[q[1]] - bp[q[0]]).cross(bp[q[2]] - bp[q[0]]).normalized()
-            hit = torso.ray_cast(c + n * 0.002, n, 0.06)
-            if hit[0] is not None:
-                folded += 1
-        print(f"  torso: smallest face area against rest {squash:.2f}, faces within 60 mm of another one facing them {folded}")
+            ankles.append((1 if is_inside(torso, bp[e]) else -1) * torso.find_nearest(bp[e])[3] * 1000)
+        print(f"  smallest torso face {small:.2f} of rest; ankles inside by {ankles[0]:.0f}, {ankles[1]:.0f} mm")
         for tag in "rl":
             v0, v1 = bb.parts["flipper_" + tag][:2]
-            free = range(v0 + 40, v1)
-            print(f"  flipper_{tag}: nearest to the body from the fifth ring out {min(depth(torso, bp[i]) for i in free):.1f} mm")
-            fl = tree(bp, bb, "flipper_" + tag)
+            into = max(sunk(torso, bp[i], True) for i in range(v0 + 40, v1))
+            if into > 0:
+                print(f"  flipper_{tag} into the body, from the fifth ring out: {into:.0f} mm")
+            fl = part_tree(bp, bb, "flipper_" + tag)
+            if clip == "trick_1":
+                gap = min(part_tree(bp, bb, "foot_" + tag).find_nearest(bp[i])[3] for i in range(v0 + 60, v1))
+                print(f"  flipper_{tag} is {gap * 1000:.0f} mm from its foot")
+            if clip == "trick_3":
+                print(f"  flipper_{tag} tip at x {bp[v1 - 1].x:.3f}")
+            for foot in ("foot_r", "foot_l"):
+                a, z = bb.parts[foot][:2]
+                fo = part_tree(bp, bb, foot)
+                if fl.overlap(fo):
+                    print(f"  flipper_{tag} and {foot} touch, {max(sunk(fo, bp[i], True) for i in range(v0, v1)):.0f} mm deep")
             for name, b in builds.items():
-                for part, (a0, a1, _, _) in b.parts.items():
-                    if name == "penguin" or part.startswith("sleeve"):
+                if name == "penguin":
+                    continue
+                for part in b.parts:
+                    if part.startswith("sleeve") or (name, part) == ("jumper", "torso"):
                         continue
-                    shell = tree(pts[name], b, part)
-                    pairs = fl.overlap(shell)
-                    if not pairs:
+                    hits = fl.overlap(part_tree(pts[name], b, part))
+                    if not hits:
                         continue
-                    deep = max([fl.find_nearest(pts[name][i])[3] * 1000 for i in range(a0, a1) if inside(fl, pts[name][i])], default=0)
-                    if part not in OPEN:
-                        deep = max([deep] + [shell.find_nearest(bp[i])[3] * 1000 for i in range(v0, v1) if inside(shell, bp[i])])
-                    ring = max((bb.f[bb.parts["flipper_" + tag][2] + k][0] - v0) // 10 for k, _ in pairs)
-                    print(f"    {name}/{part} crosses flipper_{tag}: {len(pairs)} pairs, out to ring {ring} of 8, {deep:.0f} mm deep")
-            if clip != "flip":
-                ju, jb = pts["jumper"], builds["jumper"]
-                jt = tree(ju, jb, "torso")
-                s0, s1 = jb.parts["sleeve_" + tag][:2]
-                print(f"    sleeve_{tag} to the jumper's body from its fifth ring out: {min(depth(jt, ju[i]) for i in range(s0 + 40, s1 - 10)):.1f} mm")
-                st = tree(ju, jb, "sleeve_" + tag)
-                g0 = jb.parts["sleeve_" + tag][2]
-                hits = [(jb.f[g0 + x][0] - s0) // 10 for x, _ in st.overlap(jt)]
-                print(f"    sleeve_{tag} crosses the jumper's body out to ring {max(hits, default=-1)} of 7")
-                print(f"    flipper under its sleeve: {max(depth(st, bp[i]) for i in range(v0 + 10, v0 + 50)):.1f} mm (under 0 = covered)")
-        # bare skin showing through clothes: torso points against each shell that covers it
-        for name, part in (("jumper", "torso"), ("hat", "crown"), ("goggles", "strap"), ("goggles", "lens"),
-                           ("cape", "sheet"), ("scarf", "wrap"), ("scarf", "end_over"), ("scarf", "end_under"),
-                           ("earmuffs", "band")):
-            b = builds[name]
-            a0, a1, g0, g1 = b.parts[part]
-            vals = sorted((depth(torso, pts[name][i]) for i in range(a0, a1)))
-            # faces whose middle is under the skin although their corners are all outside
-            sunk = 0
-            for i in range(g0, g1):
-                q = b.f[i]
-                if all(depth(torso, pts[name][k]) > 1 for k in q):
-                    for t in range(1, len(q) - 1):
-                        c = (pts[name][q[0]] + pts[name][q[t]] + pts[name][q[t + 1]]) / 3
-                        sunk += depth(torso, c) < 0
-            print(f"  {name}/{part}: to the skin {vals[0]:.1f}..{vals[-1]:.1f} mm, triangles cut by the skin {sunk}")
-        jt = tree(pts["jumper"], builds["jumper"], "torso")
-        near, bare = [], 0
+                    ring = max((bb.f[bb.parts["flipper_" + tag][2] + x][0] - v0) // 10 for x, _ in hits)
+                    if name in ("scarf", "cape") and part in ("wrap", "band") and ring <= 2:
+                        continue        # resting on the shoulder, as before
+                    tr = part_tree(pts[name], b, part)
+                    deep = max(sunk(tr, bp[i], (name, part) not in OPEN) for i in range(v0, v1))
+                    print(f"  {name}/{part} crosses flipper_{tag}: {len(hits)} pairs, out to ring {ring} of 8, flipper {deep:.0f} mm in")
+            jb, ju = builds["jumper"], pts["jumper"]
+            g0, s0 = jb.parts["sleeve_" + tag][2], jb.parts["sleeve_" + tag][0]
+            hits = part_tree(ju, jb, "sleeve_" + tag).overlap(part_tree(ju, jb, "torso"))
+            ring = max(((jb.f[g0 + x][0] - s0) // 10 for x, _ in hits), default=-1)
+            if ring > 4:
+                print(f"  sleeve_{tag} crosses the jumper's body out to ring {ring} of 7")
+        # bare skin through clothes
         tn = {}
         for i in range(f0, f1):
             q = bb.f[i]
             n = (bp[q[1]] - bp[q[0]]).cross(bp[q[2]] - bp[q[0]])
-            for k in q:
-                tn[k] = tn.get(k, Vector()) + n
+            for j in q:
+                tn[j] = tn.get(j, Vector()) + n
+        jt = part_tree(pts["jumper"], builds["jumper"], "torso")
+        bare, near = 0, 99.0
         for i, n in tn.items():
             if 262 < 522 - (bb.v[i].z - GROUND) / S < 400:
-                n.normalize()
-                hit = jt.ray_cast(bp[i], n, 0.12)
+                hit = jt.ray_cast(bp[i], n.normalized(), 0.15)
                 if hit[0] is None:
                     bare += 1
                 else:
-                    near.append(hit[3] * 1000)
-        print(f"  jumper: {len(near)} skin points covered by {min(near):.1f} mm or more, {bare} bare")
-        hd = [(n, p) for n, p in (("hat", "brim"), ("earmuffs", "puff_r"), ("goggles", "frame"))]
-        for n, p in hd:
-            a0, a1 = builds[n].parts[p][:2]
-            back = tree(pts[n], builds[n], p)
-            print(f"  {n}/{p}: to the skin {min(depth(torso, pts[n][i]) for i in range(a0, a1)):.1f}..{max(depth(torso, pts[n][i]) for i in range(a0, a1)):.1f} mm")
-    check_steps(rig, body, bb)
+                    near = min(near, hit[3] * 1000)
+        line = [f"jumper covers by {near:.0f} mm or more, {bare} bare"]
+        for name, part in (("cape", "sheet"), ("scarf", "end_over"), ("scarf", "end_under"), ("goggles", "lens")):
+            b = builds[name]
+            tr = part_tree(pts[name], b, part)
+            n = len(tr.overlap(torso))
+            deep = max(sunk(torso, pts[name][i], True) for i in range(*b.parts[part][:2]))
+            line.append(f"{name}/{part} crosses the skin {n} times, {deep:.0f} mm in")
+        print("  " + "; ".join(line))
+        for p in ("foot_r", "foot_l"):
+            for name, part in (("cape", "sheet"), ("jumper", "torso"), ("scarf", "end_over")):
+                hits = part_tree(bp, bb, p).overlap(part_tree(pts[name], builds[name], part))
+                if hits:
+                    print(f"  {p} crosses {name}/{part}: {len(hits)} pairs")
+        if clip not in IN_AIR:
+            wear = {n: min(p.z for p in pts[n]) - GROUND for n in builds if n != "penguin"}
+            print("  clothes' lowest, mm over the ground: " + ", ".join(f"{n} {v * 1000:.0f}" for n, v in wear.items()))
+
+    # ---- a head piece with a body piece
+    for clip, k in (("stand", 1), ("slide", 0), ("slide_left", 0), ("slide_right", 0), ("tuck", 5), ("brake", 3), ("butt_slide", 6),
+                    ("butt_air", 6), ("trick_1", 8), ("trick_2", 8), ("trick_3", 5), ("trick_3", 12), ("tumble", 6),
+                    ("spin_out", 8), ("spin_out_stand", 8)):
+        at_frame(rig, clip, k)
+        pts = {n: posed(objs[n]) for n in HEAD_WEAR + BODY_WEAR}
+        out = []
+        for h in HEAD_WEAR:
+            for w in BODY_WEAR:
+                best = (0.0, 0, "")
+                for hp in builds[h].parts:
+                    for wp in builds[w].parts:
+                        n, deep = meeting(pts[h], builds[h], h, hp, pts[w], builds[w], w, wp)
+                        if n and (deep, n) > best[:2]:
+                            best = (deep, n, f"{hp} in {wp}")
+                out.append(f"{h}+{w} " + (f"{best[0]:.0f} mm ({best[2]}, {best[1]} pairs)" if best[1] else "clear"))
+        print(f"PAIRS {clip} {k}: " + "; ".join(out))
     rig.animation_data.action = None
     bpy.context.scene.frame_set(1)
     set_pose(rig, {})
-
-
-def check_steps(rig, body, bb):
-    """Every quarter of a frame: feet above the ground, planted feet level and at the stated
-    speed, the belly's height in brake, and each loop's end against its start."""
-    for clip, g in (*GAITS.items(), ("brake", BRAKE)):
-        rig.animation_data.action = bpy.data.actions[clip]
-        n = g["frames"]
-        lowest, belly, slip, high, root = 9.0, [], 0.0, {"r": 0.0, "l": 0.0}, 0.0
-        first = None
-        for q in range(n * 4 + 1):
-            bpy.context.scene.frame_set(q // 4, subframe=(q % 4) / 4)
-            bpy.context.view_layer.update()
-            pts = posed(body)
-            if q == 0:
-                first = pts
-            belly.append(min(pts[i].z for i in range(*bb.parts["torso"][:2])))
-            root = max(root, abs(rig.pose.bones["root"].matrix.translation.y - rig.data.bones["root"].head_local.y))
-            for tag, off in (("r", 0), ("l", n // 2)):
-                a, z = bb.parts["foot_" + tag][:2]
-                low = min(pts[i].z for i in range(a, z))
-                lowest = min(lowest, low)
-                high[tag] = max(high[tag], low - GROUND)
-                if "plant" in g:
-                    u = (q / 4 - off) % n
-                    if u <= g["plant"]:
-                        want = g["reach"] - g["speed"] * u / 24
-                        slip = max(slip, *(((pts[i] - bb.v[i]) - Vector((0, want, 0))).length for i in range(a, z)))
-        apart = max((a - b).length for a, b in zip(first, pts))
-        print(f"STEPS {clip}: lowest foot point {lowest:.4f}, feet lifted up to {high['r']:.3f} and {high['l']:.3f} m, "
-              f"planted foot off its line by at most {slip * 1000:.2f} mm, belly {min(belly):.4f}..{max(belly):.4f}, "
-              f"root forward {root:.4f}, loop end from start {apart * 1000:.3f} mm")
 
 
 def main():

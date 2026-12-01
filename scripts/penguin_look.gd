@@ -5,6 +5,7 @@ extends Node
 ## tucked, flip_angle (radians), stunned, boosting, surge (0..1), and its skin.
 
 const Looks := preload("res://scripts/looks.gd")
+const Anim := preload("res://scripts/penguin_anim.gd")
 const COLOUR_PATH := "res://models/penguin/%s.png"
 ## From the capsule's centre to the middle of its round end.
 const CAPSULE_HALF := 0.25
@@ -12,7 +13,17 @@ const CAPSULE_HALF := 0.25
 @export var prone_lean_deg: float = 0.0
 @export var prone_drop: float = 0.0
 @export var tuck_drop: float = 0.0
+## Only used when the model has no lean clips (they roll it themselves).
 @export var steer_roll: float = 0.35
+## How quickly it leans into a turn.
+@export var lean_smooth: float = 7.0
+## Changing between its butt and its belly happens in a small hop, so its feet clear the
+## ground. Only how it's drawn: the physics doesn't hop.
+@export var hop_time: float = 0.32
+@export var hop_height: float = 0.38
+## Tricks reach this far below where the body would be lying: near the ground it's drawn
+## that much higher.
+@export var trick_reach: float = 0.28
 @export var clip_blend: float = 0.15
 ## Into and out of the brake, where the flippers move furthest.
 @export var brake_blend: float = 0.22
@@ -39,9 +50,12 @@ var _face_dir := Vector3.FORWARD
 var _lean := 1.0
 var _tuck := 0.0
 var _spin := 0.0
-var _player: AnimationPlayer
+var anim: RefCounted
+var _turn := 0.0
+var _hop := 0.0
+var _raise := 0.0
+var _last_flip := 0.0
 var _hidden := false
-var _clip := ""
 var _wobble_clock := 0.0
 static var _colour_made := {}
 var _label: Label3D
@@ -54,14 +68,14 @@ func setup(penguin: RigidBody3D) -> void:
 	body = penguin
 	pivot = body.get_node("MeshPivot")
 	model = body.get_node("MeshPivot/Model")
-	_player = model.get_node("AnimationPlayer")
 	spray = body.get_node("SnowSpray")
 	spray.mesh = _soft_quad()
 	spray.amount = 30
 	spray.lifetime = 0.45
 	_dress()
-	_player.play("stand")
-	_clip = "stand"
+	anim = Anim.new()
+	anim.setup(model)
+	anim.play("stand")
 	face(body.face_dir)
 
 
@@ -69,7 +83,7 @@ func setup(penguin: RigidBody3D) -> void:
 static func prepare(penguin_model: Node3D) -> void:
 	var player: AnimationPlayer = penguin_model.get_node("AnimationPlayer")
 	for clip in player.get_animation_list():
-		player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+		player.get_animation(clip).loop_mode = Animation.LOOP_NONE if Anim.ONCE.has(clip) else Animation.LOOP_LINEAR
 
 
 ## One copy of the body's material for each colour, shared by every penguin of it. Called
@@ -142,14 +156,19 @@ func update(delta: float) -> void:
 	_wobble_clock += delta
 	_lean = lerpf(_lean, 0.0 if standing else 1.0, clampf(delta * 7.0, 0.0, 1.0))
 	_tuck = lerpf(_tuck, 1.0 if body.tucked else 0.0, clampf(delta * 12.0, 0.0, 1.0))
-	if body.stunned > 0.0:
+	_turn = lerpf(_turn, body.steer, clampf(delta * lean_smooth, 0.0, 1.0))
+	_hop = maxf(0.0, _hop - delta / maxf(0.01, hop_time))
+	if body.stunned > 0.0 and not body.tumbling:
 		_spin += delta * 14.0
 	else:
 		_spin = lerpf(wrapf(_spin, -PI, PI), 0.0, clampf(delta * 10.0, 0.0, 1.0))
 	_flame.emitting = body.boosting > 0.0
 	if _flame.emitting:
 		_flame.direction = -_face_dir
-	_play(standing, Vector2(v.x, v.z).length())
+	_play(standing, Vector2(v.x, v.z).length(), delta)
+	anim.lean(_turn)
+	var want := clampf(trick_reach - body.ground_clear, 0.0, trick_reach) if anim.clip.begins_with("trick") and anim.tricks else 0.0
+	_raise = move_toward(_raise, want, delta * 4.0)
 	_pose()
 	_update_spray(v)
 
@@ -165,43 +184,62 @@ func _pose() -> void:
 	forward = forward.normalized().rotated(up, _spin)
 	# the clips lay the penguin down: this only lines it up with the ground, and flips it
 	var look := Basis.looking_at(forward, up)
-	var pose := look.rotated(look.x, -_lean * deg_to_rad(prone_lean_deg) - body.flip_angle)
-	pose = pose.rotated(forward, -body.steer * steer_roll * _lean)
+	var pose := look.rotated(look.x, -_lean * deg_to_rad(prone_lean_deg) - (0.0 if anim != null and anim.tricks else body.flip_angle))
+	if anim != null and not anim.leans:
+		pose = pose.rotated(forward, -_turn * steer_roll * _lean)
 	if body.rev > body.start_late:
 		pose = pose.rotated(forward, sin(_wobble_clock * 22.0) * wobble)
 	pivot.global_basis = pose.orthonormalized()
 	# on a slope the capsule's round end sits nearer the surface than its length
-	pivot.position = up * (CAPSULE_HALF * (1.0 - up.y) - (prone_drop + tuck_drop * _tuck) * _lean)
+	pivot.position = up * (CAPSULE_HALF * (1.0 - up.y) - (prone_drop + tuck_drop * _tuck) * _lean + _raise + sin(_hop * PI) * hop_height)
 
 
-func _play(standing: bool, speed: float) -> void:
+func _play(standing: bool, speed: float, delta: float) -> void:
+	var was: String = anim.clip
 	var clip := "slide"
 	var rate := 1.0
-	if not body.grounded and absf(body.flip_angle) > 0.05:
-		clip = "flip"
+	var blend := clip_blend
+	if body.tumbling:
+		clip = "tumble"
+		rate = anim.length(clip) / body.tumble_time if anim.source(clip) != "tumble" else 1.0
+	elif body.stunned > 0.0:
+		var upright: bool = body.on_foot or body.locked
+		clip = "spin_out_stand" if upright else "spin_out"
+		rate = anim.length(clip) / (body.start_spin_time if upright else body.stun_time)
+	elif not body.grounded and absf(body.flip_angle) > 0.05:
+		clip = "trick_%d" % (body.trick + 1)
+		# the clip keeps step with the flip: forward while held, and on (or back) to level
+		rate = (body.flip_angle - _last_flip) / maxf(delta, 0.001) / TAU * anim.length(clip)
+	elif body.cheer_left > 0.0:
+		clip = "cheer_stand" if standing else "cheer_slide"
 	elif standing:
 		clip = "stand"
-		var line := run_from + (-run_margin if _clip == "run" else run_margin)
+		var line := run_from + (-run_margin if was == "run" else run_margin)
 		if body.locked and body.rev > 0.0:
 			# on the spot, faster and faster
 			clip = "run"
 			rate = lerpf(1.0, max_playback, clampf(body.rev / body.start_late, 0.0, 1.0))
-		elif body.stunned <= 0.0 and not body.locked and speed > 0.2:
+		elif not body.locked and speed > 0.2:
 			clip = "run" if speed > line else "walk"
 			rate = speed / (run_clip_speed if clip == "run" else walk_clip_speed)
 			if not body.grounded:
 				rate *= 0.4
+			rate = clampf(rate, 0.1, max_playback)
+	elif body.on_butt:
+		clip = "butt_slide" if body.grounded else "butt_air"
 	elif body.tucked:
 		clip = "tuck"
 	elif body.braking > 0.1 and body.grounded:
 		clip = "brake"
-	if not _player.has_animation(clip):
-		clip = "stand" if standing else "slide"
-		rate = 1.0
-	_player.speed_scale = clampf(rate, 0.1, max_playback)
-	if _clip != clip:
-		_player.play(clip, brake_blend if clip == "brake" or _clip == "brake" else clip_blend)
-		_clip = clip
+	if clip == "brake" or was == "brake":
+		blend = brake_blend
+	if body.grounded and was.begins_with("butt") and clip in ["slide", "tuck", "brake"]:
+		_hop = 1.0
+		blend = hop_time * 0.8
+	if was == "tumble" and standing:
+		blend = 0.06
+	_last_flip = body.flip_angle
+	anim.play(clip, rate, blend)
 
 
 func _update_spray(v: Vector3) -> void:
