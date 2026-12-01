@@ -34,6 +34,9 @@ var link: Plate
 
 var _live := true
 var _swapped := false
+var _watching := false
+## A new finger that starts on any of these does nothing here (the dev panel).
+var keep_off: Array[Rect2] = []
 ## Every finger on the screen, and where it is.
 var _down := {}
 
@@ -224,6 +227,19 @@ func set_live(on: bool) -> void:
 	let_go()
 
 
+## Only watching: just the map, pause and the connection symbol.
+func set_watching(on: bool) -> void:
+	if on == _watching:
+		return
+	_watching = on
+	let_go()
+	for part: Control in [place_sign, steering, action]:
+		part.visible = not on
+	if on:
+		lap_sign.visible = false
+		item.set_item(null)
+
+
 ## For left-handed players: the two controls change sides.
 func set_swapped(on: bool) -> void:
 	if on != _swapped:
@@ -271,9 +287,11 @@ func _input(event: InputEvent) -> void:
 
 
 func _press(finger: int, at: Vector2) -> void:
+	if keep_off.any(func(box: Rect2) -> bool: return box.has_point(at)):
+		return
 	if at.distance_to(pause.position + pause.size * 0.5) < 34.0 * u:
 		pause_pressed.emit()
-	elif item.press(finger, at) or item.riding:
+	elif _watching or item.press(finger, at) or item.riding:
 		pass
 	elif not action.press(finger, at):
 		steering.press(finger, at)

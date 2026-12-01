@@ -1,236 +1,116 @@
 extends CanvasLayer
-## Every screen that isn't the race: title, online, lobby, results, pause, and the keypad
-## used for a name or a room code (so a phone needs no keyboard). Built in code. Buttons are
-## big enough for thumbs and can be walked with a keyboard or gamepad.
+## Connects the game to every screen that isn't the race (scripts/ui): gives each one its
+## data, and does what its signals ask for. Screens are made the first time they're shown.
+##
+##   title -> course -> a race alone          title -> online -> keypad or lobby
+##   title or lobby -> wardrobe               pause, results
 
 const Courses := preload("res://scripts/courses.gd")
-const Wardrobe := preload("res://scripts/wardrobe.gd")
-const Hud := preload("res://scripts/hud.gd")
-
-const CODE_KEYS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-const NAME_KEYS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-const INK := Color(0.93, 0.97, 1.0)
-const GOLD := Color(1.0, 0.9, 0.35)
-const WIDTH := 560.0
+const Link := preload("res://scripts/ui_link.gd")
+const Look := preload("res://scripts/penguin_look.gd")
+const PenguinModel := preload("res://models/penguin/penguin.glb")
+const Kit := preload("res://scripts/ui/kit.gd")
+const Plate := preload("res://scripts/ui/plate.gd")
+const SCREENS := {
+	"title": preload("res://scripts/ui/title.gd"),
+	"course": preload("res://scripts/ui/course.gd"),
+	"wardrobe": preload("res://scripts/ui/wardrobe.gd"),
+	"online": preload("res://scripts/ui/friends.gd"),
+	"keypad": preload("res://scripts/ui/keypad.gd"),
+	"lobby": preload("res://scripts/ui/lobby.gd"),
+	"results": preload("res://scripts/ui/results.gd"),
+	"pause": preload("res://scripts/ui/pause.gd"),
+}
+## What notice() can show, as symbols.
+const NOTICES := {"lost": "i_lost", "closed": "i_leave", "version": "i_again"}
 
 var main: Node
+## The one that's showing, or "" in a race.
 var screen := ""
 
-var _root: Control
-var _logo: Label
-var _card: PanelContainer
-var _box: VBoxContainer
-var _wardrobe: Control
+var _made := {}
 var _wardrobe_from := "title"
-var _toast: Label
-var _toast_left := 0.0
+var _rooms: Variant = null
+## Why joining a room didn't work, in the server's words. The screen shows a symbol for it.
 var _error := ""
-var _rooms: Array = []
-var _rooms_known := false
 var _results: Array = []
 var _results_me := -1
-var _keypad_for := ""
-var _keypad_text := ""
+var _notice: Plate
+var _notice_left := 0.0
+## The penguins on the title and in the wardrobe: {model, cloth, worn}, by screen.
+var _penguins := {}
 
 
 func _ready() -> void:
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.theme = _theme()
-	add_child(_root)
-	var column := VBoxContainer.new()
-	column.set_anchors_preset(Control.PRESET_FULL_RECT)
-	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 10)
-	_root.add_child(column)
-	_logo = _label(str(ProjectSettings.get_setting("application/config/name")).to_upper(), 68, GOLD)
-	_logo.add_theme_constant_override("outline_size", 16)
-	_logo.add_theme_color_override("font_outline_color", Color(0.04, 0.16, 0.36))
-	column.add_child(_logo)
-	var centre := CenterContainer.new()
-	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(centre)
-	_card = PanelContainer.new()
-	_card.custom_minimum_size.x = WIDTH
-	centre.add_child(_card)
-	_box = VBoxContainer.new()
-	_box.add_theme_constant_override("separation", 10)
-	_card.add_child(_box)
-	_toast = _label("", 26, Color(1.0, 0.85, 0.6))
-	_toast.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_toast.position.y = 10.0
-	_toast.visible = false
-	_root.add_child(_toast)
+	_notice = Plate.new()
+	_notice.board = "block_d"
+	_notice.long = false
+	_notice.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_notice.z_index = 10
+	_notice.visible = false
+	add_child(_notice)
 
 
 func _process(delta: float) -> void:
-	if _toast_left > 0.0:
-		_toast_left -= delta
-		_toast.modulate.a = clampf(_toast_left, 0.0, 1.0)
-		_toast.visible = _toast_left > 0.0
+	if _notice_left > 0.0:
+		_notice_left -= delta
+		_notice.visible = _notice_left > 0.0
 
 
-func toast(text: String) -> void:
-	_toast.text = text
-	_toast_left = 4.0
-	_toast.visible = true
+## A light, steady breeze from in front, whichever way the penguin's turned.
+func _physics_process(_delta: float) -> void:
+	if _penguins.has(screen) and _penguins[screen]["cloth"] != null:
+		var model: Node3D = _penguins[screen]["model"]
+		_penguins[screen]["cloth"].feed(Vector3.ZERO, model.global_basis.orthonormalized() * Vector3(0.1, 0.0, 0.5), 1.0, Vector3.UP, 0.0)
 
 
-# ---------------------------------------------------------------- look
-
-func _theme() -> Theme:
-	var theme := Theme.new()
-	theme.default_font_size = 26
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color(0.04, 0.13, 0.27, 0.82)
-	panel.border_color = Color(0.55, 0.8, 1.0, 0.9)
-	panel.set_border_width_all(3)
-	panel.set_corner_radius_all(22)
-	panel.set_content_margin_all(18)
-	theme.set_stylebox("panel", "PanelContainer", panel)
-	for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color(0.16, 0.45, 0.85)
-		box.set_corner_radius_all(14)
-		box.set_content_margin_all(10)
-		box.border_color = Color(0.75, 0.9, 1.0)
-		box.set_border_width_all(2)
-		box.border_width_bottom = 6
-		match state:
-			"hover": box.bg_color = Color(0.24, 0.55, 0.95)
-			"pressed":
-				box.bg_color = Color(0.1, 0.32, 0.65)
-				box.border_width_bottom = 2
-			"focus":
-				box.bg_color = Color(0, 0, 0, 0)
-				box.border_color = GOLD
-				box.set_border_width_all(4)
-			"disabled":
-				box.bg_color = Color(0.2, 0.28, 0.4, 0.7)
-				box.border_color = Color(0.4, 0.5, 0.6)
-		theme.set_stylebox(state, "Button", box)
-	theme.set_color("font_color", "Button", INK)
-	theme.set_color("font_hover_color", "Button", Color.WHITE)
-	theme.set_color("font_pressed_color", "Button", Color.WHITE)
-	theme.set_color("font_focus_color", "Button", Color.WHITE)
-	theme.set_color("font_color", "Label", INK)
-	return theme
+## A symbol at the top for a few seconds (see NOTICES).
+func toast(what: String) -> void:
+	_notice.icon = NOTICES.get(what, "i_lost")
+	var size := get_viewport().get_visible_rect().size
+	var u := Kit.unit(size)
+	var side := 66.0 * u
+	_notice.u = u
+	_notice.size = Vector2.ONE * side
+	_notice.position = Vector2((size.x - side) * 0.5, Kit.safe(size, u).position.y * u)
+	_notice.queue_redraw()
+	_notice.visible = true
+	_notice_left = 4.0
 
 
-func _label(text: String, size := 26, color := INK) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color(0.02, 0.06, 0.14, 0.9))
-	label.add_theme_constant_override("outline_size", 6)
-	return label
-
-
-func _button(text: String, action: Callable, tall := 62.0, tint := Color(0, 0, 0, 0)) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.custom_minimum_size = Vector2(60, tall)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var press := func() -> void:
-		main.sfx.play_event("click")
-		action.call()
-	button.pressed.connect(press)
-	if tint.a > 0.0:
-		for state: String in ["normal", "hover", "pressed"]:
-			var box: StyleBoxFlat = _root.theme.get_stylebox(state, "Button").duplicate()
-			box.bg_color = tint if state == "normal" else (tint.lightened(0.15) if state == "hover" else tint.darkened(0.25))
-			button.add_theme_stylebox_override(state, box)
-	return button
-
-
-func _row(parts: Array) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	for part: Control in parts:
-		row.add_child(part)
-	return row
-
-
-## "< value >": steps through a list.
-func _picker(text: String, step: Callable, enabled := true) -> HBoxContainer:
-	var label := _label(text, 28)
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	if not enabled:
-		return _row([label])
-	var before := _button("<", step.bind(-1), 56.0)
-	var after := _button(">", step.bind(1), 56.0)
-	before.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	after.size_flags_horizontal = Control.SIZE_SHRINK_END
-	before.custom_minimum_size.x = 64
-	after.custom_minimum_size.x = 64
-	return _row([before, label, after])
-
-
-## A button with a jumper drawn on it: opens the wardrobe.
-func _wardrobe_button() -> Button:
-	var button := _button("", _open_wardrobe, 64.0)
-	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	button.custom_minimum_size.x = 84
-	button.draw.connect(func() -> void:
-		var at := button.size * 0.5
-		var shape := PackedVector2Array()
-		for p: Vector2 in [Vector2(-7, -18), Vector2(0, -13), Vector2(7, -18), Vector2(15, -16), Vector2(27, -2), Vector2(19, 5), Vector2(13, -1), Vector2(13, 19), Vector2(-13, 19), Vector2(-13, -1), Vector2(-19, 5), Vector2(-27, -2), Vector2(-15, -16)]:
-			shape.append(at + p)
-		button.draw_colored_polygon(shape, INK))
-	return button
-
-
-func _open_wardrobe() -> void:
-	_wardrobe_from = screen
-	screen = "wardrobe"
-	refresh()
-
-
-func _add(node: Control) -> Control:
-	_box.add_child(node)
-	return node
-
-
-func _focus(button: Control) -> void:
-	if not main.hud.touch:
-		_grab.call_deferred(button)
-
-
-func _grab(button: Variant) -> void:
-	if is_instance_valid(button) and (button as Control).is_inside_tree():
-		(button as Control).grab_focus()
-
-
-# ---------------------------------------------------------------- screens
+# ---------------------------------------------------------------- showing
 
 func show_screen(which: String) -> void:
+	if which == screen and which != "":
+		refresh()
+		return
 	screen = which
-	_keypad_for = ""
+	for id: String in _made:
+		if id != which:
+			_made[id].visible = false
+	if which == "":
+		return
+	if which == "online":
+		_rooms = null
+	if which == "keypad":
+		_page("keypad").open()
 	refresh()
+	_page(which).visible = true
 
 
 func show_error(message: String) -> void:
 	_error = message
-	_rooms_known = false
 	if screen == "online" or screen == "keypad":
-		screen = "online"
-		_keypad_for = ""
-		refresh()
+		_rooms = [] if _rooms == null else _rooms
+		show_screen("online")
 	else:
-		toast(message)
+		toast("lost")
 
 
 func set_rooms(rooms: Array) -> void:
 	_rooms = rooms
-	_rooms_known = true
 	_error = ""
 	if screen == "online":
 		refresh()
@@ -242,293 +122,169 @@ func show_results(rows: Array, my_id: int) -> void:
 	show_screen("results")
 
 
+## Gives the showing screen its data again.
 func refresh() -> void:
-	# news from the room must not rebuild the wardrobe under someone's thumb
-	if screen == "wardrobe" and _wardrobe != null:
+	if screen == "":
 		return
-	if _wardrobe != null:
-		_wardrobe.queue_free()
-		_wardrobe = null
-	for child in _box.get_children():
-		_box.remove_child(child)
-		child.queue_free()
-	_root.visible = screen != ""
-	_logo.visible = screen == "title"
-	_card.visible = screen != "" and screen != "wardrobe"
-	if screen == "wardrobe":
-		_wardrobe = Wardrobe.new()
-		_root.add_child(_wardrobe)
-		_wardrobe.open(main.skin)
-		_wardrobe.changed.connect(func(id: String) -> void:
-			main.sfx.play_event("click")
-			main.set_player(main.player_name, id))
-		_wardrobe.closed.connect(func() -> void:
-			main.sfx.play_event("click")
-			show_screen(_wardrobe_from))
+	var on := _page(screen)
+	var alone: bool = not main.net.active()
 	match screen:
-		"title": _build_title()
-		"online": _build_online()
-		"lobby": _build_lobby()
-		"results": _build_results()
-		"pause": _build_pause()
-		"keypad": _build_keypad()
+		"title":
+			on.set_player_name("" if main.player_name == main.GUEST else main.player_name)
+			_dress("title")
+		"wardrobe":
+			on.set_look(Link.look_of(main.skin))
+			_dress("wardrobe")
+		"course":
+			on.set_course({"name": Courses.get_course(main.course_id)["name"], "window": true,
+					"map": Link.course_map(main.course), "best": float(main.best_times.get(main.course_id, -1.0))})
+			on.set_level(main.LEVELS.find(main.level) + 1)
+		"online":
+			on.set_rooms(null if _rooms == null else _rooms.map(func(room: Dictionary) -> Dictionary:
+				return {"code": str(room["code"]), "host": str(room["host"]), "players": int(room["players"]), "max": int(room["max"]),
+						"course": str(Courses.get_course(str(room["course"]))["name"]), "racing": bool(room.get("racing", false))}))
+			on.set_problem(_problem())
+		"lobby":
+			_fill_lobby(on)
+		"pause":
+			on.set_state({"alone": alone, "swapped": main.swapped})
+		"results":
+			on.set_results({"alone": alone, "host": alone or main.net.is_host, "rows": _results.map(func(row: Dictionary) -> Dictionary:
+				return {"name": str(row["name"]), "look": Link.look_of(str(row["skin"])), "time": float(row["time"]), "me": int(row["id"]) == _results_me})})
 
 
-func _course_line(id: String) -> String:
-	var def: Dictionary = Courses.get_course(id)
-	return str(def["name"])
+func _problem() -> String:
+	if _error == "":
+		return ""
+	var said := _error.to_lower()
+	if said.contains("full"):
+		return "full"
+	return "gone" if said.contains("no room") else "lost"
 
 
-func _build_title() -> void:
-	var name_button := _button(main.player_name, _open_keypad.bind("name"), 56.0)
-	_add(_row([_wardrobe_button(), name_button]))
-	_add(_picker(_course_line(main.course_id), _step_course))
-	if main.best_times.has(main.course_id):
-		_add(_label("Best " + Hud.clock_text(float(main.best_times[main.course_id])), 20, Color(0.75, 0.88, 1.0)))
-	_add(_picker("Rivals: " + main.level.capitalize(), _step_level))
-	var race := _button("RACE", main.start_solo, 76.0, Color(0.95, 0.5, 0.1))
-	var online := _button("ONLINE", main.open_online, 76.0, Color(0.15, 0.62, 0.4))
-	race.add_theme_font_size_override("font_size", 34)
-	online.add_theme_font_size_override("font_size", 34)
-	_add(_row([race, online]))
-	_focus(race)
-
-
-func _build_online() -> void:
-	_add(_label("ONLINE RACE", 40, GOLD))
-	if _error != "":
-		_add(_label(_error, 24, Color(1.0, 0.55, 0.45)))
-	var quick := _button("QUICK RACE", _quick, 68.0, Color(0.95, 0.5, 0.1))
-	_add(quick)
-	_add(_row([
-		_button("MAKE A ROOM", _make_room),
-		_button("JOIN BY CODE", _open_keypad.bind("code")),
-	]))
-	var heading := "Open rooms"
-	if not _rooms_known and _error == "":
-		heading = "Looking..."
-	elif _rooms.is_empty():
-		heading = "No open rooms"
-	_add(_label(heading, 20, Color(0.75, 0.88, 1.0)))
-	for room: Dictionary in _rooms.slice(0, 3):
-		var text := "%s   %s   %d/%d   %s%s" % [str(room["code"]), str(room["host"]), int(room["players"]), int(room["max"]),
-				_course_line(str(room["course"])), "  (racing)" if bool(room.get("racing", false)) else ""]
-		_add(_button(text, main.net.join.bind(str(room["code"]), main.player_name, main.skin), 54.0))
-	_add(_row([
-		_button("REFRESH", _refresh_rooms, 54.0),
-		_button("BACK", main.show_title, 54.0),
-	]))
-	_focus(quick)
-
-
-func _build_lobby() -> void:
+func _fill_lobby(on: Control) -> void:
 	var net: Node = main.net
-	_add(_label("ROOM  " + net.code, 46, GOLD))
-	if net.reconnecting:
-		_add(_label("Reconnecting", 20, Color(0.75, 0.88, 1.0)))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 18)
-	grid.add_theme_constant_override("v_separation", 6)
+	var players: Array = []
 	for p: Dictionary in net.players:
-		var text := str(p["name"])
-		if int(p["slot"]) == net.host_slot:
-			text += " (host)"
-		if bool(p.get("away", false)):
-			text += " ..."
-		var label := _label(text, 24, GOLD if int(p["slot"]) == net.slot else INK)
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var entry := _row([label])
-		entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(entry)
-	_add(grid)
-	_add(_label("%d/%d" % [net.players.size(), net.max_players], 18, Color(0.75, 0.88, 1.0)))
-	_add(_row([_wardrobe_button(), _picker(_course_line(main.course_id), _step_course, net.is_host)]))
-	var first: Control
-	if net.racing:
-		_add(_label("Race in progress", 24, Color(1.0, 0.85, 0.6)))
-	elif net.is_host:
-		first = _add(_button("START RACE", _start_room_race, 72.0, Color(0.95, 0.5, 0.1)))
-		_add(_button("PUBLIC" if net.is_public else "PRIVATE", _toggle_public, 50.0))
-	else:
-		var host: Dictionary = net.player(net.host_slot)
-		_add(_label("Waiting for %s to start..." % str(host.get("name", "the host")), 24, Color(1.0, 0.85, 0.6)))
-	var leave := _button("LEAVE", main.leave_room, 54.0)
-	_add(leave)
-	_focus(first if first else leave)
+		players.append({"name": str(p["name"]), "look": Link.look_of(str(p.get("skin", ""))), "host": int(p["slot"]) == net.host_slot,
+				"me": int(p["slot"]) == net.slot, "away": bool(p.get("away", false))})
+	# the server doesn't keep who's ready, and only the host knows how fast the rivals are
+	on.set_room({"code": net.code, "players": players, "host": net.is_host, "open": net.is_public, "can_ready": false,
+			"racing": net.racing, "course": Courses.get_course(main.course_id)["name"], "level": main.LEVELS.find(main.level) + 1})
 
 
-func _build_results() -> void:
-	var mine := -1
-	for i in _results.size():
-		if int(_results[i]["id"]) == _results_me:
-			mine = i
-	var heading := "RESULTS"
-	if mine == 0:
-		heading = "YOU WON!"
-	elif mine > 0:
-		heading = "%s PLACE" % Hud.ordinal(mine + 1) if float(_results[mine]["time"]) >= 0.0 else "DID NOT FINISH"
-	_add(_label(heading, 40, GOLD))
-	for i in _results.size():
-		var row: Dictionary = _results[i]
-		var color := GOLD if i == mine else INK
-		var place := _label(str(i + 1), 24, color)
-		place.custom_minimum_size.x = 34
-		var who := _label(str(row["name"]), 24, color)
-		who.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		who.autowrap_mode = TextServer.AUTOWRAP_OFF
-		who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var time := _label(Hud.clock_text(float(row["time"])) if float(row["time"]) >= 0.0 else "DNF", 24, color)
-		time.autowrap_mode = TextServer.AUTOWRAP_OFF
-		_add(_row([place, who, time]))
-	var first: Control
-	if main.net.active():
-		if main.net.is_host:
-			first = _button("RACE AGAIN", main.rematch, 62.0, Color(0.95, 0.5, 0.1))
-			_add(_row([first, _button("LOBBY", main.sync.host_lobby)]))
-		else:
-			var host: Dictionary = main.net.player(main.net.host_slot)
-			_add(_label("Waiting for %s..." % str(host.get("name", "the host")), 22, Color(1.0, 0.85, 0.6)))
-		var leave := _button("LEAVE", main.leave_room, 54.0)
-		_add(leave)
-		if first == null:
-			first = leave
-	else:
-		first = _button("RACE AGAIN", main.rematch, 62.0, Color(0.95, 0.5, 0.1))
-		_add(_row([first, _button("NEXT COURSE", main.next_course)]))
-		_add(_button("MENU", main.show_title, 54.0))
-	_focus(first)
-
-
-func _build_pause() -> void:
-	_add(_label("PAUSED" if not main.net.active() else "MENU", 40, GOLD))
-	var resume := _button("RESUME", main.set_paused.bind(false), 66.0, Color(0.95, 0.5, 0.1))
-	_add(resume)
-	if not main.net.active():
-		_add(_button("RESTART", main.restart_race))
-	_add(_button("BACK TO TRACK", main.reset_racer))
-	_add(_button("LEAVE THE ROOM" if main.net.active() else "QUIT TO MENU", main.quit_race))
-	_focus(resume)
-
-
-func _step_course(step: int) -> void:
-	main.set_course(Courses.next_id(main.course_id, step))
-	refresh()
-
-
-func _step_level(step: int) -> void:
-	var at: int = main.LEVELS.find(main.level)
-	main.set_level(main.LEVELS[posmod(at + step, main.LEVELS.size())])
-	refresh()
-
-
-func _quick() -> void:
-	_error = ""
-	main.net.quick(main.player_name, main.skin)
-
-
-func _make_room() -> void:
-	_error = ""
-	main.net.create(main.player_name, main.skin, main.course_id, false)
-
-
-func _refresh_rooms() -> void:
-	_error = ""
-	_rooms_known = false
-	main.net.list_rooms()
-	refresh()
-
-
-func _start_room_race() -> void:
-	main.sync.host_start(main.course_id, main.level)
-
-
-func _toggle_public() -> void:
-	main.net.set_room({"public": not main.net.is_public})
-
-
-func _keypad_delete() -> void:
-	_keypad_text = _keypad_text.substr(0, maxi(0, _keypad_text.length() - 1))
-	refresh()
-
-
-func _keypad_cancel() -> void:
-	show_screen("online" if _keypad_for == "code" else "title")
-
-
-# ---------------------------------------------------------------- keypad
-
-func _open_keypad(purpose: String) -> void:
-	_keypad_for = purpose
-	_keypad_text = "" if purpose == "code" else main.player_name.to_upper()
-	screen = "keypad"
-	refresh()
-
-
-func _keypad_limit() -> int:
-	return 4 if _keypad_for == "code" else 12
-
-
-func _build_keypad() -> void:
-	_add(_label("ROOM CODE" if _keypad_for == "code" else "YOUR NAME", 30, GOLD))
-	var shown := _keypad_text
-	if _keypad_for == "code":
-		shown = _keypad_text.rpad(4, "_")
-	_add(_label(shown if shown != "" else " ", 44))
-	var keys := CODE_KEYS if _keypad_for == "code" else NAME_KEYS
-	var grid := GridContainer.new()
-	grid.columns = 8
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	for i in keys.length():
-		var key := _button(keys[i], _keypad_type.bind(keys[i]), 52.0)
-		key.custom_minimum_size.x = 58
-		grid.add_child(key)
-	_add(grid)
-	var done := _button("OK", _keypad_done, 60.0, Color(0.95, 0.5, 0.1))
-	done.disabled = _keypad_for == "code" and _keypad_text.length() < 4
-	_add(_row([
-		_button("DELETE", _keypad_delete, 60.0),
-		done,
-		_button("CANCEL", _keypad_cancel, 60.0),
-	]))
-
-
-func _keypad_type(letter: String) -> void:
-	if _keypad_text.length() < _keypad_limit():
-		_keypad_text += letter
-		refresh()
-
-
-func _keypad_done() -> void:
-	if _keypad_for == "code":
-		if _keypad_text.length() == 4:
-			_error = ""
-			var code := _keypad_text
-			show_screen("online")
-			main.net.join(code, main.player_name, main.skin)
-	else:
-		main.set_player(_keypad_text.capitalize() if _keypad_text == _keypad_text.to_upper() else _keypad_text, main.skin)
-		show_screen("title")
-
-
-## A real keyboard types into the keypad too.
-func _unhandled_key_input(event: InputEvent) -> void:
-	if screen != "keypad" or not event.is_pressed():
+## The player's own penguin, as it's dressed now, on that screen's stage.
+func _dress(where: String) -> void:
+	var stage: Control = _page(where).stage
+	if not _penguins.has(where):
+		var model: Node3D = PenguinModel.instantiate()
+		Look.prepare(model)
+		Look.dress_model(model, main.skin)
+		stage.set_model(model)
+		model.get_node("AnimationPlayer").play("stand")
+		_penguins[where] = {"model": model, "cloth": Look.add_cloth(model, main.skin, true), "worn": main.skin}
 		return
-	var key := event as InputEventKey
-	if key.keycode == KEY_BACKSPACE:
-		_keypad_delete()
-	elif key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
-		_keypad_done()
-	elif key.keycode == KEY_ESCAPE:
-		_keypad_cancel()
-	elif key.unicode > 32:
-		var letter := char(key.unicode).to_upper()
-		if (CODE_KEYS if _keypad_for == "code" else NAME_KEYS).contains(letter):
-			_keypad_type(letter)
-	else:
+	var mine: Dictionary = _penguins[where]
+	if mine["worn"] == main.skin:
 		return
-	get_viewport().set_input_as_handled()
+	mine["worn"] = main.skin
+	Look.dress_model(mine["model"], main.skin)
+	Look.wear_cloth(mine["cloth"], main.skin)
+	stage.set_model(mine["model"])  # so it fits what it's wearing now
+
+
+# ---------------------------------------------------------------- making and connecting
+
+func _page(id: String) -> Control:
+	if not _made.has(id):
+		var on: Control = SCREENS[id].new()
+		on.visible = false
+		_made[id] = on
+		add_child(on)
+		call("_connect_" + id, on)
+		for button: BaseButton in on.find_children("*", "BaseButton", true, false):
+			button.pressed.connect(main.sfx.play_event.bind("click"))
+	return _made[id]
+
+
+func _open_wardrobe() -> void:
+	_wardrobe_from = screen
+	show_screen("wardrobe")
+
+
+func _connect_title(on: Control) -> void:
+	on.play_pressed.connect(show_screen.bind("course"))
+	on.friends_pressed.connect(main.open_online)
+	on.wardrobe_pressed.connect(_open_wardrobe)
+
+
+func _connect_course(on: Control) -> void:
+	on.stepped.connect(func(by: int) -> void:
+		main.set_course(Courses.next_id(main.course_id, by))
+		refresh())
+	on.level_picked.connect(_pick_level)
+	on.play_pressed.connect(main.start_solo)
+	on.back.connect(show_screen.bind("title"))
+
+
+func _pick_level(level: int) -> void:
+	main.set_level(main.LEVELS[level - 1])
+
+
+func _connect_wardrobe(on: Control) -> void:
+	on.changed.connect(func(look: Dictionary) -> void:
+		main.set_skin(Link.id_of(look))
+		_dress("wardrobe"))
+	on.back.connect(func() -> void: show_screen(_wardrobe_from))
+
+
+func _connect_online(on: Control) -> void:
+	on.quick_pressed.connect(func() -> void:
+		_error = ""
+		main.net.quick(main.player_name, main.skin))
+	on.make_pressed.connect(func() -> void:
+		_error = ""
+		main.net.create(main.player_name, main.skin, main.course_id, false))
+	on.code_pressed.connect(show_screen.bind("keypad"))
+	on.refresh_pressed.connect(func() -> void:
+		_error = ""
+		_rooms = null
+		main.net.list_rooms()
+		refresh())
+	on.room_pressed.connect(func(code: String) -> void:
+		_error = ""
+		main.net.join(code, main.player_name, main.skin))
+	on.back.connect(main.show_title)
+
+
+func _connect_keypad(on: Control) -> void:
+	on.done.connect(func(code: String) -> void:
+		_error = ""
+		show_screen("online")
+		main.net.join(code, main.player_name, main.skin))
+	on.back.connect(main.open_online)
+
+
+func _connect_lobby(on: Control) -> void:
+	on.start_pressed.connect(func() -> void: main.sync.host_start(main.course_id, main.level))
+	on.open_changed.connect(func(now: bool) -> void: main.net.set_room({"public": now}))
+	on.course_stepped.connect(func(by: int) -> void:
+		main.set_course(Courses.next_id(main.course_id, by))
+		refresh())
+	on.level_picked.connect(_pick_level)
+	on.wardrobe_pressed.connect(_open_wardrobe)
+	on.back.connect(main.leave_room)
+
+
+func _connect_pause(on: Control) -> void:
+	on.back.connect(main.set_paused.bind(false))
+	on.track_pressed.connect(main.reset_racer)
+	on.restart_pressed.connect(main.restart_race)
+	on.leave_pressed.connect(main.quit_race)
+	on.swap_changed.connect(main.set_swapped)
+
+
+func _connect_results(on: Control) -> void:
+	on.again_pressed.connect(main.rematch)
+	on.lobby_pressed.connect(func() -> void: main.sync.host_lobby())
+	on.back.connect(main.quit_race)

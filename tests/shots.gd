@@ -99,7 +99,7 @@ func _run() -> void:
 	main.open_online()
 	await frames(60 * 8)
 	await shot("online")
-	main.menus._open_keypad("code")
+	main.menus.show_screen("keypad")
 	await frames(10)
 	await shot("keypad")
 	quit()

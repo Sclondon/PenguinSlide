@@ -110,7 +110,8 @@ func say(message: String) -> void:
 # ---------------------------------------------------------------- where things are
 
 func _bar() -> Array[Rect2]:
-	var from := Vector2(EDGE, 100.0) if size.y > size.x else Vector2(170.0, 12.0)
+	# beside the place and lap
+	var from := Vector2(float(dev.main.hud.pad.layout(size)["signs"]) + EDGE, EDGE)
 	return [Rect2(from, BAR), Rect2(from + Vector2(BAR.x + 10.0, 0.0), BAR)]
 
 
@@ -120,6 +121,7 @@ func area() -> Rect2:
 	var top: float = _bar()[0].end.y + 8.0
 	if size.y > size.x:
 		# above the item button, and at most half the screen
+		top = maxf(top, pad["pause"].y + float(pad["pause_r"]) * 1.15 + 8.0)
 		var low: float = pad["item"].y - float(pad["item_r"]) * 1.15 - 8.0
 		return Rect2(0.0, top, size.x, minf(size.y * 0.5, low - top))
 	var above: float = pad["steer"].y - float(pad["unit"]) * 1.1 - 8.0

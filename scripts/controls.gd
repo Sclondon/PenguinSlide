@@ -1,5 +1,5 @@
 extends Node
-## The player's input: keyboard, gamepad, and the on-screen controls (scripts/touch_pad.gd
+## The player's input: keyboard, gamepad, and the on-screen controls (scripts/hud.gd
 ## writes into `touch_*`). A penguin asks for one step of intent with poll(), the same shape
 ## the computer racers produce: {stick (x right, y down),
 ## view (which way the camera looks), action (held), throw, cancel}.
@@ -20,10 +20,13 @@ var enabled := true:
 	set(value):
 		enabled = value
 		release_all()
+		_quiet_until = Engine.get_physics_frames() + 2
 
 var _cancel := false
 ## After a cancel, a button still held down does nothing until it is let go.
 var _blocked := false
+## The gamepad's B closes the pause screen and uses an item. This stops it doing both.
+var _quiet_until := -1
 
 
 func _ready() -> void:
@@ -83,7 +86,7 @@ func poll() -> Dictionary:
 		"stick": stick.clamp(-Vector2.ONE, Vector2.ONE),
 		"view": -cam.global_basis.z if cam != null else Vector3.FORWARD,
 		"action": held,
-		"throw": Input.is_action_just_pressed("throw") or touch_throw,
+		"throw": (Input.is_action_just_pressed("throw") and Engine.get_physics_frames() > _quiet_until) or touch_throw,
 		"cancel": cancelled,
 	}
 	touch_tap = false

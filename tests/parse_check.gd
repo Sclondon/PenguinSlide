@@ -4,7 +4,7 @@ extends SceneTree
 
 func _initialize() -> void:
 	var bad := 0
-	for dir: String in ["res://scripts", "res://scripts/track", "res://scripts/dev", "res://tests"]:
+	for dir: String in ["res://scripts", "res://scripts/track", "res://scripts/ui", "res://scripts/dev", "res://tests"]:
 		for file in DirAccess.get_files_at(dir):
 			if file.ends_with(".gd") and file != "parse_check.gd":
 				var script: Variant = load(dir.path_join(file))

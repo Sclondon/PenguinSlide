@@ -280,7 +280,7 @@ func _on_message(from: int, message: Dictionary) -> void:
 	if kind == "start":
 		if from == net.host_slot:
 			if int(message.get("proto", PROTOCOL)) != PROTOCOL:
-				main.notice("This room is on a newer version. Reload the page.")
+				main.notice("version")
 				return
 			_start(message)
 		return

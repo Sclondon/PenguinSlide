@@ -2,7 +2,7 @@ extends "res://scripts/ui/screen.gd"
 ## A room: its code, who's in it, and what the host has picked.
 ##
 ## set_room({code, players: [{name, look, host, me, ready, away}], host: bool (you are),
-##   open: bool, ready: bool (you are), racing: bool, can_start: bool, course: String,
+##   open: bool, ready: bool (you are), racing: bool, can_start: bool, can_ready: bool (no to show waiting instead), course: String,
 ##   level: 1 to 3}). Leaving is `back`.
 
 const Row := preload("res://scripts/ui/row.gd")
@@ -105,10 +105,14 @@ func set_room(room: Dictionary) -> void:
 	start.visible = host and not racing
 	start.disabled = not room.get("can_start", true)
 	start.focus_mode = Control.FOCUS_NONE if start.disabled else Control.FOCUS_ALL
-	ready_button.visible = not host and not racing
+	var can_ready: bool = room.get("can_ready", true)
+	ready_button.visible = not host and not racing and can_ready
 	ready_button.set_picked(room.get("ready", false))
 	# a picked button still changes when it's pressed
-	wait.visible = racing
+	wait.visible = racing or (not host and not can_ready)
+	wait.icon = "i_flag" if racing else "i_bubble"
+	wait.queue_redraw()
+	levels.visible = host or can_ready
 	first = start if start.visible and not start.disabled else (ready_button if ready_button.visible else leave)
 	if _rows[0].is_inside_tree():
 		measure()

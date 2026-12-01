@@ -1,4 +1,6 @@
 extends Node
+## Retired (2026-12-01): scripts/ui took its place. Nothing uses this.
+##
 ## The on-screen controls: where they are and which finger is on what. It draws nothing
 ## (hud.gd does), so the look can change without touching this. The mouse works them too.
 ##

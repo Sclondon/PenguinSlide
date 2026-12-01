@@ -1,4 +1,6 @@
 extends Control
+## Retired (2026-12-01): scripts/ui took its place. Nothing uses this.
+##
 ## The wardrobe screen: the penguin, large and turning (drag to turn it), five colours, then
 ## the things for its head and its body, as pictures of the real pieces. Symbols only.
 ## What a look is, and what a press does to it, is in looks.gd; this only draws and reports.

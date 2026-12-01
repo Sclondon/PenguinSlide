@@ -1,7 +1,8 @@
 extends "res://scripts/ui/screen.gd"
 ## Picking a course and how fast the rivals are, for a race on your own.
 ##
-## set_course({name, picture: Texture2D or null, map: a minimap course, best: seconds or -1}).
+## set_course({name, picture: Texture2D or null, window: bool (see the game through the
+## frame instead of a picture), map: a minimap course, best: seconds or -1}).
 ## The caller answers stepped(-1 or 1) with another set_course(). set_level(1 to 3).
 
 const Sign := preload("res://scripts/ui/sign.gd")
@@ -22,6 +23,7 @@ var after: UiButton
 var play: UiButton
 
 var _picture: Texture2D
+var _window := false
 var _frame := Rect2()
 
 
@@ -74,6 +76,7 @@ func set_course(data: Dictionary) -> void:
 	name_sign.visible = name_sign.text != ""
 	name_sign.queue_redraw()
 	_picture = data.get("picture")
+	_window = data.get("window", false)
 	map.set_course(data.get("map", {}))
 	map.queue_redraw()
 	var time := float(data.get("best", -1.0))
@@ -132,7 +135,7 @@ func _draw() -> void:
 		var k := minf(shape.x / inside.size.x, shape.y / inside.size.y)
 		var part := inside.size * k
 		draw_texture_rect_region(_picture, inside, Rect2((shape - part) * 0.5, part))
-	else:
+	elif not _window:
 		# bare boards until there's a picture
 		var count := 5
 		var p: Array = Kit.Atlas.PIECES["wall_a"]

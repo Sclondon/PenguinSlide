@@ -175,7 +175,7 @@ func begin() -> void:
 	else:
 		main.race.start_countdown(0.0)
 		main.race._process(0.0)
-		main.hud.flash("", 0.01, Color.WHITE)
+		main.hud.clear_message()
 		if last_go.is_empty():
 			_go_first()
 		else:

@@ -33,9 +33,8 @@ const Track := preload("res://scripts/track/track.gd")
 const NEW_TRACKS := false
 const TEST_TRACK := ["small", "res://tests/small_course_data.json"]
 const SETTINGS := "user://penguin_slide.cfg"
-## What someone new is called until they choose. The computer racers have their own
-## (bot_names.gd).
-const NEW_PLAYER_NAMES: Array[String] = ["Anna", "Ben", "Chris", "Emma", "Jack", "Kate", "Leo", "Lucy", "Max", "Nina", "Rosie", "Tom"]
+## Nobody can choose their name. It's the signed-in account's, once the site sends it, or this.
+const GUEST := "Guest"
 const LEVELS: Array[String] = ["easy", "normal", "hard"]
 const SOLO_FIELD := 8
 const LANDSCAPE := Vector2i(1152, 648)
@@ -49,11 +48,13 @@ var paused := false
 ## Tests: the computer drives the player's penguin.
 var autopilot := false
 
-var player_name := "Penguin"
+var player_name := GUEST
 ## The player's look: an id from looks.gd.
 var skin := Looks.PLAIN
 var course_id := "bunny"
 var level := "normal"
+## The race controls are the other way round, for left-handed players.
+var swapped := false
 var best_times := {}
 
 var world: Node3D
@@ -73,6 +74,8 @@ var sfx: Node
 
 var _results_in := -1.0
 var _demo_again := -1.0
+## The frame it was last paused or carried on in, so one key press can't do both.
+var _paused_at := -1
 
 
 ## Only the dev page's own build, or `-- --dev` on a PC. Never a web address, so nobody
@@ -142,7 +145,7 @@ func _process(delta: float) -> void:
 		_demo_again -= delta
 		if _demo_again < 0.0 and state != "race" and state != "results":
 			_start_demo()
-	if Input.is_action_just_pressed("pause") and state == "race":
+	if Input.is_action_just_pressed("pause") and state == "race" and _paused_at != Engine.get_process_frames():
 		set_paused(not paused)
 	var mine: Dictionary = race.mine() if race != null else {}
 	if mine.is_empty() or state != "race" or paused:
@@ -163,15 +166,15 @@ func _process(delta: float) -> void:
 
 func _load_settings() -> void:
 	var file := ConfigFile.new()
-	player_name = NEW_PLAYER_NAMES.pick_random()
 	var saved := ""
 	if file.load(settings_path) == OK:
-		player_name = str(file.get_value("player", "name", player_name))
 		saved = str(file.get_value("player", "skin", ""))
 		course_id = str(file.get_value("race", "course", course_id))
 		level = str(file.get_value("race", "level", level))
+		swapped = bool(file.get_value("controls", "swapped", false))
 		best_times = file.get_value("race", "best", {})
-	if Flags.value("name") != "":
+	# for tests on a PC only: a web address can't choose a name
+	if Flags.value("name") != "" and not OS.has_feature("web"):
 		player_name = Flags.value("name").substr(0, 12)
 	# someone new gets a random look, and a save from before colours gets a colour: once
 	skin = Looks.random() if saved == "" else Looks.from_save(saved)
@@ -187,22 +190,26 @@ func save_settings() -> void:
 	if autopilot:
 		return  # a test run leaves the player's settings alone
 	var file := ConfigFile.new()
-	file.set_value("player", "name", player_name)
+	file.load(settings_path)  # keeps anything it doesn't set, such as a name from before
 	file.set_value("player", "skin", skin)
 	file.set_value("race", "course", course_id)
 	file.set_value("race", "level", level)
 	file.set_value("race", "best", best_times)
+	file.set_value("controls", "swapped", swapped)
 	file.save(settings_path)
 
 
-func set_player(new_name: String, new_skin: String) -> void:
-	player_name = new_name.strip_edges().substr(0, 12)
-	if player_name == "":
-		player_name = "Penguin"
+func set_skin(new_skin: String) -> void:
 	skin = Looks.clean(new_skin)
 	save_settings()
 	if net.active():
 		net.set_room({"name": player_name, "skin": skin})
+
+
+func set_swapped(on: bool) -> void:
+	swapped = on
+	hud.screen.set_swapped(on)
+	save_settings()
 
 
 func set_course(id: String) -> void:
@@ -391,11 +398,14 @@ func leave_room() -> void:
 	show_title()
 
 
-func notice(text: String) -> void:
-	menus.toast(text)
+## A symbol for a few seconds: "lost", "closed" or "version" (reload the page).
+func notice(what: String) -> void:
+	menus.toast(what)
 
 
 func set_paused(on: bool) -> void:
+	if on != paused:
+		_paused_at = Engine.get_process_frames()
 	paused = on
 	hud.pad.clear()
 	controls.enabled = not on
@@ -438,13 +448,12 @@ func _on_race_event(kind: String, data: Dictionary) -> void:
 	sfx.play_event(kind, pow(1.122, mine["node"].smooth_run - 1) if kind == "smooth" and not mine.is_empty() else 1.0)
 	match kind:
 		"count":
-			hud.flash(str(int(data["n"])), 0.8, Color.WHITE)
+			hud.screen.countdown(int(data["n"]))
 		"go":
-			hud.flash("GO", 0.8, Color.WHITE)
+			hud.screen.countdown(0)
 		"finish":
 			if int(data["id"]) == race.my_id:
-				var place := int(data["place"])
-				hud.flash(Hud.ordinal(place), 3.0, Color.WHITE)
+				hud.screen.finish(int(data["place"]))
 				cam.follow(race.mine()["node"], true)
 				_record_best(float(data["time"]))
 		"over":
@@ -482,4 +491,4 @@ func _on_room_changed() -> void:
 
 func _on_room_closed(reason: String) -> void:
 	show_title()
-	notice("Lost the connection to the room." if reason == "lost" or reason == "gone" else "The room has closed.")
+	notice("lost" if reason == "lost" or reason == "gone" else "closed")
