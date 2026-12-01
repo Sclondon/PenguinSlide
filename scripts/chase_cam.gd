@@ -6,6 +6,8 @@ extends Camera3D
 ## A ray from the penguin to the camera pulls it in when the mountain is in the way, and a
 ## second one under the camera keeps it off the ice. It widens and drops back a little with
 ## speed. An upright screen looks further down, so the course fills it and not the sky.
+## A rival behind you that comes near the camera, or between it and you, is hidden; nothing
+## level with you or ahead ever is. Of names that overlap, only the nearest shows.
 ## `orbit` circles the penguin instead (after the finish).
 
 const LAYER_WORLD := 1
@@ -27,6 +29,15 @@ const LAYER_WORLD := 1
 @export var portrait_tilt_deg: float = 18.0
 ## Never closer to the ice than this.
 @export var clearance: float = 0.8
+## A rival at least this far behind you (metres along the track) is hidden when it is this
+## near the camera, or this near the line from the camera to you. Once hidden it stays so
+## until it is `hide_margin` clear, so it doesn't flicker.
+@export var hide_behind: float = 0.9
+@export var hide_near: float = 3.6
+@export var hide_line: float = 1.2
+@export var hide_margin: float = 0.5
+## How much of the screen a name takes up, for spotting overlaps.
+@export var tag_size: Vector2 = Vector2(110, 30)
 ## Behind the menus.
 @export var demo_distance: float = 13.0
 @export var demo_height: float = 5.5
@@ -60,6 +71,7 @@ func _process(delta: float) -> void:
 		look_at(pivot, Vector3.UP)
 		fov = lerpf(fov, base_fov, clampf(delta * 3.0, 0.0, 1.0))
 		_fresh = true
+		_tidy_rivals(pivot)
 		return
 
 	var v: Vector3 = target.velocity()
@@ -93,6 +105,34 @@ func _process(delta: float) -> void:
 		wide += portrait_fov
 	fov = wide if _fresh else lerpf(fov, wide, clampf(delta * 4.0, 0.0, 1.0))
 	_fresh = false
+	_tidy_rivals(pivot)
+
+
+func _tidy_rivals(pivot: Vector3) -> void:
+	var eye := global_position
+	var sight := (pivot - eye).normalized()
+	var seen: Array = []
+	for rival: Node3D in get_tree().get_nodes_in_group(&"penguin"):
+		var at: Vector3 = rival.get_global_transform_interpolated().origin
+		var hide := false
+		if rival != target and not orbit and not demo:
+			var slack: float = hide_margin if rival.look.in_the_way() else 0.0
+			var out := at - eye
+			var along := out.dot(sight)
+			var behind: bool = target.track_s - rival.track_s > hide_behind - slack * 0.5
+			var across := (out - sight * along).length()
+			hide = behind and (out.length() < hide_near + slack or (along > 0.0 and across < hide_line + slack))
+		rival.look.set_in_the_way(hide)
+		rival.look.show_tag(false)
+		if not hide and rival != target and not is_position_behind(at):
+			seen.append([eye.distance_squared_to(at), rival])
+	seen.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var taken: Array = []
+	for entry: Array in seen:
+		var rect := Rect2(unproject_position(entry[1].look.tag_position()) - tag_size * 0.5, tag_size)
+		if not taken.any(func(other: Rect2) -> bool: return other.intersects(rect)):
+			taken.append(rect)
+			entry[1].look.show_tag(true)
 
 
 ## Where the camera can sit between `pivot` and `wanted` without the hill in the way.

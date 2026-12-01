@@ -21,11 +21,7 @@ extends RigidBody3D
 
 const Look := preload("res://scripts/penguin_look.gd")
 
-const SKINS := {
-	"classic": Color(0.92, 0.2, 0.22), "blue": Color(0.2, 0.45, 0.95), "green": Color(0.2, 0.75, 0.35),
-	"yellow": Color(0.98, 0.82, 0.15), "pink": Color(0.98, 0.45, 0.72), "purple": Color(0.6, 0.35, 0.9),
-	"orange": Color(0.98, 0.55, 0.12), "teal": Color(0.1, 0.78, 0.78),
-}
+## What each one wears is in penguin_look.gd.
 const SKIN_ORDER: Array[String] = ["classic", "blue", "green", "yellow", "pink", "purple", "orange", "teal"]
 const MAX_SNOWBALLS := 1
 const LAYER_WORLD := 1
@@ -155,7 +151,8 @@ var ground_normal := Vector3.UP
 ## boost, hit, jump, land, flip, botch, throw.
 signal did(what: String)
 
-var _look: Node
+## penguin_look.gd
+var look: Node
 var _kick := 0.0
 var _surge_left := 0.0
 var _jumped := false
@@ -186,9 +183,9 @@ func _ready() -> void:
 	collision_mask = LAYER_WORLD | LAYER_PENGUIN | LAYER_FENCE
 	ground_cast.collision_mask = LAYER_WORLD
 	face_dir = -global_transform.basis.z
-	_look = Look.new()
-	add_child(_look)
-	_look.setup(self)
+	look = Look.new()
+	add_child(look)
+	look.setup(self)
 
 
 ## Hand this penguin to another machine, or take it back. A remote penguin is a picture:
@@ -234,7 +231,7 @@ func place(at: Transform3D, speed := 0.0) -> void:
 	_kick = 0.0
 	_end_move()
 	reset_physics_interpolation()
-	_look.face(face_dir)
+	look.face(face_dir)
 
 
 ## Drops whatever the button was doing.
@@ -541,7 +538,7 @@ func _face(delta: float) -> void:
 		var along := Vector3(track_forward.x, 0.0, track_forward.z)
 		if along.length() > 0.5:
 			face_dir = along.normalized()
-	_look.update(delta)
+	look.update(delta)
 
 
 # ---------------------------------------------------------------- remote penguins

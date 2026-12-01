@@ -4,28 +4,35 @@ extends Node
 ## penguin is doing: face_dir, ground_normal, locked, finished, grounded, on_snow, steer,
 ## tucked, flip_angle (radians), stunned, boosting, surge (0..1), and its skin.
 
-const Mats := preload("res://scripts/mats.gd")
+## What each skin id wears. The ids are saved and sent online, so they stay as they are.
+const OUTFITS := {
+	"classic": ["scarf"], "blue": ["hat"], "green": ["goggles"], "yellow": ["jumper"],
+	"pink": ["earmuffs"], "purple": ["cape"], "orange": [], "teal": ["hat", "scarf"],
+}
+const CLOTHES: Array[String] = ["scarf", "hat", "goggles", "jumper", "earmuffs", "cape"]
+## From the capsule's centre to the middle of its round end.
+const CAPSULE_HALF := 0.25
 
-@export var prone_lean_deg: float = 90.0
-@export var head_counter_deg: float = 80.0
-@export var prone_drop: float = 0.3
-@export var tuck_drop: float = 0.08
+@export var prone_lean_deg: float = 0.0
+@export var prone_drop: float = 0.0
+@export var tuck_drop: float = 0.0
+@export var steer_roll: float = 0.35
+@export var clip_blend: float = 0.15
 @export var turn_smooth: float = 12.0
 @export var spray_min_speed: float = 3.0
 @export var spray_full_speed: float = 30.0
 
 var body: RigidBody3D
 var pivot: Node3D
-var neck: Node3D
-var wing_l: Node3D
-var wing_r: Node3D
+var model: Node3D
 var spray: CPUParticles3D
 
 var _face_dir := Vector3.FORWARD
 var _lean := 1.0
-var _air := 0.0
 var _tuck := 0.0
 var _spin := 0.0
+var _player: AnimationPlayer
+var _hidden := false
 var _label: Label3D
 var _flame: CPUParticles3D
 
@@ -35,15 +42,51 @@ static var _puff_quad: QuadMesh
 func setup(penguin: RigidBody3D) -> void:
 	body = penguin
 	pivot = body.get_node("MeshPivot")
-	neck = body.get_node("MeshPivot/Neck")
-	wing_l = body.get_node("MeshPivot/WingL")
-	wing_r = body.get_node("MeshPivot/WingR")
+	model = body.get_node("MeshPivot/Model")
+	_player = model.get_node("AnimationPlayer")
 	spray = body.get_node("SnowSpray")
 	spray.mesh = _soft_quad()
 	spray.amount = 30
 	spray.lifetime = 0.45
 	_dress()
+	_player.play("stand")
 	face(body.face_dir)
+
+
+## Loops the clips (they come in without it).
+static func prepare(penguin_model: Node3D) -> void:
+	var player: AnimationPlayer = penguin_model.get_node("AnimationPlayer")
+	for clip in player.get_animation_list():
+		player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+
+
+static func dress_model(penguin_model: Node3D, skin: String) -> void:
+	var worn: Array = OUTFITS.get(skin, OUTFITS["classic"])
+	for piece in CLOTHES:
+		penguin_model.get_node("penguin_rig/Skeleton3D/" + piece).visible = worn.has(piece)
+
+
+## Out of sight, with its name and its effects: it would cover the screen (chase_cam.gd).
+func set_in_the_way(on: bool) -> void:
+	if on == _hidden:
+		return
+	_hidden = on
+	pivot.visible = not on
+	spray.visible = not on
+	_flame.visible = not on
+
+
+func in_the_way() -> bool:
+	return _hidden
+
+
+## Whether the name shows. The player's own never does.
+func show_tag(on: bool) -> void:
+	_label.visible = on and body.controls == null
+
+
+func tag_position() -> Vector3:
+	return _label.global_position
 
 
 ## Snap to a direction (the grid, a respawn).
@@ -59,7 +102,6 @@ func update(delta: float) -> void:
 	# Up on its feet on the grid and after the finish; belly down to race.
 	var standing: bool = body.locked or (body.finished and v.length() < 2.0)
 	_lean = lerpf(_lean, 0.0 if standing else 1.0, clampf(delta * 7.0, 0.0, 1.0))
-	_air = lerpf(_air, 0.0 if body.grounded else 1.0, clampf(delta * 9.0, 0.0, 1.0))
 	_tuck = lerpf(_tuck, 1.0 if body.tucked else 0.0, clampf(delta * 12.0, 0.0, 1.0))
 	if body.stunned > 0.0:
 		_spin += delta * 14.0
@@ -68,6 +110,7 @@ func update(delta: float) -> void:
 	_flame.emitting = body.boosting > 0.0
 	if _flame.emitting:
 		_flame.direction = -_face_dir
+	_play(standing)
 	_pose()
 	_update_spray(v)
 
@@ -81,18 +124,25 @@ func _pose() -> void:
 	if forward.length() < 0.01:
 		forward = _face_dir
 	forward = forward.normalized().rotated(up, _spin)
+	# the clips lay the penguin down: this only lines it up with the ground, and flips it
 	var look := Basis.looking_at(forward, up)
 	var pose := look.rotated(look.x, -_lean * deg_to_rad(prone_lean_deg) - body.flip_angle)
-	pose = pose.rotated(forward, -body.steer * 0.35 * _lean)
+	pose = pose.rotated(forward, -body.steer * steer_roll * _lean)
 	pivot.global_basis = pose.orthonormalized()
-	pivot.position.y = -(prone_drop + tuck_drop * _tuck) * _lean
-	neck.rotation.x = _lean * deg_to_rad(head_counter_deg) * (1.0 - 0.45 * _tuck)
-	# flippers out in the air and when steering, flat to the sides in a tuck
-	var spread := 0.35 + 0.9 * _air + (0.5 if body.stunned > 0.0 else 0.0)
-	var reach := 1.0 - _tuck
-	spread = lerpf(spread, 0.05, _tuck)
-	wing_l.rotation.z = -spread - maxf(0.0, -body.steer) * 0.5 * reach
-	wing_r.rotation.z = spread + maxf(0.0, body.steer) * 0.5 * reach
+	# on a slope the capsule's round end sits nearer the surface than its length
+	pivot.position = up * (CAPSULE_HALF * (1.0 - up.y) - (prone_drop + tuck_drop * _tuck) * _lean)
+
+
+func _play(standing: bool) -> void:
+	var clip := "slide"
+	if standing:
+		clip = "stand"
+	elif not body.grounded and absf(body.flip_angle) > 0.05:
+		clip = "flip"
+	elif body.tucked:
+		clip = "tuck"
+	if _player.assigned_animation != clip:
+		_player.play(clip, clip_blend)
 
 
 func _update_spray(v: Vector3) -> void:
@@ -139,46 +189,10 @@ static func _soft_quad() -> QuadMesh:
 	return _puff_quad
 
 
-## Scarf and hat in the racer's colour, a name over its head, a flame for the boost.
+## The clothes, a name over its head, a flame for the boost.
 func _dress() -> void:
-	var color: Color = body.SKINS.get(body.skin, body.SKINS["classic"])
-	var cloth := StandardMaterial3D.new()
-	cloth.albedo_color = color
-	cloth.roughness = 0.8
-	var scarf := CylinderMesh.new()
-	scarf.top_radius = 0.33
-	scarf.bottom_radius = 0.37
-	scarf.height = 0.16
-	scarf.material = cloth
-	var ring := MeshInstance3D.new()
-	ring.mesh = scarf
-	ring.position = Vector3(0, 0.02, 0)
-	neck.add_child(ring)
-	var tail := BoxMesh.new()
-	tail.size = Vector3(0.14, 0.42, 0.06)
-	tail.material = cloth
-	var end := MeshInstance3D.new()
-	end.mesh = tail
-	end.position = Vector3(0.2, -0.2, 0.3)
-	end.rotation = Vector3(0.5, 0, 0)
-	neck.add_child(end)
-	var hat := SphereMesh.new()
-	hat.radius = 0.3
-	hat.height = 0.36
-	hat.is_hemisphere = true
-	hat.material = cloth
-	var cap := MeshInstance3D.new()
-	cap.mesh = hat
-	cap.position = Vector3(0, 0.3, 0.02)
-	neck.add_child(cap)
-	var bobble := SphereMesh.new()
-	bobble.radius = 0.09
-	bobble.height = 0.18
-	bobble.material = Mats.flat(Color(1, 1, 1), 0.9)
-	var top := MeshInstance3D.new()
-	top.mesh = bobble
-	top.position = Vector3(0, 0.66, 0.02)
-	neck.add_child(top)
+	prepare(model)
+	dress_model(model, body.skin)
 
 	_label = Label3D.new()
 	_label.text = body.display_name
@@ -188,7 +202,6 @@ func _dress() -> void:
 	_label.pixel_size = 0.0014
 	_label.font_size = 30
 	_label.outline_size = 9
-	_label.modulate = color.lightened(0.45)
 	_label.outline_modulate = Color(0, 0, 0, 0.85)
 	_label.position = Vector3(0, 1.5, 0)
 	_label.visible = body.controls == null

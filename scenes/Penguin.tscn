@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://bmmejpafyjd13"]
 
 [ext_resource type="Script" uid="uid://d1llmlf1l0w0x" path="res://scripts/penguin.gd" id="1_peng"]
+[ext_resource type="PackedScene" path="res://models/penguin/penguin.glb" id="2_model"]
 
 [sub_resource type="PhysicsMaterial" id="phys_mat"]
 friction = 0.0
@@ -8,61 +9,6 @@ friction = 0.0
 [sub_resource type="CapsuleShape3D" id="col_capsule"]
 radius = 0.45
 height = 1.4
-
-[sub_resource type="StandardMaterial3D" id="mat_black"]
-albedo_color = Color(0.09, 0.09, 0.13, 1)
-roughness = 0.55
-
-[sub_resource type="CapsuleMesh" id="mesh_body"]
-material = SubResource("mat_black")
-radius = 0.42
-height = 1.5
-
-[sub_resource type="StandardMaterial3D" id="mat_white"]
-albedo_color = Color(0.96, 0.97, 1, 1)
-roughness = 0.5
-
-[sub_resource type="SphereMesh" id="mesh_belly"]
-material = SubResource("mat_white")
-radius = 0.36
-height = 0.72
-
-[sub_resource type="BoxMesh" id="mesh_wing"]
-material = SubResource("mat_black")
-size = Vector3(0.08, 0.55, 0.28)
-
-[sub_resource type="StandardMaterial3D" id="mat_orange"]
-albedo_color = Color(0.98, 0.55, 0.1, 1)
-roughness = 0.5
-
-[sub_resource type="BoxMesh" id="mesh_foot"]
-material = SubResource("mat_orange")
-size = Vector3(0.22, 0.09, 0.36)
-
-[sub_resource type="SphereMesh" id="mesh_head"]
-material = SubResource("mat_black")
-radius = 0.34
-height = 0.68
-
-[sub_resource type="SphereMesh" id="mesh_eye"]
-material = SubResource("mat_white")
-radius = 0.09
-height = 0.18
-
-[sub_resource type="StandardMaterial3D" id="mat_dark"]
-albedo_color = Color(0.02, 0.02, 0.03, 1)
-roughness = 0.4
-
-[sub_resource type="SphereMesh" id="mesh_pupil"]
-material = SubResource("mat_dark")
-radius = 0.045
-height = 0.09
-
-[sub_resource type="CylinderMesh" id="mesh_beak"]
-material = SubResource("mat_orange")
-top_radius = 0.0
-bottom_radius = 0.13
-height = 0.28
 
 [sub_resource type="StandardMaterial3D" id="mat_spray"]
 transparency = 1
@@ -93,55 +39,7 @@ shape = SubResource("col_capsule")
 
 [node name="MeshPivot" type="Node3D" parent="." unique_id=299181377]
 
-[node name="Body" type="MeshInstance3D" parent="MeshPivot" unique_id=496188029]
-mesh = SubResource("mesh_body")
-
-[node name="Belly" type="MeshInstance3D" parent="MeshPivot" unique_id=1186717105]
-transform = Transform3D(1, 0, 0, 0, 1.1, 0, 0, 0, 0.5, 0, -0.05, -0.28)
-mesh = SubResource("mesh_belly")
-
-[node name="WingL" type="MeshInstance3D" parent="MeshPivot" unique_id=224957537]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.45, -0.02, 0)
-mesh = SubResource("mesh_wing")
-
-[node name="WingR" type="MeshInstance3D" parent="MeshPivot" unique_id=1887368958]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, -0.02, 0)
-mesh = SubResource("mesh_wing")
-
-[node name="FootL" type="MeshInstance3D" parent="MeshPivot" unique_id=1568066248]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.16, -0.72, -0.06)
-mesh = SubResource("mesh_foot")
-
-[node name="FootR" type="MeshInstance3D" parent="MeshPivot" unique_id=1524320261]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.16, -0.72, -0.06)
-mesh = SubResource("mesh_foot")
-
-[node name="Neck" type="Node3D" parent="MeshPivot" unique_id=295089836]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
-
-[node name="Head" type="MeshInstance3D" parent="MeshPivot/Neck" unique_id=808231135]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, 0)
-mesh = SubResource("mesh_head")
-
-[node name="EyeL" type="MeshInstance3D" parent="MeshPivot/Neck" unique_id=168928806]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.13, 0.22, -0.24)
-mesh = SubResource("mesh_eye")
-
-[node name="EyeR" type="MeshInstance3D" parent="MeshPivot/Neck" unique_id=1418097294]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.13, 0.22, -0.24)
-mesh = SubResource("mesh_eye")
-
-[node name="PupilL" type="MeshInstance3D" parent="MeshPivot/Neck" unique_id=232282370]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.14, 0.22, -0.3)
-mesh = SubResource("mesh_pupil")
-
-[node name="PupilR" type="MeshInstance3D" parent="MeshPivot/Neck" unique_id=249230568]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14, 0.22, -0.3)
-mesh = SubResource("mesh_pupil")
-
-[node name="Beak" type="MeshInstance3D" parent="MeshPivot/Neck" unique_id=2005720251]
-transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.08, -0.34)
-mesh = SubResource("mesh_beak")
+[node name="Model" parent="MeshPivot" instance=ExtResource("2_model")]
 
 [node name="GroundCast" type="RayCast3D" parent="." unique_id=274567365]
 target_position = Vector3(0, -1.05, 0)

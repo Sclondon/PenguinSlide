@@ -5,6 +5,8 @@ extends CanvasLayer
 
 const Courses := preload("res://scripts/courses.gd")
 const Penguin := preload("res://scripts/penguin.gd")
+const PenguinModel := preload("res://models/penguin/penguin.glb")
+const Look := preload("res://scripts/penguin_look.gd")
 const Hud := preload("res://scripts/hud.gd")
 
 const CODE_KEYS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -172,12 +174,43 @@ func _picker(text: String, step: Callable, enabled := true) -> HBoxContainer:
 	return _row([before, label, after])
 
 
-func _swatch(skin: String, size := 26.0) -> ColorRect:
-	var dot := ColorRect.new()
-	dot.color = Penguin.SKINS.get(skin, Color.WHITE)
-	dot.custom_minimum_size = Vector2(size, size)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	return dot
+## A button showing the player's penguin in its clothes. Press for the next outfit.
+func _penguin_button() -> Button:
+	var button := _button("", _cycle_skin, 190.0)
+	var frame := SubViewportContainer.new()
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.stretch = true
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(frame)
+	var view := SubViewport.new()
+	view.own_world_3d = true
+	view.transparent_bg = true
+	view.handle_input_locally = false
+	view.gui_disable_input = true
+	frame.add_child(view)
+	var model: Node3D = PenguinModel.instantiate()
+	Look.prepare(model)
+	Look.dress_model(model, main.skin)
+	model.rotation.y = PI + 0.5  # it faces -Z: turn it to the camera
+	view.add_child(model)
+	model.get_node("AnimationPlayer").play("stand")
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.7, 0.5, 0.0)
+	sun.light_energy = 0.9
+	view.add_child(sun)
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_CLEAR_COLOR
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.85, 0.9, 1.0)
+	environment.ambient_light_energy = 0.6
+	var holder := WorldEnvironment.new()
+	holder.environment = environment
+	view.add_child(holder)
+	var camera := Camera3D.new()
+	camera.position = Vector3(0.0, 0.3, 4.6)
+	camera.fov = 28.0
+	view.add_child(camera)
+	return button
 
 
 func _add(node: Control) -> Control:
@@ -251,11 +284,11 @@ func _course_line(id: String) -> String:
 
 func _build_title() -> void:
 	var name_button := _button(main.player_name, _open_keypad.bind("name"), 56.0)
-	var colour := _button("", _cycle_skin, 56.0, Penguin.SKINS.get(main.skin, Color.WHITE))
-	colour.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	colour.custom_minimum_size.x = 64
-	colour.tooltip_text = "Scarf colour"
-	_add(_row([colour, name_button]))
+	name_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var outfit := _penguin_button()
+	outfit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	outfit.custom_minimum_size.x = 170
+	_add(_row([outfit, name_button]))
 	_add(_picker(_course_line(main.course_id), _step_course))
 	if main.best_times.has(main.course_id):
 		_add(_label("Best " + Hud.clock_text(float(main.best_times[main.course_id])), 20, Color(0.75, 0.88, 1.0)))
@@ -314,7 +347,7 @@ func _build_lobby() -> void:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var entry := _row([_swatch(str(p["skin"])), label])
+		var entry := _row([label])
 		entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(entry)
 	_add(grid)
@@ -356,7 +389,7 @@ func _build_results() -> void:
 		who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var time := _label(Hud.clock_text(float(row["time"])) if float(row["time"]) >= 0.0 else "DNF", 24, color)
 		time.autowrap_mode = TextServer.AUTOWRAP_OFF
-		_add(_row([place, _swatch(str(row["skin"]), 22.0), who, time]))
+		_add(_row([place, who, time]))
 	var first: Control
 	if main.net.active():
 		if main.net.is_host:

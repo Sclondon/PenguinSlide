@@ -70,7 +70,7 @@ with a mouse, touch, or the arrows / d-pad and Enter / A. Upright phones get a t
 ## Layout
 
 Everything is built in code; `scenes/main.tscn` is just `scripts/main.gd`, and
-`scenes/Penguin.tscn` is the penguin's body and mesh.
+`scenes/Penguin.tscn` is the penguin's body and model.
 
 - `scripts/main.gd`: the screens and the loop (title, online, lobby, race, results).
 - `scripts/courses.gd`: **the courses as tables**: segments of [length, turn, slope], ramps. Start here to add one.
@@ -78,6 +78,11 @@ Everything is built in code; `scenes/main.tscn` is just `scripts/main.gd`, and
 - `scripts/race.gd`: one race: racers, places, countdown, checkpoints, finish, respawns, snowballs, results.
 - `scripts/penguin.gd`: the slide physics, the button and the speed rules.
 - `scripts/penguin_look.gd`: how a penguin looks, with `scenes/Penguin.tscn`; nothing else touches its meshes, so a new model only changes these two. The physics is driven by `controls.gd` (the player), `ai_brain.gd` (the computer) or reports from another machine.
+- `models/penguin/penguin.glb`: the penguin, its clips (`stand`, `slide`, `tuck`, `flip`; looped in
+  code; the sliding ones already lay it down) and its six pieces of clothing. Built by
+  `tools/build_penguin.py` (`tools/penguin.blend`). Every racer has the same body; the eight skin
+  ids (saved and sent online, so never renamed) each pick clothes from `OUTFITS` in
+  `penguin_look.gd`. `scenes/retired/` holds the old placeholder: kept, unused, not exported.
 - `scripts/net.gd`, `scripts/netsync.gd`: the room connection, and what the copies send each other.
 - `scripts/touch_pad.gd`: where the on-screen controls are and the fingers on them; it draws nothing. `scripts/hud.gd`: draws the race display and those controls (plain placeholders). `scripts/menus.gd`: every other screen.
 - `scripts/chase_cam.gd`, `scripts/world.gd`, `scripts/sfx.gd`, `scripts/mats.gd`: camera; sky, sea, clouds, icebergs; sound (synthesised, no audio files); materials.
@@ -128,12 +133,17 @@ If the packets in `netsync.gd`, the courses or the race rules change, bump its `
   classes the editor has scanned. Scripts `preload` each other instead.
 - Compatibility renderer: no depth texture, no screen texture, CPUParticles only.
 
+- A rival close behind is hidden, name and all, when it would cover the screen; nothing level
+  with you or ahead ever is. Of names that overlap only the nearest shows. The distances are
+  the `hide_*` exports and `tag_size` in `chase_cam.gd`. It is a plain hide, not see-through
+  materials, to keep phones quick.
+- The computer racers' finishing gaps vary a lot from race to race: `solo_test`'s 25 s limit
+  on the field's spread sometimes fails (2 of 17 runs of Glacier Gulch on normal).
+
 ## Not there yet
 
 - No music; sounds are synthesised beeps and hisses.
-- The penguins, the race display and the menus are placeholders, to be replaced from the
-  concept pictures. The three courses look alike, with no shortcuts.
-- The penguin has poses, not animation.
+- The race display, the menus and the watching crowd are placeholders. The three courses look alike, with no shortcuts.
 - Online: no rejoining after a page reload (a new page is a new player), no chat, no
   spectator camera for someone who joins mid-race (they wait in the lobby).
 - Nothing is sent to the arcade (no scores, no username from the site).

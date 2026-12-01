@@ -138,7 +138,7 @@ func _load_settings() -> void:
 		best_times = file.get_value("race", "best", {})
 	if Flags.value("name") != "":
 		player_name = Flags.value("name").substr(0, 12)
-	if not Penguin.SKINS.has(skin):
+	if not Penguin.SKIN_ORDER.has(skin):
 		skin = "classic"
 	if not Courses.COURSES.has(course_id):
 		course_id = "bunny"
