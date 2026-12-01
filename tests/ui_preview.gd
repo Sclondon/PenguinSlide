@@ -123,6 +123,11 @@ static func icon(name: String) -> Texture2D:
 	return load("res://models/items/icon_%s.png" % name)
 
 
+## The mackerel stands in until the jelly's own icon is there.
+static func jelly() -> Texture2D:
+	return icon("jelly" if ResourceLoader.exists("res://models/items/icon_jelly.png") else "mackerel")
+
+
 static func dress(model: Node3D, look: Dictionary) -> void:
 	var bones := model.get_node("penguin_rig/Skeleton3D")
 	for part: Node3D in bones.get_children():
@@ -176,7 +181,36 @@ static func racers(count := 8) -> Array:
 	return out
 
 
+## Every action button and item button in two rows, for the pictures.
+static func gallery() -> Control:
+	var out := Control.new()
+	out.set_anchors_preset(Control.PRESET_FULL_RECT)
+	out.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	out.resized.connect(func() -> void:
+		if out.get_child_count() > 0:
+			return
+		var actions := ["tuck", "jump", "dive", "trick", "wave"]
+		var u := out.size.x / 700.0
+		for k in 5:
+			var one: Control = load(FOLDER % "action_button").new()
+			one.u = u
+			one.size = Vector2(124, 124) * u
+			one.position = Vector2(10 + k * 139, 8) * u
+			out.add_child(one)
+			one.set_state(actions[k])
+		for k in ITEMS.size():
+			var one: Control = load(FOLDER % "item_button").new()
+			one.u = u
+			one.size = Vector2(84, 84) * u
+			one.position = Vector2(12 + k * 98.5, 146) * u
+			out.add_child(one)
+			one.set_item(icon(ITEMS[k]), 3 if ITEMS[k] == "sardines" else 0, 0.55 if ITEMS[k] == "shrimp" else 1.0))
+	return out
+
+
 static func make(what: String) -> Control:
+	if what == "gallery":
+		return gallery()
 	var bits := what.split(":")
 	var n := int(bits[1]) if bits.size() > 1 else 0
 	var screen: Control = load(FOLDER % bits[0]).new()
@@ -189,13 +223,15 @@ static func fill(screen: Control, what: String, n: int) -> void:
 		"race":
 			var sets: Array = [
 				{"place": 3, "lap": 2, "laps": 3, "action": "tuck", "item": icon("mackerel"), "link": ""},
-				{"place": 1, "lap": 1, "laps": 3, "action": "jump", "on_foot": true, "item": icon("sardines"), "uses": 3},
+				{"place": 1, "lap": 1, "laps": 3, "action": "jump", "on_foot": true, "item": icon("sardines"), "count": 3},
 				{"place": 8, "lap": 3, "laps": 3, "action": "dive", "on_foot": true, "item": icon("shrimp"), "ready": 0.55, "link": "lost"},
 				{"place": 5, "lap": 2, "laps": 3, "action": "trick", "item": icon("squid"), "link": "back"},
 				{"place": 2, "lap": 2, "laps": 3, "action": "wave", "item": icon("pufferfish"), "hold_now": true, "link": "wait"},
 				{"place": 4, "lap": 1, "laps": 1, "action": "tuck", "held": true, "item": null},
 				{"place": 12, "lap": 10, "laps": 10, "action": "jump", "item": icon("ice_crystal")},
 				{"place": 6, "lap": 3, "laps": 3, "action": "jump", "item": icon("snowball")},
+				{"place": 2, "lap": 2, "laps": 3, "action": "tuck", "item": jelly(), "count": 3, "out": true, "can_throw_ahead": true},
+				{"place": 2, "lap": 2, "laps": 3, "action": "jump", "item": jelly(), "count": 1, "out": true, "can_throw_ahead": true},
 			]
 			screen.show_race(sets[n % sets.size()])
 			screen.map.set_course(course())
@@ -204,18 +240,18 @@ static func fill(screen: Control, what: String, n: int) -> void:
 				screen.big.show_text("3")
 			elif n == 2:
 				screen.big.show_text("GO")
-			elif n == 3:
+			elif n == 3 or n == 9:
 				screen.set_swapped(true)
 			elif n == 5:
 				screen.finish(4)
-			elif n == 7:
+			if n in [7, 8, 9]:
 				# as if a thumb were steering down and to the left
 				var at: Vector2 = screen.steering.home + Vector2(20, -10) * screen.u
 				screen.steering.press(0, at)
 				screen.steering.drag(0, at + Vector2(-24, 34) * screen.u)
 		"title":
 			screen.stage.set_model(penguin(LOOKS[0], "stand"))
-			screen.set_player_name(NAMES[n % NAMES.size()])
+			screen.set_player_name(["Pebble", "", "Zoë Müller-Ø", "WWWWWWWWWWWWWWWWWWWWWWWW", "Пингвин"][n % 5])
 			screen.show_grand_prix(n == 1)
 		"wardrobe":
 			var now: Dictionary = {"kind": "ours", "colour": 1, "head": "hat", "body": "scarf"} if n == 0 else {"kind": "ours", "colour": 4, "head": "", "body": "cape"}
@@ -234,9 +270,8 @@ static func fill(screen: Control, what: String, n: int) -> void:
 			screen.set_rooms([rooms, null, []][n % 3])
 			screen.set_problem(["", "gone", "lost"][n % 3])
 		"keypad":
-			screen.open("code" if n == 0 else "name", "K7Q" if n == 0 else "WADDLESWORTH")
-			if n == 0:
-				screen._type("2")
+			screen.open("K7Q")
+			screen._type("2")
 		"lobby":
 			var players: Array = []
 			for k in 8:

@@ -8,7 +8,7 @@ extends SceneTree
 const Preview := preload("res://tests/ui_preview.gd")
 const Kit := preload("res://scripts/ui/kit.gd")
 const MENUS: Array[String] = ["title:1", "wardrobe:1", "course", "friends", "lobby", "lobby:1", "pause", "pause:1",
-	"results", "results:1", "keypad", "keypad:1", "grand_prix", "grand_prix:1", "dialog"]
+	"results", "results:1", "keypad", "grand_prix", "grand_prix:1", "dialog"]
 const SIZES: Array[Vector2i] = [Vector2i(390, 844), Vector2i(360, 640), Vector2i(844, 390), Vector2i(1152, 648)]
 
 var failed := 0
@@ -227,6 +227,29 @@ func _test_race() -> void:
 	screen.show_race({"item": null})
 	await frames()
 	check("race: no item, no button", not screen.item.visible)
+	heard = []
+	screen.show_race({"item": "res://models/items/not_made_yet.png"})
+	await frames()
+	await touch(0, item, true)
+	await touch(0, item, false)
+	check("race: an item whose picture is missing still works", screen.item.visible and names() == ["item_used"], str(heard))
+	screen.show_race({"item": "res://models/items/icon_squid.png", "count": 2})
+	await frames()
+	check("race: an icon can be given as its file", screen.item._picture != null and screen.item.count == 2)
+	heard = []
+	screen.show_race({"item": Preview.jelly(), "count": 3, "out": true, "can_throw_ahead": true})
+	await frames()
+	await touch(0, steer, true)
+	await move(0, steer + Vector2(0, -40) * u)
+	await touch(1, item, true)
+	await touch(1, item, false)
+	check("race: with jellies out, up is still only a push, and each tap is one use", names() == ["steered", "steered", "item_used"]
+			and (heard[1][1] as Vector2).is_equal_approx(Vector2(0, -1)) and screen.item.out and screen.steering.can_throw_ahead, str(heard))
+	await touch(0, steer, false)
+	screen.show_race({"item": "", "can_throw_ahead": false})
+	await frames()
+	check("race: the jelly mark goes away", not screen.steering.can_throw_ahead)
+	check("race: an empty name is no item", not screen.item.visible)
 
 	screen.set_swapped(true)
 	await frames()
@@ -250,7 +273,7 @@ func _test_race() -> void:
 	for size in SIZES:
 		for swapped: bool in [false, true]:
 			await resize(size)
-			screen.show_race({"item": Preview.icon("sardines"), "uses": 3})
+			screen.show_race({"item": Preview.icon("sardines"), "count": 3})
 			screen.set_swapped(swapped)
 			await frames()
 			_check_race_gaps("race %s%s" % [size, " swapped" if swapped else ""])
@@ -369,7 +392,7 @@ func _test_menu(what: String) -> void:
 
 ## Presses that only change the screen itself, or choose what's already chosen.
 func _quiet(what: String, button: BaseButton) -> bool:
-	return button.has_meta("quiet") or button.is_picked()
+	return button.has_meta("quiet") or (button.is_picked() and not (what.begins_with("wardrobe") and button.size.y > 70.0 * screen.u))
 
 
 func tap(part: Control) -> void:
@@ -396,7 +419,7 @@ func _test_details() -> void:
 	check("pause: the switch says which way it is now", heard == [["swap_changed", true], ["swap_changed", false]], str(heard))
 
 	await open("keypad")
-	screen.open("code", "")
+	screen.open()
 	await frames()
 	heard = []
 	for code: Key in [KEY_K, KEY_7, KEY_X, KEY_BACKSPACE, KEY_Q, KEY_2]:
@@ -410,10 +433,19 @@ func _test_details() -> void:
 	await key(KEY_ENTER)
 	check("keypad: a real keyboard types, and Enter is the tick", heard == [["done", "K7Q2"]], str(heard))
 
+	await open("title")
+	check("title: the name can't be pressed, or have the focus", screen.name_sign.mouse_filter == Control.MOUSE_FILTER_IGNORE
+			and screen.name_sign.focus_mode == Control.FOCUS_NONE and screen.name_sign.text == "Pebble")
+	heard = []
+	await tap(screen.name_sign)
+	screen.set_player_name("  ")
+	check("title: nobody signed in is a guest, and tapping the name does nothing", screen.name_sign.text == "Guest" and heard.is_empty(), str(heard))
+
 	await open("wardrobe")
 	var row: Array = screen._rows[1]["buttons"]
-	await tap(row[2]["button"])
-	await tap(row[2]["button"])
+	check("wardrobe: no empty places", row.size() == 3 and screen._rows[2]["buttons"].size() == 3)
+	await tap(row[1]["button"])
+	await tap(row[1]["button"])
 	check("wardrobe: putting goggles on, then taking them off", heard.size() == 2 and heard[0][1]["head"] == "goggles" and heard[1][1]["head"] == ""
 			and heard[0][1]["body"] == "scarf", str(heard))
 	var before: float = screen.stage.model.rotation.y

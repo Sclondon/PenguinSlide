@@ -90,5 +90,5 @@ func _draw() -> void:
 	var shade := Color.WHITE.lerp(Color(0.86, 0.82, 0.8), clampf(s, 0.0, 1.0))
 	Kit.piece(self, "action", Vector2.ZERO, u, shade)
 	Kit.snow_on(self, 2.0 * u, -50.0 * u, 92.0 * u, u)
-	Kit.piece(self, "i_" + state, Vector2(0.0, -1.0) * u, u * 1.08)
+	Kit.piece(self, "i_" + state, Vector2(0.0, -1.0) * u, u * 1.16)
 	_now.draw(self, Rect2(Vector2(-57, -56) * u, Vector2(114, 112) * u), u, "cord_pick", 10.0)

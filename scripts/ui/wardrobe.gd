@@ -1,16 +1,22 @@
 extends "res://scripts/ui/screen.gd"
-## The wardrobe: your penguin, large (drag to turn it), then its kind, colour, and what's on
-## its head and body. A bare peg is "nothing", and tapping what's on takes it off.
+## The wardrobe: your penguin outside its hut (drag to turn it), then its kind, its colour,
+## and three things for its head and three for its body. Tapping what it's wearing takes it
+## off, and tapping another swaps.
 ##
 ## set_kinds(["ours", ...]) and set_look({kind, colour, head, body}) say what's there.
 ## changed(look) gives the whole new look. The caller dresses stage.model to match.
+##
+## The hut is a picture with its own camera, the same as the stage's, so the penguin stands
+## in it whatever the screen's shape. It's only loaded while this screen shows.
 
 const Stage := preload("res://scripts/ui/stage.gd")
 
+const PICTURE := "res://textures/ui/wardrobe_%s.png"
+
 signal changed(look: Dictionary)
 
-const HEADS: Array[String] = ["", "hat", "goggles", "earmuffs"]
-const BODIES: Array[String] = ["", "scarf", "jumper", "cape"]
+const HEADS: Array[String] = ["hat", "goggles", "earmuffs"]
+const BODIES: Array[String] = ["scarf", "jumper", "cape"]
 
 var look := {"kind": "ours", "colour": 0, "head": "", "body": ""}
 var stage: Stage
@@ -20,11 +26,14 @@ var _kinds: Array = ["ours"]
 ## [{part, boards: String, buttons: [{value, button}]}]
 var _rows: Array = []
 var _turn_spot := Vector2.ZERO
+var _picture: Texture2D
+var _picture_name := ""
 
 
 func build() -> void:
 	stage = Stage.new()
 	stage.can_turn = true
+	stage.cosy = true
 	add_child(stage)
 	leave = back_button()
 	_make_rows()
@@ -49,10 +58,10 @@ func _make_rows() -> void:
 			entry["button"].queue_free()
 	_rows = []
 	if _kinds.size() > 1:
-		_add_row("kind", "rail_b", _kinds)
-	_add_row("colour", "rail_b" if _kinds.size() < 2 else "rail_a", [0, 1, 2, 3, 4])
-	_add_row("head", "rail_a" if _kinds.size() < 2 else "rail_b", HEADS)
-	_add_row("body", "rail_b" if _kinds.size() < 2 else "rail_a", BODIES)
+		_add_row("kind", "row_a", _kinds)
+	_add_row("colour", "row_b", [0, 1, 2, 3, 4])
+	_add_row("head", "rail_a", HEADS)
+	_add_row("body", "rail_b", BODIES)
 	first = _rows[0]["buttons"][0]["button"]
 	_mark(true)
 
@@ -62,7 +71,7 @@ func _add_row(part: String, board: String, values: Array) -> void:
 	for value: Variant in values:
 		var spot := button("", "", _press.bind(part, value))
 		spot.paint = _paint.bind(part, value)
-		spot.loop_room = -4.0
+		spot.loop_room = -3.0
 		made.append({"value": value, "button": spot})
 	_rows.append({"part": part, "board": board, "buttons": made, "box": Rect2()})
 
@@ -88,70 +97,88 @@ func _paint(on: UiButton, part: String, value: Variant) -> void:
 	if part == "kind":
 		Kit.face(on, {"kind": value, "colour": look["colour"]}, Vector2(0.0, 4.0 * u), side * 0.56)
 	elif part == "colour":
-		Kit.fit(on, "coat_%d" % int(value), Rect2(-side * 0.47, -side * 0.47, side * 0.94, side * 0.94))
+		Kit.fit(on, "coat_%d" % int(value), Rect2(-side * 0.6, -side * 0.6, side * 1.2, side * 1.2))
 	else:
-		var peg := side * 0.24
-		Kit.fit(on, "peg", Rect2(-peg * 0.5, -side * (0.16 if value == "" else 0.48), peg, peg * 1.1))
-		if value != "":
-			var room := side * (1.16 if value in ["scarf", "goggles"] else 0.98)
-			Kit.fit(on, "wear_" + str(value), Rect2(-room * 0.5, -room * 0.46, room, room))
+		Kit.fit(on, "wear_" + str(value), Rect2(-side * 0.5, -side * 0.5, side, side))
+
+
+func _tall(part: String, clothes: float) -> float:
+	return clothes if part in ["head", "body"] else 64.0
 
 
 func arrange() -> void:
-	var count := _rows.size()
-	var tall := 84.0
-	var gap := 4.0
-	var box: Rect2
+	var gap := 3.0
+	var clothes := 96.0 if whole.y < 720.0 else 112.0
+	var all := -gap
+	for row: Dictionary in _rows:
+		all += _tall(row["part"], clothes) + gap
 	if wide:
-		var across := minf(440.0, area.size.x * 0.56)
-		tall = minf(96.0, (area.size.y - gap * (count - 1)) / count)
-		var all := tall * count + gap * (count - 1)
-		box = Rect2(area.end.x - across, area.position.y + (area.size.y - all) * 0.5, across, all)
-		place(stage, 0, area.position.y, box.position.x, area.size.y)
-		_turn_spot = Vector2(box.position.x - 34.0, area.end.y - 40.0)
+		clothes = minf(122.0, clothes - (all - area.size.y) * 0.5)
+		all = -gap
+		for row: Dictionary in _rows:
+			all += _tall(row["part"], clothes) + gap
+	var across := minf(370.0, area.size.x * 0.52) if wide else area.size.x
+	var box := Rect2(area.end.x - across, area.end.y - all, across, all)
+	# where its feet are, and how many points a metre is there
+	var feet: Vector2
+	var metre: float
+	if wide:
+		box.position.y = area.position.y + (area.size.y - all) * 0.5
+		feet = Vector2((area.position.x + box.position.x) * 0.5, area.end.y - 10.0)
+		metre = minf((feet.y - area.position.y) / 2.06, (box.position.x - area.position.x) / 1.6)
+		_turn_spot = Vector2(box.position.x - 32.0, area.end.y - 30.0)
 	else:
-		if whole.y < 720.0:
-			tall = 80.0 if count > 3 else 84.0
-		elif count < 4:
-			tall = 98.0
-		var all := tall * count + gap * (count - 1)
-		box = Rect2(area.position.x, area.end.y - all, area.size.x, all)
-		place(stage, 0, area.position.y + 2.0, whole.x, box.position.y - area.position.y + 4.0)
-		_turn_spot = Vector2(area.end.x - 34.0, box.position.y - 44.0)
+		feet = Vector2(whole.x * 0.5, box.position.y - (34.0 if whole.y < 720.0 else 44.0))
+		metre = minf((feet.y - area.position.y + 4.0) / 2.06, whole.x / 2.08)
+		_turn_spot = Vector2(area.end.x - 30.0, feet.y - 18.0)
+	# always the hut's own frame (STAGE_HALF and STAGE_LOW in tools/build_ui.py)
+	place(stage, feet.x - metre, feet.y - metre * 2.06, metre * 2.0, metre * 2.16)
 	place(leave, area.position.x, area.position.y, 72, 60)
-	for n in count:
-		var row: Dictionary = _rows[n]
-		var y := box.position.y + n * (tall + gap)
+	var y := box.position.y
+	for row: Dictionary in _rows:
+		var tall := _tall(row["part"], clothes)
 		row["box"] = Rect2(box.position.x, y, box.size.x, tall)
 		var buttons: Array = row["buttons"]
-		var pad := 12.0
+		var pad := 14.0
 		var each := (box.size.x - pad * 2.0) / buttons.size()
+		var room := minf(each, tall * 1.2)
 		for k in buttons.size():
-			place(buttons[k]["button"], box.position.x + pad + each * k + maxf(0.0, (each - 96.0) * 0.5), y + 1.0, minf(each, 96.0), tall - 7.0)
+			place(buttons[k]["button"], box.position.x + pad + each * k + (each - room) * 0.5, y, room, tall - 3.0)
+		y += tall + gap
+	_load_picture()
 	queue_redraw()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and is_inside_tree():
+		_load_picture()
+
+
+func _load_picture() -> void:
+	var name_now := ("wide" if wide else "tall") if is_visible_in_tree() else ""
+	if name_now != _picture_name:
+		_picture_name = name_now
+		_picture = load(PICTURE % name_now) if name_now != "" else null
+
+
 func _draw() -> void:
-	_draw_wall()
+	if _picture == null or _rows.is_empty():
+		return
+	var scene: Array = Kit.Atlas.SCENES[_picture_name]
+	var metre := stage.metre()
+	var corner := stage.ground() + Vector2(scene[0], -scene[1]) * metre
+	draw_texture_rect(_picture, Rect2(corner, Vector2(scene[2], scene[3]) * metre), false)
+	if wide:
+		# a rack for the rails, since there's no wall behind them
+		var top: Rect2 = _rows[0]["box"]
+		var low: Rect2 = _rows[-1]["box"]
+		for x: float in [top.position.x + top.size.x * 0.12, top.position.x + top.size.x * 0.88]:
+			var long := (whole.y - top.position.y + 14.0) * u
+			draw_set_transform(Vector2(x, top.position.y - 8.0) * u, PI * 0.5)
+			Kit.board(self, "shelf", Rect2(0.0, -13.0 * u, long, 26.0 * u))
+		draw_set_transform(Vector2.ZERO)
 	for row: Dictionary in _rows:
 		var box: Rect2 = row["box"]
 		Kit.board(self, row["board"], Rect2(box.position * u, box.size * u))
-	if not _rows.is_empty():
-		var top: Rect2 = _rows[0]["box"]
-		Kit.snow_on(self, (top.position.x + top.size.x * 0.28) * u, (top.position.y + 5.0) * u, 170.0 * u, u)
-		Kit.snow_on(self, (top.end.x - 62.0) * u, (top.position.y + 5.0) * u, 108.0 * u, u)
 	var side := 44.0 * u
 	Kit.fit(self, "i_turn", Rect2(_turn_spot * u - Vector2.ONE * side * 0.5, Vector2.ONE * side))
-
-
-## Upright boards behind everything, each stretched along its grain.
-func _draw_wall() -> void:
-	var across := 64.0
-	var count := int(ceil(whole.x / across))
-	for k in count:
-		var name := "wall_a" if (k * 7 + k / 2) % 3 != 1 else "wall_b"
-		var p: Array = Kit.Atlas.PIECES[name]
-		var shade := 0.94 + 0.06 * sin(k * 2.3)
-		var step := whole.x / count
-		draw_texture_rect_region(Kit.PAGES[p[0]], Rect2(k * step * u, 0.0, step * u + 0.5, size.y),
-				Rect2(p[1], p[2], p[3], p[4]), Color(shade, shade, shade))

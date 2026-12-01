@@ -15,6 +15,12 @@ const Kit := preload("res://scripts/ui/kit.gd")
 ## Fits the model as it's dressed, instead of leaving room for a hat.
 @export var snug := false
 
+## Evening light with a lantern at the upper right, for the wardrobe.
+@export var cosy := false
+
+## It changed what it fits in.
+signal framed
+
 var u := 1.0
 var model: Node3D
 
@@ -24,6 +30,7 @@ var _camera: Camera3D
 var _turn := 0.0
 var _drag := false
 var _last := 0.0
+var _half := 1.0
 
 
 func _init() -> void:
@@ -48,11 +55,24 @@ func _ready() -> void:
 	sun.light_energy = 0.95
 	sun.light_color = Color(1.0, 0.96, 0.88)
 	_view.add_child(sun)
+	if cosy:
+		# the same lights as the hut's picture (tools/build_ui.py)
+		sun.look_at_from_position(Vector3(-1.9, 5.0, 3.0), Vector3.ZERO)
+		sun.light_color = Color(1.0, 0.84, 0.68)
+		for spot: Array in [[Vector3(1.05, 1.05, 0.25), 1.5, Color(1.0, 0.62, 0.28)], [Vector3(1.5, 1.8, 1.9), 0.7, Color(1.0, 0.74, 0.48)]]:
+			var lamp := OmniLight3D.new()
+			lamp.position = spot[0]
+			lamp.light_energy = spot[1]
+			lamp.light_color = spot[2]
+			lamp.omni_range = 4.0
+			_view.add_child(lamp)
 	var air := Environment.new()
 	air.background_mode = Environment.BG_CLEAR_COLOR
 	air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	air.ambient_light_color = Color(0.86, 0.92, 1.0)
-	air.ambient_light_energy = 0.62
+	air.ambient_light_energy = 0.5 if cosy else 0.62
+	if cosy:
+		air.ambient_light_color = Color(1.0, 0.92, 0.86)
 	var holder := WorldEnvironment.new()
 	holder.environment = air
 	_view.add_child(holder)
@@ -89,8 +109,19 @@ func _aim() -> void:
 	if size.y < 1.0:
 		return
 	# its feet are always at the bottom, whatever shape this is
-	var half := maxf((top - feet) * 0.5, 0.78 * size.y / size.x)
-	_camera.position = Vector3(0.0, feet + half, half / tan(deg_to_rad(12.0)))
+	_half = maxf((top - feet) * 0.5, 0.78 * size.y / size.x)
+	_camera.position = Vector3(0.0, feet + _half, _half / tan(deg_to_rad(12.0)))
+	framed.emit()
+
+
+## Canvas units for each metre, at the penguin.
+func metre() -> float:
+	return size.y / (_half * 2.0)
+
+
+## Where the ground under its feet is on the parent, in canvas units.
+func ground() -> Vector2:
+	return position + Vector2(size.x * 0.5, size.y - (-0.70 - feet) * metre())
 
 
 func turn(by: float) -> void:

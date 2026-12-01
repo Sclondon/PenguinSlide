@@ -5,7 +5,9 @@ saying where each one is.
     blender -b --factory-startup --python tools/build_ui.py -- [--only=a,b] [--penguin=x.glb] [--colours=folder]
 
 --only renders just those names again and keeps the other pictures from last time (in
-<temp>/fish_ui_pieces). Saves tools/ui.blend (every piece laid out in a row).
+<temp>/fish_ui_pieces). Saves tools/ui.blend
+(every piece laid out in a row), and draws the wardrobe hut as textures/ui/wardrobe_*.png.
+Add scene_tall or scene_wide to --only to draw just those.
 
 Sizes are in points: a phone screen is 375 wide, and S pixels are drawn for each point.
 A flat piece starts as signed distances (positive inside) on a grid, so shapes can be joined
@@ -202,6 +204,24 @@ scene.render.image_settings.color_mode = "RGBA"
 scene.view_settings.view_transform = "Standard"
 scene.render.resolution_percentage = 100
 scene.render.use_persistent_data = False
+# the dark edge round the posed penguins, inside as well as out, so a flipper shows on its body
+scene.render.line_thickness_mode = "ABSOLUTE"
+scene.render.line_thickness = 1.0
+inked = scene.view_layers[0].freestyle_settings
+while inked.linesets:
+    inked.linesets.remove(inked.linesets[0])
+ink_set = inked.linesets.new("outline")
+ink_set.select_silhouette = True
+ink_set.select_border = False
+ink_set.select_crease = False
+ink_set.select_external_contour = True
+inked_things = bpy.data.collections.new("inked")
+scene.collection.children.link(inked_things)
+ink_set.select_by_collection = True
+ink_set.collection = inked_things
+ink_set.linestyle.color = (.028, .016, .012)
+ink_set.linestyle.thickness = 4.0
+ink_set.linestyle.caps = "ROUND"
 
 world = bpy.data.worlds.new("soft")
 scene.world = world
@@ -389,28 +409,6 @@ def carve(P, layers, thick=3.4, bevel=2.4, rim=1.15, seed=3, catch=True, grain=T
         floor(X.max(), Y.max())
 
 
-def figure(P, beak_open=False, flipper=-.5, feet=True, back_flipper=None):
-    """A little painted penguin from the side, facing right, in a 100 x 100 box."""
-    body = blend(ell(P, 50, 41, 25, 33), ell(P, 51, 72, 19, 19), 8)
-    tail = poly(P, [(30, 22), (14, 10), (38, 12)])
-    layers = []
-    if feet:
-        layers.append((join(ell(P, 57, 7, 14, 6.5), ell(P, 45, 7, 10, 6)), BEAK, 0))
-    layers.append((poly(P, curve([(66, 78), (74, 77), (90, 69), (74, 64), (64, 64)], 3, True)), BEAK, 0))
-    layers.append((join(body, tail), INK, .4))
-    front = np.minimum(blend(ell(P, 64, 40, 20, 29), ell(P, 63, 68, 12, 13), 5), body - 2.6)
-    layers.append((front, PALE, .9))
-    layers.append((ell(P, 61, 73, 2.9, 3.9), INK, 1.2))
-    c, s = math.sin(flipper), -math.cos(flipper)
-    layers.append((line(P, [(45, 55), (45 + 30 * c, 55 + 30 * s)], 15, 8), INK * 1.35, 2.0))
-    return layers
-
-
-def moved(P, x, y, scale, turn, **kw):
-    """A figure put somewhere else; its distances are in points again."""
-    return [(d * scale, paint, lift) for d, paint, lift in figure(placed(P, x, y, scale, turn), **kw)]
-
-
 # Our own letters and numbers, cut with flat-ended strokes. Each is its width and a drawing in
 # a box 100 tall.
 W = 25
@@ -462,6 +460,7 @@ def ampersand(P):
 # ---------------------------------------------------------------- the pieces
 
 PIECES = {}
+CAMERAS = {}         # pieces that need their own camera
 
 
 def piece(name, w, h, scale=S):
@@ -543,6 +542,24 @@ def mark_brake():
 def mark_down():
     P = grid(34, 24)
     carve(P, [(line(P, [(7, 16), (17, 7), (27, 16)], 6.5), PALE, 0)], thick=2.4)
+
+
+@piece("mark_throw", 48, 42)
+def mark_throw():
+    """A curved arrow flying off the item: a tap throws one."""
+    P = grid(48, 42, .3)
+    bend = curve([(7, 8), (9, 22), (19, 31), (30, 28)], 5)
+    carve(P, [(join(line(P, bend, 6, 7.5), poly(P, [(24, 39), (43, 23), (25, 15)])), PALE, 0)], rim=1.5)
+
+
+@piece("mark_jelly", 34, 36)
+def mark_jelly():
+    """Cut into the top of the steering while pushing up throws a jelly ahead."""
+    P = grid(34, 36, .3)
+    bell = np.minimum(ell(P, 17, 18, 13, 14.5), P[1] - 16)
+    arms = join(*[line(P, curve([(x, 17), (x + 1.6, 12), (x - 1.2, 7), (x + .6, 3.5)], 4), 3.0, 2.2) for x in (8, 14, 20, 26)])
+    spots = join(ell(P, 13, 24, 2.2, 2.8), ell(P, 21, 24, 2.2, 2.8))
+    carve(P, [(arms, PALE, 0), (bell, rgb("bcdcea"), .6), (spots, PALE, 1.0)], thick=2.6, bevel=2.0, rim=1.4)
 
 
 # Menus
@@ -798,56 +815,6 @@ def symbol(name, draw, size=48, **kw):
     PIECES["i_" + name] = (size, size, S, make)
 
 
-def tuck(P):
-    body = moved(P, 58, 55, .66, -.62, flipper=.12, feet=False)
-    lines = join(line(P, [(6, 40), (24, 49)], 7), line(P, [(8, 19), (33, 32)], 7), line(P, [(32, 9), (48, 18)], 7))
-    return [(lines, PALE, 0)] + moved_flat(P, 54, 53, .88, -.9)
-
-
-def moved_flat(P, x, y, scale, turn):
-    """Stretched out, flippers back: the tucked penguin."""
-    Q = placed(P, x, y, scale, turn)
-    body = blend(ell(Q, 50, 40, 17, 34), ell(Q, 50, 73, 14, 15), 8)
-    feet = join(line(Q, [(45, 12), (42, -4)], 9, 12), line(Q, [(55, 12), (58, -4)], 9, 12))
-    beak = poly(Q, [(42, 84), (51, 103), (60, 83)])
-    belly = np.minimum(blend(ell(Q, 60, 38, 13, 27), ell(Q, 58, 71, 9, 10), 5), body - 2.4)
-    out = [(feet, BEAK, 0), (beak, BEAK, 0), (body, INK, .4), (belly, PALE, .9), (ell(Q, 56, 76, 2.7, 3.4), INK, 1.2),
-           (line(Q, [(43, 58), (33, 26)], 11, 7), INK * 1.35, 2)]
-    return [(d * scale, p, l) for d, p, l in out]
-
-
-def jump(P):
-    arrow = join(line(P, [(22, 4), (50, 22), (78, 4)], 11))
-    Q = placed(P, 50, 66, .68, 0)
-    up = [(line(Q, [(66, 56), (92, 88)], 14, 9), INK * 1.35, 0)]
-    body = figure(Q, flipper=3.75)
-    return [(arrow, PALE, 0)] + [(d * .68, p, l) for d, p, l in up + body]
-
-
-def dive(P):
-    ice = line(P, [(8, 10), (92, 10)], 9)
-    marks = join(line(P, [(12, 74), (24, 62)], 7), line(P, [(16, 94), (40, 72)], 7))
-    return [(ice, PALE, 0), (marks, PALE, 0)] + moved_flat(P, 58, 55, .78, -2.2)
-
-
-def trick(P):
-    a = [(50 + 41 * math.cos(t), 50 + 41 * math.sin(t)) for t in np.linspace(-2.35, 2.2, 22)]
-    end = a[-1]
-    head = poly(P, [(end[0] - 16, end[1] - 6), (end[0] + 12, end[1] - 17), (end[0] + 9, end[1] + 15)])
-    head2 = poly(P, [(6, 62), (36, 66), (20, 94)])
-    ring_ = join(line(P, a, 9), head2)
-    return [(ring_, PALE, 0)] + moved(P, 50, 48, .56, math.pi - .5, flipper=.9)
-
-
-def wave(P):
-    hill = [(x, 32 + 12 * math.sin(x * .098 + .6)) for x in np.linspace(5, 95, 30)]
-    low = [(x, y - 17) for x, y in hill]
-    return [(line(P, hill, 8.5), PALE, 0), (line(P, low, 8.5), PALE, 0)] + moved_flat(P, 55, 72, .64, -2.1)
-
-
-for label, draw_it in (("tuck", tuck), ("jump", jump), ("dive", dive), ("trick", trick), ("wave", wave)):
-    symbol(label, draw_it, 84, thick=3.6, bevel=2.8, rim=1.5)
-
 one = lambda d, paint=PALE: [(d, paint, 0)]
 arc = lambda cx, cy, r, a, b, n=18: [(cx + r * math.cos(t), cy + r * math.sin(t)) for t in np.linspace(a, b, n)]
 
@@ -868,12 +835,6 @@ def jumper(P):
     neck = cut(P, [(34, 88), (66, 88)], 13)
     stripe = np.minimum(join(line(P, [(26, 46), (34, 54), (42, 46), (50, 54), (58, 46), (66, 54), (74, 46)], 5)), body - 1)
     return [(arms, CORAL * .95, 0), (body, CORAL, .5), (neck, PALE, 1), (stripe, PALE, .9), (cut(P, [(27, 16), (73, 16)], 9), PALE, 1)]
-
-
-def friends(P):
-    a = [(d * .66, p, l) for d, p, l in figure(placed(P, 70, 42, .66, -.05))]
-    b = [(d * .8, p, l + 3) for d, p, l in figure(placed(P, 33, 50, .8, .05))]
-    return a + b
 
 
 def igloo(P):
@@ -972,22 +933,10 @@ def flag(P):
     return [(cut(P, [(20, 98), (16, 3)], 10), MUSTARD, 0), (cloth, PALE, .3), (np.minimum(cells, cloth - 1), INK, .6)]
 
 
-def quick(P):
-    lines = join(line(P, [(3, 74), (30, 74)], 7), line(P, [(3, 52), (20, 52)], 7))
-    ice = line(P, [(8, 12), (94, 12)], 9)
-    return [(lines, PALE, 0), (ice, PALE, 0)] + moved_flat(P, 58, 50, .72, -1.62)
-
-
 def make_room(P):
     base = [(d * .84, p, l) for d, p, l in igloo(placed(P, 42, 42, .84))]
     return base + [(join(cut(P, [(78, 51), (78, 99)], 19), cut(P, [(54, 75), (102, 75)], 19)), DARK, 1.0),
                    (join(cut(P, [(78, 56), (78, 94)], 13), cut(P, [(59, 75), (97, 75)], 13)), MUSTARD, 3)]
-
-
-def pencil(P):
-    body = cut(P, [(30, 30), (74, 74)], 26)
-    tip = poly(P, [(39, 21), (21, 39), (8, 8)])
-    return [(tip, PALE, 0), (body, MUSTARD, 0), (cut(P, [(72, 72), (90, 90)], 26), CORAL, .3), (poly(P, [(19, 14), (14, 19), (8, 8)]), INK, .6)]
 
 
 symbol("pause", lambda P: one(join(cut(P, [(32, 86), (30, 14)], 22), cut(P, [(69, 88), (70, 15)], 22))))
@@ -997,12 +946,9 @@ symbol("next", lambda P: one(poly(P, curve([(30, 90), (46, 92), (84, 52), (84, 4
 symbol("again", lambda P: one(again(P)))
 symbol("turn", lambda P: one(both_ways(P)))
 symbol("jumper", jumper, 60)
-symbol("friends", friends, 60)
 symbol("cup", cup)
-symbol("pencil", pencil)
 symbol("fish", small_fish)
 symbol("clock", clock)
-symbol("quick", quick, 60)
 symbol("make", make_room, 60)
 symbol("key", lambda P: one(key_(P), MUSTARD), 60)
 symbol("home", igloo)
@@ -1057,37 +1003,73 @@ def trophy():
 COLOURS = ["", "penguin_blue_1", "penguin_blue_2", "penguin_green_1", "penguin_teal_1"]
 HEADS, BODIES = ["hat", "goggles", "earmuffs"], ["scarf", "jumper", "cape"]
 KINDS = {"ours": PENGUIN}       # add the other kinds' models here when they are ready
-HEAD_SIZE, COAT_SIZE, CLOTHES_SIZE = 44, 56, 62
+HEAD_SIZE, COAT_SIZE, CLOTHES_SIZE = 44, 64, 96
 COLOUR_PATH = next((a[10:] for a in ARGS if a.startswith("--colours=")), os.path.join(ROOT, "models", "penguin"))
 loaded = {}
 
 
-def penguin(kind):
-    if kind in loaded:
-        return loaded[kind]
-    before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=KINDS[kind])
-    rig = next(o for o in set(bpy.data.objects) - before if o.type == "ARMATURE")
-    stand = next((a for a in bpy.data.actions if a.name.startswith("stand")), None)
-    if rig.animation_data:
-        for strip in rig.animation_data.nla_tracks:
-            strip.mute = True
-        rig.animation_data.action = stand
-    scene.frame_set(1)
-    things = {o.name.split(".")[0]: o for o in set(bpy.data.objects) - before if o.type == "MESH" and o.parent == rig}
-    deps = bpy.context.evaluated_depsgraph_get()
-    still = {}
-    for name, thing in things.items():
-        mesh = bpy.data.meshes.new_from_object(thing.evaluated_get(deps))
-        mesh.transform(thing.matrix_world)
-        copy = bpy.data.objects.new(name, mesh)
-        still[name] = copy
-    for o in set(bpy.data.objects) - before - set(still.values()):
-        if o.name in scene.collection.all_objects:
+def penguin(kind, clip="stand", part=0.0):
+    """The penguin's meshes, posed by one of its own clips, `part` of the way through."""
+    if kind not in loaded:
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=KINDS[kind])
+        new = set(bpy.data.objects) - before
+        rig = next(o for o in new if o.type == "ARMATURE")
+        for track_ in rig.animation_data.nla_tracks if rig.animation_data else []:
+            track_.mute = True
+        things = {o.name.split(".")[0]: o for o in new if o.type == "MESH" and o.parent == rig}
+        for o in new:
             o.hide_render = True
-    loaded[kind] = still
-    print("penguin parts:", list(still), [round(v, 3) for v in still["penguin"].dimensions])
-    return still
+        loaded[kind] = {"rig": rig, "things": things}
+        print("penguin parts:", list(things), "clips:", sorted(a.name for a in bpy.data.actions))
+    poses = loaded[kind]
+    key = (clip, part)
+    if key not in poses:
+        poses["rig"].animation_data.action = next(a for a in bpy.data.actions if a.name == clip or a.name.startswith(clip + "_penguin"))
+        first, last = poses["rig"].animation_data.action.frame_range
+        frame = first + (last - first) * part
+        scene.frame_set(int(frame), subframe=frame - int(frame))
+        deps = bpy.context.evaluated_depsgraph_get()
+        poses[key] = {}
+        for name, thing in poses["things"].items():
+            mesh = bpy.data.meshes.new_from_object(thing.evaluated_get(deps))
+            mesh.transform(thing.matrix_world)
+            poses[key][name] = bpy.data.objects.new(name, mesh)
+    return poses[key]
+
+
+def posed(clip, part, x, y, size, yaw=0.0, pitch=0.0, roll=0.0, colour=1, squash=.55, lift=2.0):
+    """The real penguin as a raised figure: seen from its right side, facing right, then turned
+    (yaw towards us, pitch to see its back, roll as a drawing). `size` is its longest side."""
+    body = bpy.data.objects.new("figure", penguin("ours", clip, part)["penguin"].data)
+    inked_things.objects.link(body)
+    colour_of(body, colour)
+    side = Matrix(((0, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 0), (0, 0, 0, 1)))
+    turn = Matrix.Rotation(roll, 4, "Z") @ Matrix.Rotation(pitch, 4, "X") @ side @ Matrix.Rotation(-yaw, 4, "Z")
+    at = np.array([tuple(turn @ v.co) for v in body.data.vertices])
+    low, high = at.min(0), at.max(0)
+    k = size / max(high[0] - low[0], high[1] - low[1])
+    middle = (low + high) / 2
+    body.matrix_world = (Matrix.Translation((x, y, lift)) @ Matrix.Diagonal((k, k, k * squash, 1))
+                         @ Matrix.Translation((-middle[0], -middle[1], -low[2])) @ turn)
+    body["outline"] = True
+    return body
+
+
+def pose_symbol(name, size, lines, *figures):
+    """Real penguins with a few carved lines. figures are the arguments for posed()."""
+    def make():
+        P = grid(size, size, .4)
+        k = size * .92 / 100
+        Q = ((P[0] - size / 2) / k + 50, (P[1] - size / 2) / k + 50)
+        layers = [(d * k, paint, lift) for d, paint, lift in lines(Q)] if lines else []
+        if layers:
+            carve(P, layers, thick=3.2, bevel=2.5, rim=1.5, seed=len(name))
+        else:
+            floor(size, size)
+        for clip, part, x, y, big, extra in figures:
+            posed(clip, part, size / 2 + (x - 50) * k, size / 2 + (y - 50) * k, big * k, **extra)
+    PIECES["i_" + name] = (size, size, S, make)
 
 
 def facing(points_to_scene, *things):
@@ -1147,30 +1129,157 @@ def make_worn(kind, part):
     return make
 
 
+def body_colour(index):
+    """The colour on the penguin's back, taken from its own picture."""
+    mesh = penguin("ours")["penguin"].data
+    picture = next(n for n in mesh.materials[0].node_tree.nodes if n.type == "TEX_IMAGE").image
+    if COLOURS[index]:
+        picture = bpy.data.images.load(os.path.join(COLOUR_PATH, COLOURS[index] + ".png"), check_existing=True)
+    w, h = picture.size
+    pixels = np.empty(w * h * 4, np.float32)
+    picture.pixels.foreach_get(pixels)
+    pixels = pixels.reshape(h, w, 4)
+    layer = mesh.uv_layers.active.data
+    found = []
+    for face in mesh.polygons:
+        if face.normal.y < -.75 and .0 < face.center.z < .6:
+            u, v = np.mean([tuple(layer[k].uv) for k in face.loop_indices], 0)
+            found.append(pixels[int(v * h) % h, int(u * w) % w, :3])
+    return np.median(np.array(found), 0)
+
+
+def daub():
+    m = painted("daub", .34)
+    next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Specular IOR Level"].default_value = .5
+    return m
+
+
 def make_coat(index):
-    """A body colour: the real penguin from behind."""
+    """A thick daub of one body colour."""
     def make():
-        parts = penguin("ours")
-        zs = [v.co.z for v in parts["penguin"].data.vertices]
-        tall = max(zs) - min(zs)
-        body = facing((COAT_SIZE * .92 / tall, (0, 0, (max(zs) + min(zs)) / 2), math.pi - .55), parts["penguin"])
-        colour_of(body[0], index)
-        put(body, COAT_SIZE, COAT_SIZE)
+        size = COAT_SIZE
+        P = grid(size, size, .28)
+        X, Y = P
+        q = size / 60
+        shapes = [
+            [(27, 33, 20, 16, .3), (41, 25, 13, 11, -.5), (16, 21, 9, 8, 0)],
+            [(31, 28, 23, 13, -.25), (22, 40, 12, 10, .4), (46, 36, 9, 10, .2)],
+            [(29, 30, 15, 22, .35), (41, 38, 13, 10, .6), (18, 17, 9, 9, 0)],
+            [(24, 36, 17, 14, -.5), (37, 25, 17, 12, .5), (48, 40, 7, 8, 0)],
+            [(34, 34, 19, 15, .6), (20, 26, 14, 12, -.3), (38, 14, 8, 7, .2)]]
+        d = np.full(X.shape, -99.0)
+        for cx, cy, rx, ry, turn in shapes[index]:
+            d = blend(d, ell(P, cx * q, cy * q, rx * q, ry * q, turn), 5)
+        d = d + 1.6 * (noise(X * .12, Y * .12, 90 + index) - .5)
+        # brush marks, going round a little
+        way = [.5, -.4, 1.1, .2, -.8][index]
+        along, across = X * math.cos(way) + Y * math.sin(way), -X * math.sin(way) + Y * math.cos(way)
+        across = across + 3 * np.sin(along * .07 + index)
+        marks = noise(along * .035, across * .42, 95 + index)
+        puff = np.sqrt(np.clip(1 - (1 - np.clip(d / 11, 0, 1)) ** 2, 0, 1))
+        for _ in range(90):
+            # the shapes meet in creases
+            puff = np.where(d > 1.5, (np.roll(puff, 2, 0) + np.roll(puff, -2, 0) + np.roll(puff, 2, 1) + np.roll(puff, -2, 1)) / 4, puff)
+        z = 10 * puff + 2.0 * marks * smooth(2, 9, d)
+        colour = body_colour(index)
+        relief(P, d, z, full(P, colour), daub())
+        # a second light, so it comes out as bright as its own colour
+        light("SUN", (0, 0, 60), 1.5, (1, .98, .94), .2, (12, -10, 0))
+        print("colour", index, [int(v * 255) for v in colour])
+        floor(size, size)
     return make
+
+
+# how each hangs: turned round, tipped to look down into it, and where its peg is (parts of the
+# picture), with the peg behind (False) or in front (True)
+HANG = {"hat": (.0, .25, .5, .93, False), "goggles": (0, .95, .5, .93, True), "earmuffs": (.0, .12, .5, .80, True),
+        "scarf": (-.38, .22, .5, .90, True), "jumper": (.0, .55, .5, .86, True), "cape": (.0, .02, .5, .95, False)}
+
+
+def clear_lens(thing):
+    """The lenses show the face behind them. Off the face, they're one plain colour."""
+    mesh = thing.data.copy()
+    thing.data = mesh
+    material = mesh.materials[0].copy()
+    mesh.materials[0] = material
+    node = next(n for n in material.node_tree.nodes if n.type == "TEX_IMAGE")
+    picture = node.image
+    w, h = picture.size
+    pixels = np.empty(w * h * 4, np.float32)
+    picture.pixels.foreach_get(pixels)
+    pixels = pixels.reshape(h, w, 4)
+    uv = np.array([tuple(k.uv) for k in mesh.uv_layers.active.data])
+    x0, y0 = np.floor(uv.min(0) * (w, h)).astype(int)
+    x1, y1 = np.ceil(uv.max(0) * (w, h)).astype(int)
+    own = pixels[y0:y1, x0:x1, :3]
+    # the frame and strap are strong orange; everything else in there is lens
+    # the face and eyes are the only dark things in it that aren't the strap's strong orange
+    face_ = (own[..., 0] < .93) & (own[..., 2] > .09)
+    own[face_] = rgb("f8a552")
+    copy = bpy.data.images.new("goggles", w, h)
+    copy.pixels.foreach_set(pixels.ravel())
+    copy.pack()
+    node.image = copy
 
 
 def make_clothes(part):
     def make():
-        thing = penguin("ours")[part]
-        box = np.array([tuple(v.co) for v in thing.data.vertices])
-        low, high = box.min(0), box.max(0)
-        middle = tuple((low + high) / 2)
-        turn = .55 if part == "cape" else .38
-        wide = (high[0] - low[0]) * math.cos(.4) + (high[1] - low[1]) * math.sin(.4)
-        scale = CLOTHES_SIZE * .9 / max(wide, high[2] - low[2])
-        put(facing((scale, middle, turn), thing), CLOTHES_SIZE, CLOTHES_SIZE)
+        size = CLOTHES_SIZE
+        turn, tip, px, py, in_front = HANG[part]
+        thing = bpy.data.objects.new(part, penguin("ours")[part].data)
+        scene.collection.objects.link(thing)
+        if part == "goggles":
+            clear_lens(thing)
+        # from in front, with z up the picture
+        look = Matrix.Rotation(tip, 4, "X") @ Matrix.Rotation(-math.pi / 2, 4, "X") @ Matrix.Rotation(math.pi + turn, 4, "Z")
+        at = np.array([tuple(look @ v.co) for v in thing.data.vertices])
+        low, high = at.min(0), at.max(0)
+        k = size * .90 / max(high[0] - low[0], (high[1] - low[1]) * 1.08)
+        middle = (low + high) / 2
+        # in the middle, with room for its peg
+        tall = (high[1] - low[1]) * k
+        head = min(size * .955, size * .53 + tall / 2)
+        if not in_front:
+            head = min(size * .90, head)
+        shift = Vector((size / 2 - middle[0] * k, head - high[1] * k, 2 - low[2] * k * .36))
+        thing.matrix_world = Matrix.Translation(shift) @ Matrix.Diagonal((k, k, k * .36, 1)) @ look
+        P = grid(size, size, .4)
+        x, y = size * px, head - tall * (1 - py) if in_front else head + 1
+        w = 5.4
+        d = poly(P, [(x - w, y - w), (x - w * .9, y + w), (x - 1, y + w * 1.25), (x + w, y + w * .85), (x + w * .95, y - w * .9), (x + 1, y - w * 1.2)])
+        grains = noise(P[0] * .5, P[1] * 1.6, 6)
+        t = np.clip(d / 2.4, 0, 1)
+        deep = (high[2] - low[2]) * k * .36
+        top = deep * .52 + 5 if in_front else 1
+        relief(P, d, top + 4 * (1 - (1 - t) ** 2) - grains * .5, WOOD[None, None] * (1.0 - .2 * grains[..., None]), name="peg")
+        floor(size, size)
     return make
 
+
+# ---- symbols with the real penguin in them: (clip, part of it, x, y, size, turns), in a 100 box
+
+def speed_lines(*spots):
+    return lambda P: [(join(*[line(P, [(x0, y), (x1, y)], 7) for x0, x1, y in spots]), PALE, 0)]
+
+
+pose_symbol("tuck", 84, speed_lines((2, 17, 66), (0, 12, 48), (3, 16, 30)),
+            ("tuck", .25, 59, 49, 80, dict(yaw=.55, pitch=.12, roll=.0)))
+pose_symbol("jump", 84, lambda P: [(join(line(P, [(22, 3), (50, 19), (78, 3)], 10)), PALE, 0)],
+            ("cheer_stand", .5, 50, 65, 70, dict(yaw=1.15, pitch=.0)))
+pose_symbol("dive", 84, lambda P: [(line(P, [(6, 5), (94, 5)], 9), PALE, 0), (join(line(P, [(6, 76), (20, 88)], 7), line(P, [(2, 54), (12, 63)], 7)), PALE, 0)],
+            ("slide", .25, 57, 54, 84, dict(yaw=.95, pitch=.50, roll=-.72)))
+pose_symbol("trick", 84, lambda P: [(join(spin_arrow(P, 50, 50, 43, 2.5, -.2, 8, 11), spin_arrow(P, 50, 50, 43, -.65, -3.35, 8, 11)), PALE, 0)],
+            ("trick_2", .75, 50, 50, 68, dict(yaw=.0, pitch=.0)))
+
+
+def waves(P):
+    hill = [(x, 31 + 11 * math.sin(x * .098 + .6)) for x in np.linspace(4, 96, 30)]
+    return [(line(P, hill, 9), PALE, 0), (line(P, [(x, y - 18) for x, y in hill], 9), PALE, 0)]
+
+
+pose_symbol("wave", 84, waves, ("tuck", .25, 51, 72, 64, dict(yaw=.55, pitch=.12, roll=-.26)))
+pose_symbol("friends", 72, None, ("stand", 0, 32, 50, 72, dict(yaw=1.95, colour=0)), ("stand", 0, 68, 50, 72, dict(yaw=1.2, colour=2, lift=4.0)))
+pose_symbol("quick", 72, speed_lines((0, 18, 74), (0, 12, 54), (0, 16, 34)), ("walk", .25, 57, 50, 88, dict(yaw=.75)))
 
 for kind_name in KINDS:
     for number in range(len(COLOURS)):
@@ -1183,8 +1292,501 @@ for part_name in HEADS + BODIES:
     PIECES["wear_" + part_name] = (CLOTHES_SIZE, CLOTHES_SIZE, S, make_clothes(part_name))
 
 
-# ---------------------------------------------------------------- render and pack
+# ---------------------------------------------------------------- places to stand: the wardrobe hut and the title's ledge
+#
+# Metres, x to the right, y away from us, z up, with the penguin's feet at zero. The camera is
+# the same as stage.gd's, so the game's penguin stands in the picture.
 
+FEET = -.7                  # the model's own height for the ground
+STAGE_HALF = 1.08           # half of what stage.gd fits in (its top and feet)
+STAGE_LOW = -.10            # the bottom of that, under the feet
+STAGE_TURN = .32
+EYE = STAGE_LOW + STAGE_HALF
+AWAY = STAGE_HALF / math.tan(math.radians(12))
+# left, top, width, height (metres, at the penguin) and pixels for each metre
+SCENES = {"tall": (-1.5, 2.65, 3.0, 5.9, 345), "wide": (-1.55, 2.5, 6.0, 2.9, 340)}
+
+
+def hewn(light=1.0, red=0.0, name="hewn"):
+    """Warm, unpainted wood, with the grain along each piece's own x."""
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    n, link = m.node_tree.nodes, m.node_tree.links.new
+    shade = next(k for k in n if k.type == "BSDF_PRINCIPLED")
+    shade.inputs["Roughness"].default_value = .72
+    where, info = n.new("ShaderNodeTexCoord"), n.new("ShaderNodeObjectInfo")
+    shift = n.new("ShaderNodeVectorMath")
+    shift.operation = "MULTIPLY_ADD"
+    shift.inputs[1].default_value = (1.1, 11, 11)
+    link(where.outputs["Object"], shift.inputs[0])
+    far = n.new("ShaderNodeMath")
+    far.operation = "MULTIPLY"
+    far.inputs[1].default_value = 37.0
+    link(info.outputs["Random"], far.inputs[0])
+    link(far.outputs[0], shift.inputs[2])
+    broad, fine = n.new("ShaderNodeTexNoise"), n.new("ShaderNodeTexNoise")
+    broad.inputs["Scale"].default_value, broad.inputs["Detail"].default_value, broad.inputs["Distortion"].default_value = 1.5, 3, .9
+    fine.inputs["Scale"].default_value, fine.inputs["Detail"].default_value = 6.5, 4
+    for tex in (broad, fine):
+        link(shift.outputs[0], tex.inputs["Vector"])
+    ramp = n.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[1].position = .30, .72
+    low, high = rgb("6a3618"), rgb("cb803f")
+    for k, c in ((0, low), (1, high)):
+        ramp.color_ramp.elements[k].color = (*to_linear(np.clip(c * light + np.array([red, 0, 0]), 0, 1)), 1)
+    mix = n.new("ShaderNodeMath")
+    mix.operation = "MULTIPLY_ADD"
+    mix.inputs[1].default_value = .45
+    link(fine.outputs["Fac"], mix.inputs[0])
+    half = n.new("ShaderNodeMath")
+    half.operation = "MULTIPLY"
+    half.inputs[1].default_value = .58
+    link(broad.outputs["Fac"], half.inputs[0])
+    link(half.outputs[0], mix.inputs[2])
+    link(mix.outputs[0], ramp.inputs["Fac"])
+    link(ramp.outputs["Color"], shade.inputs["Base Color"])
+    bump = n.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = .7, .012
+    link(mix.outputs[0], bump.inputs["Height"])
+    link(bump.outputs["Normal"], shade.inputs["Normal"])
+    return m
+
+
+def plain(name, colour, rough=.6, metal=0.0, shine=0.0):
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    shade = next(k for k in m.node_tree.nodes if k.type == "BSDF_PRINCIPLED")
+    shade.inputs["Base Color"].default_value = (*to_linear(colour), 1)
+    shade.inputs["Roughness"].default_value = rough
+    shade.inputs["Metallic"].default_value = metal
+    if shine:
+        shade.inputs["Emission Color"].default_value = (*to_linear(colour), 1)
+        shade.inputs["Emission Strength"].default_value = shine
+    return m
+
+
+def loft(name, rings, material, caps=True):
+    """A closed skin through rings of points, all the same length."""
+    verts = [tuple(p) for ring_ in rings for p in ring_]
+    n = len(rings[0])
+    faces = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k)
+             for i in range(len(rings) - 1) for k in range(n)]
+    if caps:
+        faces += [tuple(range(n))[::-1], tuple((len(rings) - 1) * n + k for k in range(n))]
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    import bmesh
+    b = bmesh.new()
+    b.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(b, faces=b.faces)
+    b.to_mesh(mesh)
+    b.free()
+    for f in mesh.polygons:
+        f.use_smooth = len(f.vertices) == 4
+    mesh.materials.append(material)
+    thing = bpy.data.objects.new(name, mesh)
+    scene.collection.objects.link(thing)
+    return thing
+
+
+def beam(a, b, wide, deep, seed=0, material=None, rough=.05):
+    """A hand-cut beam or plank from a to b: `wide` across as we see it, `deep` away from us."""
+    a, b = Vector(a), Vector(b)
+    long = (b - a).length
+    r = np.random.RandomState(seed)
+    steps = max(6, int(long / .09))
+    rings = []
+    for i in range(steps + 1):
+        t = i / steps
+        end = min(1, min(t, 1 - t) * long / .018 + .80)
+        sway = (fbm(np.array(t * long * 2.2), np.array(seed * 1.7), seed) - .5) * wide * rough * 2.2
+        ring_ = []
+        for k in range(20):
+            ang = math.tau * k / 20
+            c, s = math.cos(ang), math.sin(ang)
+            reach = (abs(c) ** 7 + abs(s) ** 7) ** (-1 / 7)
+            lump = 1 + rough * 1.6 * (noise(np.array(t * long * 5 + 3), np.array(k * .55 + seed), seed + 2) - .5)
+            ring_.append(((t - .5) * long, c * reach * deep / 2 * end * lump, s * reach * wide / 2 * end * lump + sway))
+        rings.append(ring_)
+    thing = loft("beam", rings, material or hewn())
+    along = (b - a).normalized()
+    away = Vector((0, 1, 0))
+    up = along.cross(away).normalized()
+    if up.z < 0 or (abs(up.z) < .01 and up.x < 0):
+        up = -up
+    away = up.cross(along)
+    thing.matrix_world = Matrix.Translation((a + b) / 2) @ Matrix(((along.x, away.x, up.x, 0), (along.y, away.y, up.y, 0), (along.z, away.z, up.z, 0), (0, 0, 0, 1)))
+    return thing
+
+
+def white():
+    m = plain("deep_snow", rgb("f3f7ff"), .8)
+    shade = next(k for k in m.node_tree.nodes if k.type == "BSDF_PRINCIPLED")
+    shade.inputs["Subsurface Weight"].default_value = .12
+    # bluer than it is red, or shadows on it look pink
+    shade.inputs["Subsurface Radius"].default_value = (.35, .6, 1.0)
+    shade.inputs["Subsurface Scale"].default_value = .03
+    if not any(k.type == "BUMP" for k in m.node_tree.nodes):
+        n, link = m.node_tree.nodes, m.node_tree.links.new
+        tex, bump = n.new("ShaderNodeTexNoise"), n.new("ShaderNodeBump")
+        tex.inputs["Scale"].default_value, tex.inputs["Detail"].default_value = 70, 4
+        bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = .25, .006
+        link(tex.outputs["Fac"], bump.inputs["Height"])
+        link(bump.outputs["Normal"], shade.inputs["Normal"])
+    return m
+
+
+def snowfall(a, b, deep, tall, drip=.06, seed=0):
+    """Snow lying along the top of something from a to b, hanging over its front."""
+    a, b = Vector(a), Vector(b)
+    long = (b - a).length
+    along = (b - a) / long
+    steps = max(10, int(long / .018))
+    rings = []
+    for i in range(steps + 1):
+        t = i / steps
+        x = t * long
+        end = (1 - (1 - min(1, min(t, 1 - t) * long / (tall * .9))) ** 3) ** (1 / 3) * .97 + .03
+        puff = tall * end * (.75 + .6 * fbm(np.array(x * 6.0), np.array(seed * 3.1), seed))
+        hang = drip * end * (.25 + 2.0 * max(0, float(noise(np.array(x * 13.0), np.array(seed * 1.3), seed + 5)) - .35))
+        ring_ = []
+        for k in range(24):
+            ang = math.tau * k / 24
+            c, s = math.cos(ang), math.sin(ang)
+            y = c * deep / 2 * (.9 + .1 * end)
+            z = s * puff if s > 0 else s * tall * .35 * end
+            if c < -.35:
+                z -= hang * smooth(-.35, -.95, c) * (1 if s < .5 else .3)
+            ring_.append(a + along * x + Vector((0, y, z)))
+        rings.append(ring_)
+    return loft("snow", rings, white())
+
+
+def snow_ledge(x0, x1, front, back_, seed=3):
+    """The deep snow to stand on: flat where the feet are, then rolling over the front edge."""
+    xs = np.linspace(x0, x1, int((x1 - x0) / .014))
+    rings = []
+    for x in xs:
+        end = min(1.0, (min(x - x0, x1 - x)) / .12)
+        end = math.sqrt(max(0.0, 1 - (1 - end) ** 2))
+        hang = .07 + .13 * max(0, float(fbm(np.array(x * 4.4), np.array(seed * 1.0), seed)) - .28) * 2 + .05 * float(noise(np.array(x * 14.0), np.array(2.0), seed))
+        lip = -front + .035 * (float(noise(np.array(x * 6.0), np.array(5.0), seed)) - .5)
+        ring_ = [(x, back_, -.13)]
+        for k in range(17):
+            y = back_ + (lip - back_) * k / 16
+            away = smooth(.25, .75, math.hypot(x, y))
+            bumps = .12 * (float(fbm(np.array(x * 3.0 + 9), np.array(y * 3.0), seed + 2)) - .4) * float(away)
+            ring_.append((x, y, (bumps - .002) * end - .12 * (1 - end)))
+        for k in range(1, 8):
+            ang = math.pi * k / 7
+            ring_.append((x, lip - .055 * math.sin(ang), -hang * end * (1 - math.cos(ang)) / 2 - .12 * (1 - end)))
+        ring_.append((x, lip + .10, -.13))
+        # the ends are round seen from above too
+        half = (lip + back_) / 2
+        ring_ = [(px, half + (py - half) * (.5 + .5 * end), pz) for px, py, pz in ring_]
+        rings.append(ring_)
+    return loft("ledge_snow", rings, white())
+
+
+def shadow_penguin():
+    """Seen only as its shadow."""
+    thing = bpy.data.objects.new("shadow_penguin", penguin("ours")["penguin"].data)
+    scene.collection.objects.link(thing)
+    # the model faces +y, and here we're on the -y side
+    thing.matrix_world = Matrix.Translation((0, 0, .05 - FEET)) @ Matrix.Rotation(math.pi + STAGE_TURN, 4, "Z")
+    thing.visible_camera = False
+    return thing
+
+
+def light(kind, at, power, colour, size, aim=None):
+    thing = bpy.data.objects.new("light", bpy.data.lights.new("light", kind))
+    thing.data.energy, thing.data.color = power, colour
+    if kind == "SUN":
+        thing.data.angle = size
+    elif kind == "AREA":
+        thing.data.size = size
+    else:
+        thing.data.shadow_soft_size = size
+    thing.location = at
+    if aim is not None:
+        thing.rotation_euler = (Vector(aim) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(thing)
+    return thing
+
+
+def stage_camera(left, top, wide, tall, away=AWAY, eye=EYE):
+    cam.data.type = "PERSP"
+    cam.data.sensor_fit = "HORIZONTAL"
+    cam.data.sensor_width = 36
+    cam.data.lens = 36 * away / wide
+    cam.data.shift_x = (left + wide / 2) / wide
+    cam.data.shift_y = (top - tall / 2 - eye) / wide
+    cam.location = (0, -away, eye)
+    cam.rotation_euler = (math.pi / 2, 0, 0)
+
+
+def pine(x, y, ground, tall, seed):
+    r = np.random.RandomState(seed)
+    beam((x, y, ground), (x, y, ground + tall * .3), tall * .06, tall * .06, seed)
+    tiers = 8
+    for n in range(tiers):
+        low = ground + tall * (.12 + .74 * n / tiers)
+        high = low + tall * .26
+        wide = tall * .27 * (1 - .80 * n / tiers)
+        rings = []
+        lobes = 13 + n % 4
+        colours = []
+        for i in range(9):
+            t = i / 8
+            ring_ = []
+            for k in range(48):
+                ang = math.tau * k / 48 + n
+                fringe = 1 + .22 * t * abs(math.sin(lobes * ang / 2)) - .10 * t * (k % 3 == 0)
+                reach = wide * (.04 + .96 * t ** .85) * fringe
+                droop = tall * .03 * t * t * (1.4 - abs(math.sin(lobes * ang / 2)))
+                ring_.append((x + reach * math.cos(ang), y + reach * math.sin(ang), high + (low - high) * t - droop))
+                cover = smooth(.47, .57, fbm(np.array(ang * 2.2 + n), np.array(t * 2.2 + seed), seed + n) + .16 * (1 - t) - .12 * (t > .93))
+                colours.append(rgb("2c5548") * (.8 + .4 * r.rand()) * (1 - cover) + rgb("eef4ff") * cover)
+            rings.append(ring_)
+        rings.append([(x, y, low + tall * .05)] * 48)
+        colours += [rgb("1d3a33")] * 48
+        tier = loft("pine", rings, painted("pine", .85), caps=False)
+        tier.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+        values = np.ones((len(colours), 4))
+        values[:, :3] = to_linear(np.array(colours))
+        tier.data.color_attributes["Col"].data.foreach_set("color", values.ravel())
+
+
+def outdoors():
+    """Evening sky, mountains, snow banks and pines, at both sides of the hut."""
+    sky = bpy.data.materials.new("sky")
+    sky.use_nodes = True
+    n, link = sky.node_tree.nodes, sky.node_tree.links.new
+    n.clear()
+    out, glow, colour = n.new("ShaderNodeOutputMaterial"), n.new("ShaderNodeEmission"), n.new("ShaderNodeAttribute")
+    colour.attribute_name = "Col"
+    link(colour.outputs["Color"], glow.inputs["Color"])
+    link(glow.outputs[0], out.inputs["Surface"])
+    X, Y = np.meshgrid(np.linspace(-60, 60, 120), np.linspace(-6, 32, 90))
+    t = (Y + 2) / 26
+    stops = [(-.2, "ffd9a6"), (.12, "ffc19a"), (.32, "eba9ae"), (.55, "a99bc9"), (1.2, "6f88c2")]
+    c = full((X, Y), rgb(stops[0][1]))
+    for (p0, c0), (p1, c1) in zip(stops, stops[1:]):
+        k = np.clip((t - p0) / (p1 - p0), 0, 1)[..., None]
+        c = np.where((t > p0)[..., None], rgb(c0) * (1 - k) + rgb(c1) * k, c)
+    puff = smooth(.52, .78, fbm(X * .07 + 2, Y * .22, 21))[..., None] * .5
+    c = c * (1 - puff) + rgb("ffe0c8") * puff
+    stand = lambda y: Matrix(((1, 0, 0, 0), (0, 0, -1, y), (0, 1, 0, 0), (0, 0, 0, 1)))
+    back_ = relief((X, Y), np.full(X.shape, 9.0), X * 0, c, sky, "sky")
+    back_.matrix_world = stand(46)
+    back_.visible_diffuse = False
+    for far, high, base, dark, pale, seed in ((34, 10.5, .2, "8f9dca", "f6d9d6", 5), (24, 6.0, -.3, "7690c0", "eef1fb", 9)):
+        X, Y = np.meshgrid(np.linspace(-30, 30, 420), np.linspace(-3, 14, 130))
+        ridge = np.zeros(X.shape)
+        for k, (size, part) in enumerate(((6.5, .6), (2.9, .27), (1.2, .13))):
+            ridge += part * (1 - np.abs(2 * noise(X / size + seed * 3.3, X * 0 + k + .5, seed + k) - 1))
+        d = base + high * (.25 + .85 * ridge) - Y
+        # sharp ridges running down from the top, lit from one side
+        warp = X + 1.1 * fbm(X * .5, Y * .5, seed + 8)
+        crag = (1 - np.abs(2 * noise(warp * .42 + Y * .10, Y * .10, seed + 9) - 1)) + .5 * (1 - np.abs(2 * noise(warp * 1.0 - Y * .22, Y * .25, seed + 10) - 1))
+        shade_ = smooth(-.22, .22, np.gradient(crag, X[0, 1] - X[0, 0], axis=1))[..., None]
+        c = rgb(pale) * (1 - shade_) + rgb(dark) * shade_
+        relief((X, Y), d, crag * .5, c, painted("mountain", .9), "mountain").matrix_world = stand(far)
+    # rolling snow
+    X, Y = np.meshgrid(np.linspace(-26, 26, 260), np.linspace(.75, 24, 150))
+    z = -.40 + .9 * (fbm(X * .22, Y * .25, 31) - .1) * smooth(1.0, 4.0, Y) + .045 * (Y - 1)
+    bank = relief((X, Y), np.full(X.shape, 9.0), z, full((X, Y), rgb("eaf1ff")), white(), "bank")
+    for x, y, tall, seed in ((-1.80, 3.2, 2.9, 1), (-3.1, 5.2, 3.0, 2), (1.78, 3.3, 2.7, 3), (3.3, 4.6, 3.3, 4), (4.9, 4.3, 2.7, 5),
+                             (6.4, 5.6, 3.4, 6), (-4.6, 7.5, 3.2, 7), (3.9, 8.4, 3.1, 8), (8.0, 7.5, 3.4, 9), (-1.85, 6.8, 2.4, 10), (5.9, 9.5, 3.0, 11)):
+        pine(x, y, -.25 + .045 * y, tall, seed)
+
+
+def blanket(x0, wide, beam_z, beam_y, half, long):
+    """A knitted blanket over a beam: every stitch is real."""
+    cols = 20
+    gap = wide / cols
+    tall = gap * .92
+    rows = int(long / tall)
+    over = 9
+    red, deep, cream = rgb("b92f2b"), rgb("8d1f24"), rgb("f3dfb9")
+    for r in range(rows + over):
+        for c in range(cols):
+            sway = .012 * math.sin(c * .55 + r * .03) * min(1, r / 18)
+            x = x0 + (c + .5) * gap + .010 * math.sin(r * .11)
+            if r < rows:
+                at = Vector((x, beam_y - half - .012 - sway, beam_z - long + r * tall))
+                up, face_ = Vector((0, 0, 1)), Vector((0, -1, 0))
+            else:
+                ang = math.pi * (r - rows + .5) / over
+                at = Vector((x, beam_y - math.cos(ang) * (half + .012), beam_z + math.sin(ang) * (half + .012)))
+                up, face_ = Vector((0, math.sin(ang), math.cos(ang))), Vector((0, -math.cos(ang), math.sin(ang)))
+            zig = abs(c % 10 - 4.5)
+            band = r % 30
+            colour = red
+            if band in (3, 4, 25, 26):
+                colour = deep
+            if 0 <= band - 8 - zig < 2.2 or 0 <= band - 14 - zig < 2.2:
+                colour = cream
+            for side in (-1, 1):
+                stitch(at + Vector((side * gap * .25, 0, 0)), up + Vector((side * .55, 0, 0)), face_, tall * 1.85, colour)
+    for c in range(0, cols, 2):
+        x = x0 + (c + 1) * gap
+        for k in range(3):
+            for side in (-1, 1):
+                stitch((x + side * .005, beam_y - half - .012, beam_z - long - .022 - k * .03), (side * .12 + .05 * math.sin(c), 0, 1), (0, -1, 0), .05,
+                       deep if c % 4 else red)
+
+
+def lantern(x, y, z):
+    """Its glass is lit from inside. z is the middle of the glass."""
+    metal = plain("iron", rgb("4b3a30"), .45, .7)
+    warm = plain("lantern_glass", rgb("ffb347"), .3, 0, 1.7)
+    flame = plain("flame", rgb("fff0b8"), .3, 0, 5.0)
+
+    def turned(profile, material, sides=28):
+        rings = [[(x + rr * math.cos(math.tau * k / sides), y + rr * math.sin(math.tau * k / sides), z + h) for k in range(sides)] for rr, h in profile]
+        thing = loft("lantern", rings, material)
+        return thing
+
+    turned([(.015, -.20), (.125, -.195), (.13, -.165), (.105, -.15), (.10, -.135)], metal)
+    glass = turned([(.082, -.135), (.096, -.06), (.096, .06), (.082, .135)], warm)
+    core = turned([(.004, -.10), (.030, -.07), (.036, -.03), (.022, .03), (.003, .075)], flame)
+    for part in (glass, core):
+        part.visible_shadow = False
+    core.location.y = -.085
+    turned([(.10, .13), (.145, .14), (.14, .165), (.085, .215), (.055, .255), (.06, .27), (.02, .285)], metal)
+    for k in range(4):
+        ang = math.tau * (k + .5) / 4
+        cx, cy = x + .112 * math.cos(ang), y + .112 * math.sin(ang)
+        beam((cx, cy, z - .16), (cx, cy, z + .15), .014, .014, k, metal, 0)
+    for h in (-.05, .05):
+        rings = []
+        for k in range(29):
+            a = math.tau * k / 28
+            rings.append([(x + (.104 + .006 * math.cos(b)) * math.cos(a), y + (.104 + .006 * math.cos(b)) * math.sin(a), z + h + .006 * math.sin(b))
+                          for b in np.linspace(0, math.tau, 8, endpoint=False)])
+        loft("lantern", rings, metal, caps=False)
+    rings = []
+    for k in range(25):
+        a = math.pi * k / 24
+        rings.append([(x + (.07 + .009 * math.cos(b)) * math.cos(a), y + .009 * math.sin(b), z + .27 + (.085 + .009 * math.cos(b)) * math.sin(a))
+                      for b in np.linspace(0, math.tau, 8, endpoint=False)])
+    loft("lantern", rings, metal)
+
+
+def hut():
+    """The wardrobe's scene. See 09_wardrobe.png."""
+    outdoors()
+    door, post, warm = hewn(.92, 0, "door_wood"), hewn(1.08, 0, "post_wood"), hewn(1.2, .02, "front_wood")
+    # the door: planks with dark gaps, and two cross boards
+    beam((-.86, 1.0, 1.4), (.86, 1.0, 1.4), 3.4, .04, 1, plain("gap", rgb("2a140b"), .9), 0)
+    r = np.random.RandomState(4)
+    for k in range(8):
+        x = -.655 + .187 * k
+        beam((x, .90 + .012 * r.rand(), -.1), (x + .006 * (r.rand() - .5), .90, 2.5), .178, .07, 10 + k, door, .03)
+    beam((-.8, .83, 2.12), (.8, .83, 2.09), .15, .06, 20, door)
+    # posts, the crossbeam and the gable
+    for side in (-1, 1):
+        beam((side * .86, .72, -.15), (side * .88, .72, 2.5), .21, .22, 30 + side, post)
+    beam((-1.5, .55, 2.30), (1.5, .55, 2.33), .22, .2, 33, post)
+    for side in (-1, 1):
+        beam((side * 1.75, .42, 2.02), (side * .02, .42, 2.98), .2, .22, 36 + side, post)
+        snowfall((side * 1.8, .38, 2.12), (side * .02, .38, 3.1), .32, .10, .07, 40 + side)
+        beam((side * .88, .58, 1.93), (side * .52, .58, 2.27), .11, .12, 44 + side, post)
+    # the beam with the blanket, at the left, and a bracket at the right
+    beam((-1.62, .36, 1.47), (-.66, .36, 1.45), .13, .14, 50, post)
+    snowfall((-1.60, .34, 1.545), (-1.08, .34, 1.545), .19, .06, .05, 51)
+    blanket(-1.07, .35, 1.46, .36, .085, .80)
+    beam((.74, .48, 1.30), (1.22, .48, 1.33), .13, .16, 53, post)
+    snowfall((.78, .46, 1.375), (1.20, .46, 1.405), .2, .07, .06, 54)
+    beam((.78, .50, 1.02), (1.12, .50, 1.00), .11, .12, 55, post)
+    # short posts in front, with snow on top
+    for side, tall in ((-1, .62), (1, .56)):
+        x = side * 1.04
+        beam((x, .12, -.2), (x, .12, tall), .25, .25, 60 + side, warm)
+        snowfall((x - .155, .10, tall + .0), (x + .155, .10, tall + .0), .33, .15, .07, 62 + side)
+    beam((.76, .26, 2.23), (.76, .62, 2.25), .07, .07, 66, post)
+    lantern(.76, .30, 1.72)
+    beam((.76, .30, 2.065), (.76, .30, 2.26), .016, .016, 67, plain("iron", rgb("4b3a30"), .45, .7), 0)
+    # the ledge, and the boards under it
+    beam((-1.62, -.12, -.22), (1.62, -.12, -.22), .2, 1.15, 70, warm, .02)
+    snow_ledge(-1.60, 1.60, .66, .72, 8)
+    beam((-1.5, -.42, -2.1), (1.5, -.42, -2.1), 3.5, .04, 90, plain("gap", rgb("2a140b"), .9), 0)
+    for k in range(13):
+        z = -.42 - .245 * k
+        beam((-1.45 - .05 * (k % 2), -.56 + .03 * (k % 2), z), (1.45 + .05 * ((k + 1) % 2), -.56 + .03 * (k % 2), z - .006), .232, .09, 71 + k, warm if k % 3 else post)
+    for side in (-1, 1):
+        beam((side * 1.50, -.52, -3.6), (side * 1.50, -.52, -.28), .2, .2, 85 + side, post)
+        snowfall((side * 1.30, -.60, -1.98), (side * 1.72, -.60, -1.98), .4, .14, .05, 88 + side)
+    shadow_penguin()
+    light("POINT", (.76, .20, 1.70), 62, (1.0, .58, .24), .10)
+    light("AREA", (1.5, -1.9, 2.5), 62, (1.0, .72, .42), 1.1, (0, .4, .9))
+    light("SUN", (0, 0, 5), 1.35, (1.0, .80, .62), .5, (1.9, 3.0, 0))
+    back.inputs[0].default_value = (.74, .76, 1.0, 1)
+    back.inputs[1].default_value = .44
+    sun.hide_render = True
+
+
+def title_ledge():
+    """A small snowy ledge for the title's penguin."""
+    warm = hewn(1.12, 0, "post_wood")
+    beam((-.80, -.02, -.17), (.80, -.02, -.165), .16, .80, 5, warm, .03)
+    for side in (-1, 1):
+        beam((side * .52, -.30, -.40), (side * .52, -.30, -.20), .13, .16, 8 + side, warm)
+    snow_ledge(-.82, .82, .46, .42, 14)
+    shadow_penguin()
+    sun.rotation_euler = (math.radians(40), math.radians(-24), 0)
+
+
+def render_scene(name):
+    left, top, wide, tall, dense = SCENES[name]
+    path = os.path.join(OUT, "wardrobe_%s.png" % name)
+    if ONLY and "scene_" + name not in ONLY and os.path.exists(path):
+        return
+    before = set(scene.objects)
+    hut()
+    stage_camera(left, top, wide, tall)
+    scene.render.resolution_x, scene.render.resolution_y = int(wide * dense), int(tall * dense)
+    scene.render.film_transparent = False
+    scene.render.image_settings.color_mode = "RGB"
+    scene.cycles.samples = 160
+    scene.cycles.max_bounces = 6
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    for o in set(scene.objects) - before:
+        if o.name not in KEPT:
+            bpy.data.objects.remove(o)
+    plain_light()
+    print("drawn scene", name, "%d x %d, %.1f MB in memory" % (wide * dense, tall * dense, wide * dense * tall * dense * 3 / 1048576), flush=True)
+
+
+def plain_light():
+    sun.hide_render = False
+    sun.rotation_euler = (math.radians(-38), math.radians(-30), 0)
+    back.inputs[0].default_value = (.86, .93, 1.0, 1)
+    back.inputs[1].default_value = .62
+    scene.render.film_transparent = True
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.cycles.samples = SAMPLES
+    scene.cycles.max_bounces = 3
+    cam.data.type = "ORTHO"
+    cam.data.sensor_fit = "AUTO"
+    cam.data.shift_x = cam.data.shift_y = 0
+    cam.rotation_euler = (0, 0, 0)
+
+
+KEPT = set()
+# the title's ledge, in points: 150 for each metre, with the feet this far across and down
+LEDGE_M = 150
+PIECES["ledge"] = (270, 96, 2.6, title_ledge)
+CAMERAS["ledge"] = lambda: stage_camera(-.9, .26, 1.8, .64)
+
+
+# ---------------------------------------------------------------- render and pack
 def read_png(path):
     image = bpy.data.images.load(path)
     image.colorspace_settings.name = "Non-Color"
@@ -1234,7 +1836,12 @@ def tidy(name, pixels, scale):
         pixels[..., :3] = pixels[..., :3] * alpha[..., None] + INK * .55 * (1 - alpha[..., None])
         pixels[..., 3] = wide
     elif not name.startswith("wall_"):
-        pixels[..., 3] = np.clip((alpha - .07) / .93, 0, 1)
+        alpha = np.clip((alpha - .07) / .93, 0, 1)
+        # a shadow fades out before the picture's edge, so it's never cut off straight
+        rows, cols = alpha.shape
+        y, x = np.mgrid[0:rows, 0:cols]
+        edge = np.minimum(np.minimum(x, cols - 1 - x), np.minimum(y, rows - 1 - y))
+        pixels[..., 3] = np.where((alpha < .93) & (pixels[..., :3].max(-1) < .25), alpha * smooth(0, 11 * scale, edge), alpha)
     return pixels
 
 
@@ -1250,8 +1857,12 @@ def render(name, shelf_x):
     scene.render.resolution_x, scene.render.resolution_y = int(round(w * scale)), int(round(h * scale))
     cam.location = (w / 2, h / 2, 300)
     cam.data.ortho_scale = max(scene.render.resolution_x, scene.render.resolution_y) / scale
+    if name in CAMERAS:
+        CAMERAS[name]()
+    scene.render.use_freestyle = any("outline" in o for o in made)
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
+    plain_light()
     # kept for the .blend, each out of the way of the others
     scene.collection.children.link(holder)
     for o in made:
@@ -1260,6 +1871,7 @@ def render(name, shelf_x):
         holder.objects.link(o)
         o.location.x += shelf_x
         o.hide_render = True
+    scene.render.use_freestyle = False
     print("drawn", name, flush=True)
     return True
 
@@ -1315,9 +1927,12 @@ def pack():
         write_png(os.path.join(OUT, "atlas_%d.png" % n), page["pixels"][:height])
         print("atlas_%d: %d x %d, %.1f MB, %.0f%% full" % (n, ATLAS, height, ATLAS * height * 4 / 1048576,
               100 * (page["pixels"][:height, :, 3] > 0).mean()))
+    scenes = ", ".join("\"%s\": [%s]" % (k, ", ".join(str(n) for n in v[:4])) for k, v in SCENES.items())
     lines = ["extends RefCounted", "## Where each piece is in the atlases. Made by tools/build_ui.py: don't edit.", "##",
              "## name: [atlas, x, y, width, height (pixels), left, top, whole width, whole height (points), pixels a point]", "",
-             "const PAGES := %d" % len(pages), "const PIECES := {"]
+             "const PAGES := %d" % len(pages),
+             "## The wardrobe pictures: left, top, width and height in metres, from the penguin's feet.", "const SCENES := {%s}" % scenes,
+             "const PIECES := {"]
     for name in sorted(table):
         lines.append("\t\"%s\": [%s]," % (name, ", ".join(str(v) for v in table[name])))
     lines += ["}", ""]
@@ -1332,6 +1947,8 @@ for piece_name in list(PIECES):
     drawn += render(piece_name, shelf + 400)
     shelf += PIECES[piece_name][0] + 20
 pack()
+for scene_name in SCENES:
+    render_scene(scene_name)
 print("DONE", drawn, "drawn of", len(PIECES))
 if not ONLY:
     # the same pieces again with coarser meshes, to look at and edit
@@ -1340,6 +1957,7 @@ if not ONLY:
         if o not in (sun, cam):
             bpy.data.objects.remove(o)
     loaded.clear()
+    KEPT.clear()
     bpy.ops.outliner.orphans_purge(do_recursive=True)
     shelf = 0.0
     for piece_name, (w, h, scale, make) in PIECES.items():
@@ -1352,7 +1970,13 @@ if not ONLY:
                 c.objects.unlink(o)
             holder.objects.link(o)
             o.location.x += shelf
+        plain_light()
         shelf += w + 20
+    # the wardrobe's hut is behind the pieces
+    before = set(scene.objects)
+    hut()
+    stage_camera(*SCENES["tall"][:4])
+    scene.render.film_transparent = False
     scene.render.filepath = ""
     bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "ui.blend"), compress=True)

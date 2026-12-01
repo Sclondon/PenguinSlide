@@ -1,33 +1,23 @@
 extends "res://scripts/ui/screen.gd"
-## Our own keys, for a name or a room code, so a phone needs no keyboard. A real keyboard
-## types into it too.
-##
-## open("code" or "name", text). done(text) comes from the tick, and back from the arrow.
+## Our own keys for a room's code, so a phone needs no keyboard. A real keyboard types into
+## it too. open(text) starts it. done(code) comes from the tick, and back from the arrow.
 
 signal done(text: String)
 
-const CODE_KEYS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-const NAME_KEYS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-const CODE_LONG := 4
-const NAME_LONG := 12
+const KEYS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+const LONG := 4
 
 var leave: UiButton
 var rub: UiButton
 var tick: UiButton
-var plate: Plate
 
-var _for := "code"
 var _text := ""
 var _keys: Array[UiButton] = []
 var _slots: Array[Plate] = []
 
 
 func build() -> void:
-	plate = Plate.new()
-	plate.text_size = 32.0
-	plate.text_pad = Vector2(16, 24)
-	add_child(plate)
-	for n in CODE_LONG:
+	for n in LONG:
 		var slot := Plate.new()
 		slot.board = "block_d"
 		slot.long = false
@@ -40,17 +30,7 @@ func build() -> void:
 	rub = button("block_c", "i_rub", _rub)
 	rub.set_meta("quiet", true)
 	tick = button("wide_b", "i_tick", func() -> void: done.emit(_text))
-	open(_for, _text)
-
-
-func open(what: String, text := "") -> void:
-	_for = what
-	_text = text
-	for key in _keys:
-		remove_child(key)
-		key.queue_free()
-	_keys = []
-	for letter in (CODE_KEYS if what == "code" else NAME_KEYS):
+	for letter in KEYS:
 		var key := button("key", "", _type.bind(letter))
 		key.text = letter
 		key.text_size = 27.0
@@ -59,16 +39,16 @@ func open(what: String, text := "") -> void:
 		key.set_meta("quiet", true)
 		_keys.append(key)
 	first = _keys[0]
+	open()
+
+
+func open(text := "") -> void:
+	_text = text.to_upper().left(LONG)
 	_show()
-	measure()
-
-
-func _allowed() -> String:
-	return CODE_KEYS if _for == "code" else NAME_KEYS
 
 
 func _type(letter: String) -> void:
-	if _text.length() < (CODE_LONG if _for == "code" else NAME_LONG):
+	if _text.length() < LONG:
 		_text += letter
 		_show()
 
@@ -79,12 +59,9 @@ func _rub() -> void:
 
 
 func _show() -> void:
-	plate.visible = _for == "name"
-	plate.set_text(_text)
 	for n in _slots.size():
-		_slots[n].visible = _for == "code"
 		_slots[n].set_text(_text[n] if n < _text.length() else "")
-	tick.disabled = _text.length() < (CODE_LONG if _for == "code" else 1)
+	tick.disabled = _text.length() < LONG
 	tick.focus_mode = Control.FOCUS_NONE if tick.disabled else Control.FOCUS_ALL
 	tick.queue_redraw()
 
@@ -93,7 +70,7 @@ func arrange() -> void:
 	var x := area.position.x
 	var y := area.position.y
 	place(leave, x, y, 72, 60)
-	var cols := (12 if _for == "name" else 11) if wide else (6 if _for == "name" else 7)
+	var cols := 11 if wide else 7
 	var rows := int(ceil(_keys.size() / float(cols)))
 	var each := Vector2(minf(area.size.x / cols, 60.0), 58.0)
 	var top: float
@@ -118,7 +95,6 @@ func arrange() -> void:
 
 
 func _put_text(middle: float, y: float, tall: float) -> void:
-	place(plate, middle - 140, y + 4, 280, tall - 8.0)
 	for n in _slots.size():
 		place(_slots[n], middle + (n - 2) * (tall + 4.0) + 2.0, y, tall, tall)
 
@@ -130,7 +106,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var letter := char(key.unicode).to_upper() if key.unicode > 32 else ""
 	if key.keycode == KEY_BACKSPACE:
 		_rub()
-	elif letter != "" and _allowed().contains(letter):
+	elif letter != "" and KEYS.contains(letter):
 		_type(letter)
 	else:
 		return

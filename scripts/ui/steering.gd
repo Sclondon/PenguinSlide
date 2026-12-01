@@ -17,6 +17,8 @@ var home := Vector2.ZERO
 var zone := Rect2()
 ## On foot, down is only backwards. While sliding it's the brake.
 var sliding := true
+## Pushing up throws a jelly ahead. It's only a mark: steering stays the same.
+var can_throw_ahead := false
 
 var _finger := -1
 var _from := Vector2.ZERO
@@ -31,6 +33,12 @@ func _init() -> void:
 func set_sliding(now: bool) -> void:
 	if now != sliding:
 		sliding = now
+		queue_redraw()
+
+
+func set_throw_ahead(now: bool) -> void:
+	if now != can_throw_ahead:
+		can_throw_ahead = now
 		queue_redraw()
 
 
@@ -85,6 +93,8 @@ func _draw() -> void:
 				Color.WHITE if _push.y > 0.35 or _finger == -1 else Color(0.93, 0.9, 0.88))
 	else:
 		Kit.piece(self, "mark_down", middle + Vector2(0.0, 61.0) * u, u)
+	if can_throw_ahead:
+		Kit.piece(self, "mark_jelly", middle + Vector2(0.0, -89.0) * u, u)
 	var knob := middle
 	if _finger != -1:
 		knob += (_at - _from).limit_length(REACH * u)

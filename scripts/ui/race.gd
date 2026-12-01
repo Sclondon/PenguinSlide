@@ -128,7 +128,9 @@ func arrange() -> void:
 ##   place, lap, laps (laps of 1 or less hides the lap)
 ##   action: "tuck", "jump", "dive", "trick" or "wave";  held, hold_now: bool
 ##   on_foot: bool
-##   item: Texture2D or null;  uses: int;  ready: 0 to 1
+##   item: any icon or its file, or null;  count: a number to show, or 0;  ready: 0 to 1;
+##       out: bool (a tap throws one)
+##   can_throw_ahead: bool (pushing up throws one ahead)
 ##   link: "" (fine), "lost" or "back" (reconnecting), or "wait" (for the others)
 func show_race(data: Dictionary) -> void:
 	if data.has("place"):
@@ -141,7 +143,9 @@ func show_race(data: Dictionary) -> void:
 	if data.has("on_foot"):
 		steering.set_sliding(not data["on_foot"])
 	if data.has("item"):
-		item.set_item(data["item"], int(data.get("uses", 1)), float(data.get("ready", 1.0)))
+		item.set_item(data["item"], int(data.get("count", 0)), float(data.get("ready", 1.0)), data.get("out", false))
+	if data.has("can_throw_ahead"):
+		steering.set_throw_ahead(data["can_throw_ahead"])
 	if data.has("link"):
 		var icons := {"lost": "i_lost", "back": "i_link", "wait": "i_bubble"}
 		var icon: String = icons.get(data["link"], "")

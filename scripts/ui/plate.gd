@@ -10,6 +10,7 @@ var text := ""
 var text_size := 22.0
 var text_color := Kit.DARK
 var text_side := 0
+var text_edge := Color.TRANSPARENT
 var text_pad := Vector2(14.0, 18.0)
 var number := ""
 var number_size := 0.6
@@ -72,7 +73,7 @@ func _draw() -> void:
 		Kit.fit(self, icon, Rect2(box.position.x + size.x * icon_x - side * 0.5, -side * 0.5 - 2.0 * u, side, side))
 	if text != "":
 		Kit.write(self, text, Rect2(box.position + Vector2(text_pad.x * u, -2.0 * u), size - Vector2((text_pad.x + text_pad.y) * u, 0.0)),
-				text_size * u, text_color, text_side)
+				text_size * u, text_color, text_side, text_edge)
 	if number != "":
 		var tall := size.y * number_size
 		tall *= minf(1.0, size.x * 0.8 / Kit.number_width(number, tall))

@@ -90,7 +90,7 @@ func set_room(room: Dictionary) -> void:
 			elif p.get("ready", false):
 				icons.append("i_tick")
 			if p.get("host", false):
-				icons.append("i_crown")
+				icons.append("i_home")
 			_rows[n].fill({"name": p["name"], "look": p.get("look", {}), "me": p.get("me", false),
 					"away": p.get("away", false), "icons": icons, "dark": true})
 	var host: bool = room.get("host", false)
