@@ -40,6 +40,12 @@ GDScript, Compatibility renderer (it is played as a web build), Jolt physics.
   - Shrimp and crystals come up seldom and briefly, never in the first row, and their bubble
     takes 25 s to come back (5 s for the rest). One set spot on each course, high on a bank,
     always holds a crystal; its bubble has a second ring.
+- **Rolling hills** (not on any course yet; only in `waves_test`): the button shows a wave.
+  Hold it going down into a dip and let go as you start to climb, and you go a little faster
+  with each hill and fly off the tops. Press again in the air to drop sooner onto the next
+  downhill side. There letting go doesn't jump and holding doesn't do a trick; a trick
+  already under way carries on. Doing nothing always gets you through, and holding the whole
+  way is slower than that. A new press in the air does a trick again 6 m past the last hill.
 - Snowmen spin you out too. A hit on foot or on your butt is a tumble: it ends on your feet
   if you are slow on ground you can stand on, and on your belly if not.
 - After any hit, or a botched trick, you are protected until 2 s after you are back in
@@ -112,6 +118,13 @@ Everything is built in code; `scenes/main.tscn` is just `scripts/main.gd`, and
 - `scripts/surfaces.gd`: **what each kind of ground is like**: whether it can be walked on, its grip and its look. A course can change them or add its own.
 - `scripts/race.gd`: one race: racers, places, countdown, checkpoints, finish, respawns, thrown snowballs, results.
 - `scripts/items.gd`: **the items, one row each**: model, icon, uses, and how often bubbles show them. `scripts/race_items.gd`: everything they do in a race. `scenes/item_bubble.tscn`: the bubble.
+- `scripts/waves.gd`: **the shape of rolling hills**, one function from plain numbers, for any
+  track. What the button does on them is the "Waves" part of `penguin.gd`: holding changes
+  only the pull of the hills' own rise and fall, on the ground and in the air, never that of
+  the whole slope (or holding would be free speed). Only a flight of 0.2 s or more after a
+  new press earns the landing bonus: before that, tiny skips gave half the advantage.
+  `hold_now` in `race.gd` is when to hold; the computer racers and the button's glow use it.
+- `scripts/bot_names.gd`: the computer racers' names, only ever for show.
 - `scripts/looks.gd`: what a penguin can look like, and the short look ids. `scripts/wardrobe.gd`: the wardrobe screen.
 - `shaders/flash.gdshader`: the flash. A penguin only wears it while it is protected, so the normal materials have no discard. One program for the body and all the clothes; each penguin has its own amount (an instance uniform). `safe_left` in `penguin.gd` is the only thing that decides who is protected, and `penguin_look.gd` draws from it. Keep it at 3 flashes a second or fewer: `flash_test` measures it.
 - `scripts/warmup.gd`: draws everything once behind a plain cover as the game opens, so a browser compiles nothing in a race. What it draws must be in view on an upright phone, or it isn't drawn at all.
@@ -159,6 +172,8 @@ Everything is built in code; `scenes/main.tscn` is just `scripts/main.gd`, and
     "$G" --headless --fixed-fps 60 --path . -s res://tests/yard_test.gd      # the controls, on a small map of their own (under a minute)
     "$G" --headless --fixed-fps 60 --path . -s res://tests/items_test.gd     # every item, on the same map, and a host and a guest side by side
     "$G" --headless --fixed-fps 60 --path . -s res://tests/flash_test.gd     # being protected after a hit, and the flash that shows it
+    "$G" --headless --fixed-fps 60 --path . -s res://tests/waves_test.gd     # rolling hills: four drivers (add -- numbers, or -- all)
+    "$G" --headless --path . -s res://tests/names_test.gd                    # the computer racers' names
     "$G" --headless --path . -s res://tests/looks_test.gd                    # all 80 looks, old and bad ids
     "$G" --headless --fixed-fps 60 --path . -s res://tests/hands_off_test.gd # no steering, stick held left, button mashing
     "$G" --path . -s res://tests/shots.gd -- <out dir> [390x844] [--touch] [course]   # screenshots (needs a window)

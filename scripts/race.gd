@@ -86,6 +86,7 @@ func setup(course_node: Node3D, grid: Array, mine_id: int, host: bool, alone: bo
 		node.skin = str(entry["skin"])
 		if node.racer_id == my_id:
 			node.controls = controls
+		node.course = course
 		add_child(node)
 		node.place(course.grid_transform(slot))
 		node.stand()
@@ -335,6 +336,42 @@ func remote_finish(id: int, time: float) -> void:
 		first_finish = clock
 	_rank()
 	event.emit("finish", {"id": id, "time": time, "place": int(r["place"]), "local": false})
+
+
+## Is this a good moment to hold the button on the hills? On the ground, going down into a
+## dip. In the air, when coming down sooner would meet a downhill side better than flying
+## on. `ahead` judges from that many seconds further along.
+func hold_now(node: Node3D, ahead := 0.0) -> bool:
+	if not node.waving:
+		return false
+	var s: float = node.track_s + ahead * node.get_speed()
+	# a skip too short to steer is as good as the ground
+	if not node._flying or (node.air_time < 0.1 and node.time_to_land() < node.wave_min_air):
+		return course.wave_shape(s).y < -0.02
+	var heavy := _meets(node, s, node.wave_fly_heavy)
+	var light := _meets(node, s, node.wave_fly_light)
+	return heavy < light
+
+
+## How badly a flight at this weight would line up where it comes down (radians; a lot worse
+## on anything but a downhill side). Worked out along the middle of the stretch.
+func _meets(node: Node3D, from: float, weight: float) -> float:
+	var v: Vector3 = node.velocity()
+	var along := v.dot(node.track_forward)
+	var up := v.dot(node.track_up)
+	var s := from
+	var high: float = course.wave_shape(node.track_s).x + node.ground_clear
+	const DT := 1.0 / 40.0
+	for k in 100:
+		up -= node.gravity * weight * node.track_up.y * DT
+		along -= node.gravity * node.track_forward.y * DT
+		s += along * DT
+		high += up * DT
+		var shape: Vector3 = course.wave_shape(s)
+		if high <= shape.x:
+			return absf(atan2(up, along) - atan(shape.y)) + (0.0 if shape.y < -0.02 else 1.0)
+	return 2.0
+
 
 
 ## Seconds until the race is called, or -1 while nobody has finished.

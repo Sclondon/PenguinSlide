@@ -16,6 +16,10 @@ const LAYER_WORLD := 1
 
 @export var distance: float = 5.0
 @export var height: float = 1.75
+## On hills it only rises and falls this share of what they do, and looks this much further
+## ahead (metres), to show the next dip and where it will come down.
+@export var wave_follow: float = 0.45
+@export var wave_look: float = 5.0
 ## On foot: closer and lower, so the start platform's edge and the drop can be seen.
 @export var foot_distance: float = 4.4
 @export var foot_height: float = 1.5
@@ -61,6 +65,8 @@ var _lift := 0.0
 var _angle := 0.0
 ## 0 sliding, 1 on foot.
 var _foot := 0.0
+var _wave_rise := 0.0
+var _wave_in := 0.0
 var _fresh := true
 
 
@@ -75,6 +81,19 @@ func _process(delta: float) -> void:
 		return
 	var at: Vector3 = target.get_global_transform_interpolated().origin
 	var pivot := at + Vector3.UP * 0.8
+	var look := look_ahead
+	if target.course != null and not orbit and not demo:
+		# (a crest is 0, so this comes in and goes out smoothly at the ends)
+		var section: Dictionary = target.course.waves_at(target.track_s)
+		var inside := 0.0
+		if not section.is_empty():
+			inside = clampf(minf(target.track_s - float(section["from"]), float(section["to"]) - target.track_s) / 12.0, 0.0, 1.0)
+			_wave_rise = lerpf(_wave_rise, -target.course.wave_height(target.track_s) * (1.0 - wave_follow), 1.0 - exp(-10.0 * delta))
+		else:
+			_wave_rise = lerpf(_wave_rise, 0.0, 1.0 - exp(-6.0 * delta))
+		_wave_in = move_toward(_wave_in, inside, delta * 1.5)
+		look += wave_look * _wave_in
+	var lifted := Vector3.UP * _wave_rise
 	if orbit:
 		_angle += delta * 0.35
 		var out := Vector3(sin(_angle), 0.0, cos(_angle))
@@ -116,9 +135,10 @@ func _process(delta: float) -> void:
 	var pitch := asin(clampf(_dir.y, -1.0, 1.0)) * 0.9
 	var forward := flat * cos(pitch) + Vector3.UP * sin(pitch)
 	var up := Vector3.UP.slide(forward).normalized()
+	pivot += lifted
 	var spot := _clear(pivot, pivot - forward * reach + up * (demo_height if demo else lerpf(height, foot_height, eased)), delta)
 	global_position = _off_the_ice(spot, delta)
-	look_at(pivot + forward * look_ahead, Vector3.UP)
+	look_at(pivot + forward * look, Vector3.UP)
 	var view := get_viewport().get_visible_rect().size
 	var upright := view.y > view.x
 	if not demo:

@@ -9,13 +9,14 @@ extends Node
 ## and throws at whoever is right in front.
 
 ## "aim" is how often it works out what a bubble will be showing when it gets there.
+## "wave" is how far out its timing can be on the hills (seconds).
 ## "start" is the chance of a good start, and of one held too long.
 const Items := preload("res://scripts/items.gd")
 
 const LEVELS := {
-	"easy": {"pace": [1.5, 1.2], "grip": 5.0, "wobble": 0.5, "items": 0.4, "aim": 0.1, "flips": 0.25, "start": [0.2, 0.15], "catch_up": 1.0},
-	"normal": {"pace": [1.2, 0.98], "grip": 7.5, "wobble": 0.3, "items": 0.7, "aim": 0.5, "flips": 0.5, "start": [0.4, 0.12], "catch_up": 0.8},
-	"hard": {"pace": [1.02, 0.86], "grip": 10.0, "wobble": 0.15, "items": 1.0, "aim": 0.9, "flips": 0.8, "start": [0.65, 0.06], "catch_up": 0.4},
+	"easy": {"pace": [1.5, 1.2], "grip": 5.0, "wobble": 0.5, "items": 0.4, "aim": 0.1, "wave": 0.22, "flips": 0.25, "start": [0.2, 0.15], "catch_up": 1.0},
+	"normal": {"pace": [1.2, 0.98], "grip": 7.5, "wobble": 0.3, "items": 0.7, "aim": 0.5, "wave": 0.12, "flips": 0.5, "start": [0.4, 0.12], "catch_up": 0.8},
+	"hard": {"pace": [1.02, 0.86], "grip": 10.0, "wobble": 0.15, "items": 1.0, "aim": 0.9, "wave": 0.04, "flips": 0.8, "start": [0.65, 0.06], "catch_up": 0.4},
 }
 ## A trick is let go after this long, and only started with this long to spare after the
 ## time it takes (seconds).
@@ -251,6 +252,11 @@ func _on_foot(penguin: Node3D, delta: float, cmd: Dictionary) -> Dictionary:
 ## Is the button held this step?
 func _button(penguin: Node3D, delta: float, straight: bool, settings: Dictionary) -> bool:
 	_hold_clock = maxf(0.0, _hold_clock - delta)
+	if penguin.waving:
+		# a new mistake, early or late, for each hill
+		var hill := floorf(penguin.track_s / 20.0)
+		var off := sin(hill * 12.9 + _seed * 4.1) * float(LEVELS[level]["wave"]) * (1.4 - skill * 0.8)
+		return race.hold_now(penguin, off)
 	if penguin.stunned > 0.0:
 		_holding = false
 		_hold_clock = 1.0

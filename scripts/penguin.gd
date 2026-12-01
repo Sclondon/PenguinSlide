@@ -26,6 +26,13 @@ extends RigidBody3D
 ## clean landings (more with flips), and a little from each fish. A flip that is still
 ## turning at the landing costs speed.
 ##
+## On a row of hills (course.gd, "waves") the button does something else, and only there:
+##   held      heavier: the hills' rise and fall pulls harder. Down a hill that is speed; up
+##             one it costs a little more than it gave. In the air it comes down sooner.
+##   let go    lighter: it keeps more speed up a hill, and flies further off the top
+## Nothing is given for a press. It leaves the ground when it is too fast to follow a crest,
+## and how well it lines up with the slope it comes down on decides what speed it keeps.
+##
 ## Who drives it is one of three things:
 ##   controls  the player at this machine (scripts/controls.gd)
 ##   brain     a computer racer (scripts/ai_brain.gd)
@@ -102,6 +109,37 @@ const LAYER_FENCE := 4
 ## and walking fades in over foot_blend seconds.
 @export var stick_release: float = 0.2
 @export var foot_blend: float = 0.3
+
+@export_group("Waves")
+## How hard the hills' rise and fall pulls (1 is as it really would), let go, and held going
+## down and up. The slope of the whole stretch always pulls as usual. Held the whole way must
+## come out worse than never: wave_up must be more than wave_down.
+@export var wave_light: float = 0.85
+@export var wave_down: float = 1.7
+@export var wave_up: float = 2.45
+## Gravity in the air, let go and held. This only decides where it comes down: what it
+## gains or loses on the way is kept the same as on the ground (see _fall).
+@export var wave_fly_light: float = 0.85
+@export var wave_fly_heavy: float = 2.4
+## It follows a crest as long as that takes no more than gravity and this (m/s^2), so slow
+## racers roll over every hill.
+@export var wave_stick: float = 7.0
+## Coming down within this angle of a downhill slope is a smooth landing (degrees). It is
+## judged at its best within wave_margin seconds either way; nothing is moved.
+@export var wave_smooth_deg: float = 14.0
+@export var wave_margin: float = 0.12
+## A smooth landing keeps all the speed. If the button was pressed since the one before, it
+## also adds this for each such landing in a row, up to the cap: that is the rhythm, so
+## holding all the way, or never, earns nothing.
+## Any other keeps what lines up with the slope, between these shares, and starts again.
+@export var wave_bonus: float = 0.3
+@export var wave_cap: int = 4
+## ...and only after a real flight, not a skip: at least this long (seconds).
+@export var wave_min_air: float = 0.2
+@export var wave_keep_most: float = 0.95
+@export var wave_keep_least: float = 0.88
+## A new press in the air only starts a trick this far past the last hill (metres).
+@export var wave_past: float = 6.0
 
 @export_group("Butt, tumbles and cheers")
 ## Drag while on its butt, against the belly's.
@@ -254,6 +292,14 @@ var grounded := false
 var surface: Dictionary = {"walk": false, "friction": 0.035, "brake": 0.25, "foot_grip": 0.5}
 var rough := false
 var on_foot := false
+## The course, for the shape of its hills (set by race.gd).
+var course: Node3D
+## The button is working the hills.
+var waving := false
+## Smooth landings in a row.
+var smooth_run := 0
+## The last landing on the hills: how far off the slope (degrees), and what it kept.
+var last_landing := Vector2.ZERO
 var on_butt := false
 var tumbling := false
 ## Which of the three tricks, while flip_angle is turning.
@@ -282,7 +328,8 @@ var face_dir := Vector3.FORWARD
 var ground_normal := Vector3.UP
 ## Something happened this step, for the race, the sound and the HUD: fish, item,
 ## boost, hit, jump, land, flip, botch, use (the item button), dive, ice, start_boost, slip (a start held too
-## long), edge (the jump off the platform), belly (chosen, from its butt).
+## long), edge (the jump off the platform), belly (chosen, from its butt), smooth and
+## rough (landings on the hills), crest (leaving one).
 signal did(what: String)
 
 ## penguin_look.gd
@@ -291,7 +338,8 @@ var _kick := 0.0
 var _surge_left := 0.0
 var _jumped := false
 ## What the button is doing: "", "tuck", "flip", "foot" (a jump or a dive), "carried" (the
-## press that took it from its butt to its belly: a tuck, but no jump), or "spent" (nothing until it is let go).
+## press that took it from its butt to its belly: a tuck, but no jump), "wave" (heavier, on the
+## hills), or "spent" (nothing until it is let go).
 var _hold := ""
 var _hold_time := 0.0
 var _mode_clock := 0.0
@@ -304,6 +352,11 @@ var _slip_left := 0.0
 var _edge_share := 0.0
 var _rev_on := false
 var _tumble_judged := false
+## On the hills' surface rules, and off the ground by them; the velocity last asked for.
+var _on_waves := false
+var _flying := false
+var _last_v := Vector3.ZERO
+var _wave_pressed := false
 var _finish_cheered := false
 var _was_held := false
 var _prev_intended_h := Vector3.ZERO
@@ -402,6 +455,9 @@ func _end_move() -> void:
 	flip_angle = 0.0
 	flips = 0
 	tumbling = false
+	smooth_run = 0
+	_flying = false
+	_on_waves = false
 	_jumped = false
 	_edge_share = 0.0
 	_net_flip = false
@@ -596,6 +652,9 @@ func _physics_process(delta: float) -> void:
 	_dash_left = maxf(0.0, _dash_left - delta)
 	dashing = _dash_left > 0.0 and on_foot
 	var riding := grounded and _jump_lock <= 0.0
+	_enter_waves()
+	if _on_waves:
+		riding = _touching_wave(riding, delta)
 	if not riding:
 		air_time += delta
 	_end_tumble(riding)
@@ -614,7 +673,7 @@ func _physics_process(delta: float) -> void:
 	braking = 0.0 if on_foot else clampf((stick.y - brake_dead) / (1.0 - brake_dead), 0.0, 1.0)
 	if able and bool(cmd.get("throw", false)) and item != "":
 		did.emit("use")
-	tucked = not on_foot and not on_butt and (_hold == "tuck" or _hold == "carried")
+	tucked = not on_foot and not on_butt and (_hold == "tuck" or _hold == "carried" or _hold == "wave")
 	if not riding:
 		_turn_flip(_hold == "flip", delta)
 	if tucked or press != "" or stunned > 0.0 or _hold == "flip" or absf(steer) > cheer_steer:
@@ -632,13 +691,18 @@ func _physics_process(delta: float) -> void:
 		_tumble(1.0)
 		_protect(tumble_time)
 		did.emit("hit")
-	elif grounded and not on_foot and stunned <= 0.0 and _prev_intended_h.length() > 3.0 \
+	elif grounded and not on_foot and not _on_waves and stunned <= 0.0 and _prev_intended_h.length() > 3.0 \
 			and cur_h.length() < _prev_intended_h.length() * 0.55 \
 			and not _wall_ahead(_prev_intended_h):
 		v.x = _prev_intended_h.x
 		v.z = _prev_intended_h.z
 
-	v.y -= gravity * delta
+	if _on_waves and riding:
+		v = _follow_wave(v, delta)
+	elif _on_waves or _hold == "wave":
+		v = _fall(v, delta)
+	else:
+		v.y -= gravity * delta
 	var bank := 0.0
 	if press == "jump" and on_foot:
 		v.y = sqrt(2.0 * gravity * foot_jump_height)
@@ -687,7 +751,7 @@ func _physics_process(delta: float) -> void:
 	_kick = 0.0
 	surge = move_toward(surge, 1.0 if _surge_left > 0.0 else maxf(bank, slip), delta * 4.0)
 	var k := drag * drag_scale * (butt_drag if on_butt else 1.0) * (ice_drag if ice_left > 0.0 else 1.0) \
-			* (1.0 / (small_speed * small_speed) if small_left > 0.0 else 1.0) * (0.35 if boosting > 0.0 else (tuck_drag if tucked else 1.0))
+			* (1.0 / (small_speed * small_speed) if small_left > 0.0 else 1.0) * (0.35 if boosting > 0.0 else (tuck_drag if tucked and _hold != "wave" else 1.0))
 	v -= v * minf(k * speed * delta, 0.5)
 	v -= v * minf(braking * brake_drag * delta, 0.5) * (1.0 if riding else 0.0)
 	var limit := boost_max_speed if boosting > 0.0 else max_speed
@@ -695,8 +759,143 @@ func _physics_process(delta: float) -> void:
 		v = v.normalized() * limit
 
 	_prev_intended_h = Vector3(v.x, 0.0, v.z)
+	_last_v = v
 	linear_velocity = v
 	_face(delta)
+
+
+## Works out whether the hills' rules are on. The button's only start on the belly, once any
+## trick is over; a button already held just carries on, as a hold instead of a tuck.
+func _enter_waves() -> void:
+	var here: bool = course != null and not course.waves_at(track_s).is_empty()
+	var was := _on_waves
+	# a flight that began on the hills ends by their rules, wherever it comes down
+	_on_waves = (here or (was and _flying)) and not on_foot
+	if _on_waves and not was:
+		_flying = not grounded
+	if not _on_waves and (grounded or on_foot):
+		_flying = false
+	var free := absf(flip_angle) < 0.05 and _hold != "flip"
+	waving = _on_waves and here and not on_butt and not tumbling and free
+	if waving and (_hold == "tuck" or _hold == "carried"):
+		_hold = "wave"
+	if not here:
+		if _hold == "wave" and (on_foot or (grounded and not _flying and _jump_lock <= 0.0)):
+			# back on the ordinary slide: an ordinary tuck, so letting go now would jump
+			_hold = "tuck" if not on_foot else "spent"
+		if grounded and not _flying:
+			smooth_run = 0
+
+
+## On the hills: is it on the ground? It leaves when following the crest would take more
+## than gravity (and a little grip), and lands when it would otherwise go through.
+func _touching_wave(near: bool, delta: float) -> bool:
+	if grounded:
+		# the real curve, not the flat pieces of the mesh under the ray
+		ground_normal = course.normal_at(track_s, track_lat)
+		_ground_gap = (global_position - Vector3.UP * 0.25 - ground_cast.get_collision_point()).dot(ground_normal) - 0.45
+	if _flying:
+		if not near or _last_v.dot(ground_normal) > 0.0 or _ground_gap + _last_v.dot(ground_normal) * delta > 0.03:
+			return false
+		_flying = false
+		if absf(flip_angle) < 0.05 and _hold != "flip":
+			_land_on_wave()
+			air_time = 0.0
+			_jumped = false
+		return true
+	if not near:
+		_flying = true
+		return false
+	var along := linear_velocity.slide(ground_normal)
+	var ahead := along.dot(track_forward)
+	var shape: Vector3 = course.wave_shape(track_s)
+	var needed := ahead * ahead * -shape.z / pow(1.0 + shape.y * shape.y, 1.5)
+	if needed > gravity * _wave_weight(-1.0) * ground_normal.y + wave_stick:
+		_flying = true
+		did.emit("crest")
+		return false
+	return true
+
+
+## How hard the hills pull, going down (1) or up (-1).
+func _wave_weight(way: float) -> float:
+	if not waving:
+		return 1.0
+	if _hold != "wave":
+		return wave_light
+	return wave_down if way > 0.0 else wave_up
+
+
+## On the ground: turned along the curve with no loss, and pulled by gravity along it. Only
+## the part that comes from the hills, not the slope of the whole stretch, is made stronger
+## or weaker.
+func _follow_wave(v: Vector3, delta: float) -> Vector3:
+	var n := ground_normal
+	var along := v.slide(n)
+	if along.length() > 0.1:
+		v = along.normalized() * v.length()
+	else:
+		v = along
+	var pull := (Vector3.DOWN * gravity).slide(n)
+	var heading := track_forward.slide(n).normalized()
+	var level := heading.slide(track_up).normalized()
+	var hill := Vector3.DOWN.dot(heading) * gravity - Vector3.DOWN.dot(level) * gravity
+	var facing := signf(v.dot(heading)) if absf(v.dot(heading)) > 0.1 else 1.0
+	return v + (pull + heading * hill * (_wave_weight(hill * facing) - 1.0)) * delta
+
+
+## In the air. Heavier or lighter moves where it comes down, but it must not be a way to get
+## more out of the slope of the whole stretch, or out of a hill, than the ground gives. So
+## whatever the changed weight would add or take beyond that is put right along the way it's
+## going, which leaves its direction alone.
+func _fall(v: Vector3, delta: float) -> Vector3:
+	var heavy := _hold == "wave"
+	if not waving and not heavy:
+		return v + Vector3.DOWN * gravity * delta
+	var weight := wave_fly_heavy if heavy else wave_fly_light
+	var speed := v.length()
+	if speed > 1.0:
+		var stretch := v.dot(track_forward) * track_forward.y
+		var hill := v.y - stretch
+		var worth := (wave_down if hill < 0.0 else wave_up) if heavy else wave_light
+		v += v / speed * (gravity * (weight * v.y - stretch - worth * hill) / speed) * delta
+	return v + Vector3.DOWN * gravity * weight * delta
+
+
+## Lands on the hills with the velocity it had in the air. Never a tumble.
+func _land_on_wave() -> void:
+	var speed := _last_v.length()
+	if speed < 0.5:
+		return
+	var off := rad_to_deg(asin(clampf(-_last_v.dot(ground_normal) / speed, -1.0, 1.0)))
+	var best := INF
+	# past the last hill there is no right side to land on: lining up is enough
+	var past: bool = course.waves_at(track_s).is_empty()
+	for late: float in [0.0, -1.0, -0.5, 0.5, 1.0]:
+		var spot: float = track_s + late * wave_margin * speed
+		if past or course.wave_shape(spot).y < -0.02:
+			best = minf(best, absf(rad_to_deg(asin(clampf(-_last_v.dot(course.normal_at(spot, track_lat)) / speed, -1.0, 1.0)))))
+	var keep := 1.0
+	if best <= wave_smooth_deg:
+		var earned := _wave_pressed and waving and not past and air_time >= wave_min_air
+		if earned:
+			smooth_run = mini(smooth_run + 1, wave_cap)
+		# (only ever up to what a boost can reach)
+		speed = minf(speed + (wave_bonus * smooth_run if earned else 0.0), maxf(speed, boost_max_speed))
+		if earned:
+			did.emit("smooth")
+			_wave_pressed = false
+	else:
+		smooth_run = 0
+		_wave_pressed = false
+		keep = clampf(cos(deg_to_rad(off)), wave_keep_least, wave_keep_most)
+		did.emit("rough")
+	last_landing = Vector2(off, keep)
+	var along := _last_v.slide(ground_normal)
+	if along.length() > 0.1:
+		linear_velocity = along.normalized() * speed * keep
+	if keep == 1.0 and smooth_run > 0:
+		_surge_left = 0.5
 
 
 ## Held on the start line (or slipping there): only the button is watched.
@@ -841,8 +1040,13 @@ func _use_button(held: bool, cancelled: bool, riding: bool, able: bool, delta: f
 	_hold_time += delta
 	if pressed:
 		_hold_time = 0.0
+		# on the hills, and in the air just past them, it's only ever heavier
+		if waving or (_hold != "flip" and not on_foot and not riding and course != null \
+				and not course.waves_at(track_s, wave_past).is_empty() and absf(flip_angle) < 0.05 and _flying):
+			_hold = "wave"
+			_wave_pressed = true
 		# a bump underfoot isn't a jump: pressing there is still a tuck
-		if not riding and (_jumped or air_time > coyote_time):
+		elif not riding and (_jumped or air_time > coyote_time):
 			_hold = "flip"
 			if absf(flip_angle) < 0.05:
 				trick = (trick + 1) % TRICKS
@@ -921,12 +1125,13 @@ func _slide(delta: float, v: Vector3) -> Vector3:
 		v -= n * minf(_ground_gap * 12.0, 4.0)
 	var speed := v.length()
 	if speed > 0.2:
-		var authority := clampf(speed / steer_ramp_speed, 0.0, 1.0) * (tuck_turn if tucked else 1.0) * (ice_turn if ice_left > 0.0 else 1.0)
+		var authority := clampf(speed / steer_ramp_speed, 0.0, 1.0) * (tuck_turn if tucked and _hold != "wave" else 1.0) * (ice_turn if ice_left > 0.0 else 1.0)
 		v = v.rotated(n, -_steer(v, n, steer) * turn_rate * authority * delta)
 	# The paddle fades out as we reach paddle_speed: it gets a racer going (and back out of
 	# a snowbank) without powering anyone along.
 	var forward := track_forward.slide(n)
-	if forward.length() > 0.01 and stunned <= 0.0 and not finished and braking <= 0.0 and not bool(surface["walk"]):
+	# (on the hills, even just after a hit: nobody may be left in a dip)
+	if forward.length() > 0.01 and (stunned <= 0.0 or _on_waves) and not finished and braking <= 0.0 and not bool(surface["walk"]):
 		forward = forward.normalized()
 		var along := v.dot(forward)
 		if along < paddle_speed:
@@ -941,7 +1146,7 @@ func _slide(delta: float, v: Vector3) -> Vector3:
 	mu += float(surface["brake"]) * braking
 	if finished:
 		mu += finish_friction
-	if stunned > 0.0:
+	if stunned > 0.0 and not _on_waves:
 		mu += 0.25
 	var cos_t := clampf(n.dot(Vector3.UP), 0.0, 1.0)
 	return v.move_toward(Vector3.ZERO, mu * gravity * cos_t * delta)

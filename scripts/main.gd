@@ -22,11 +22,15 @@ const Sfx := preload("res://scripts/sfx.gd")
 const Penguin := preload("res://scripts/penguin.gd")
 const Look := preload("res://scripts/penguin_look.gd")
 const Looks := preload("res://scripts/looks.gd")
+const BotNames := preload("res://scripts/bot_names.gd")
 const Items := preload("res://scripts/items.gd")
 const Warmup := preload("res://scripts/warmup.gd")
 const Flags := preload("res://scripts/flags.gd")
 
 const SETTINGS := "user://penguin_slide.cfg"
+## What someone new is called until they choose. The computer racers have their own
+## (bot_names.gd).
+const NEW_PLAYER_NAMES: Array[String] = ["Anna", "Ben", "Chris", "Emma", "Jack", "Kate", "Leo", "Lucy", "Max", "Nina", "Rosie", "Tom"]
 const LEVELS: Array[String] = ["easy", "normal", "hard"]
 const SOLO_FIELD := 8
 const LANDSCAPE := Vector2i(1152, 648)
@@ -138,8 +142,7 @@ func _process(delta: float) -> void:
 
 func _load_settings() -> void:
 	var file := ConfigFile.new()
-	var names: Array[String] = NetSync.BOT_NAMES
-	player_name = names[randi() % names.size()]
+	player_name = NEW_PLAYER_NAMES.pick_random()
 	var saved := ""
 	if file.load(SETTINGS) == OK:
 		player_name = str(file.get_value("player", "name", player_name))
@@ -237,13 +240,11 @@ func _new_race(grid: Array, my_id: int, host: bool, alone: bool, race_level: Str
 
 
 func _bots(count: int, taken: Array) -> Array:
-	var names: Array = NetSync.BOT_NAMES.duplicate()
-	names.shuffle()
-	names.erase(player_name)
+	var names := BotNames.pick(count, [player_name])
 	var looks := Looks.for_bots(count, taken)
 	var bots: Array = []
 	for i in count:
-		bots.append({"seat": -1, "name": names[i % names.size()], "skin": looks[i], "bot": true})
+		bots.append({"seat": -1, "name": names[i], "skin": looks[i], "bot": true})
 	return bots
 
 
@@ -390,7 +391,9 @@ func _on_race_event(kind: String, data: Dictionary) -> void:
 		if kind == "over":
 			_demo_again = 2.5
 		return
-	sfx.play_event(kind)
+	# each smooth landing in a row sounds a little higher
+	var mine: Dictionary = race.mine()
+	sfx.play_event(kind, pow(1.122, mine["node"].smooth_run - 1) if kind == "smooth" and not mine.is_empty() else 1.0)
 	match kind:
 		"count":
 			hud.flash(str(int(data["n"])), 0.8, Color.WHITE)

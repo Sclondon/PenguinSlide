@@ -3,6 +3,11 @@ extends RefCounted
 ##   [length m, turn in degrees over that length (+ right, - left), downhill slope in degrees]
 ## A fourth entry of {"surface": "flat"} makes that stretch flat across, on that surface (see
 ## surfaces.gd). Put it where the course is straight: 8 m at each end open out of the trough.
+## {"waves": {"count": 6, "height": 2.4, "grow": 0.05, "broad": 0.1}} makes it a row of
+## rolling hills instead, on top of its slope: how many, how tall, how much longer each is
+## than the one before, and 0 (a plain wave) to 0.4 (broader dips). waves.gd has the shape.
+## Give it a slope of about 13, and about 1 s a hill at the speed racers arrive with: six
+## in 135 m suits 20 m/s.
 ## Also, for any course:
 ##   "steps": [[metres from the start line, height]]          up (+) or down (-); keep steps
 ##            up under 0.7 m, so a jump on foot can always clear them

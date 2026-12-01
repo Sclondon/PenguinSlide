@@ -10,6 +10,7 @@ extends Node3D
 const Mats := preload("res://scripts/mats.gd")
 const Surfaces := preload("res://scripts/surfaces.gd")
 const Items := preload("res://scripts/items.gd")
+const Waves := preload("res://scripts/waves.gd")
 
 const STEP := 2.0
 ## Trough shape: depth, wall exponent (2 = parabola, higher = flatter floor, steeper walls).
@@ -35,6 +36,9 @@ const RUNOUT := [[90.0, 0.0, 0.0], [34.0, 0.0, -22.0]]
 ## into it, over this many metres.
 const FLAT_BLEND := 8.0
 const FLAT_EDGE := 1.3
+## How far apart the rows of the mesh are on hills (metres): close enough that the flat
+## pieces are within a few millimetres of the real curve.
+const WAVE_STEP := 0.5
 const RAMP_RUN := 16.0
 const SEA_LEVEL := -2.0
 const FENCE_HEIGHT := 9.0
@@ -72,6 +76,12 @@ var surfaces := {}
 var surface_names := PackedStringArray()
 ## 0 (the trough) to 1 (flat across) at each sample.
 var flatness := PackedFloat32Array()
+## Rows of hills: {from, to (metres), count, height, grow, broad}. waves.gd has their shape.
+## The centre line's own directions leave the hills out: they are added on top, exactly, by
+## wave_height and the two below it.
+var waves: Array = []
+## The hills' height at each sample (already part of `centers`).
+var wave_lift := PackedFloat32Array()
 ## Sharp changes of level: sample index -> metres up (+) or down (-) as you reach it.
 var breaks := {}
 var finish_s := 0.0
@@ -91,6 +101,8 @@ var ramps: Array = []
 
 ## The sample each row of the track mesh came from.
 var _rows := PackedInt32Array()
+## ...and how far along the course it is.
+var _row_s := PackedFloat32Array()
 var _terrain_origin := Vector2.ZERO
 var _terrain_nx := 0
 var _terrain_nz := 0
@@ -169,6 +181,7 @@ func _lay_centre_line() -> void:
 		slope[i] = deg_to_rad(float(segments[at][2]))
 		var options: Dictionary = segments[at][3] if segments[at].size() > 3 else {}
 		surface_names[i] = str(options.get("surface", "slide"))
+	_lay_waves(segments)
 	var exact := _smooth(slope, 1)
 	for pass_index in 2:
 		bend = _smooth(bend, 7)
@@ -214,12 +227,27 @@ func _lay_centre_line() -> void:
 		level += float(breaks.get(i, 0.0))
 		centers[i].y += level
 		lowest = minf(lowest, centers[i].y)
+	wave_lift.resize(count)
 	for i in count:
-		centers[i] += Vector3.UP * (6.0 - lowest + bump[i])
+		wave_lift[i] = wave_height(i * STEP)
+		centers[i] += Vector3.UP * (6.0 - lowest + bump[i] + wave_lift[i])
 
 	checkpoints = []
 	for quarter: float in [0.25, 0.5, 0.75]:
 		checkpoints.append(start_s + race_length * quarter)
+
+
+## Reads {"waves": {"count", "height", "grow", "broad"}} from the table's segments.
+func _lay_waves(segments: Array) -> void:
+	waves = []
+	var at := 0.0
+	for segment: Array in segments:
+		var options: Dictionary = segment[3] if segment.size() > 3 else {}
+		if options.has("waves"):
+			var made: Dictionary = options["waves"]
+			waves.append({"from": at, "to": at + float(segment[0]), "count": int(made.get("count", 6)),
+					"height": float(made.get("height", 2.0)), "grow": float(made.get("grow", 0.0)), "broad": float(made.get("broad", 0.0))})
+		at += float(segment[0])
 
 
 ## Opens the stretches with their own surface out flat, and gives them the exact slope in
@@ -283,6 +311,34 @@ func edge_height(index: int) -> float:
 	return lerpf(DEPTH + LIP_HEIGHT, FLAT_EDGE, flatness[index])
 
 
+## The row of hills at `s`, or an empty one. `past` counts this many metres after its end.
+func waves_at(s: float, past := 0.0) -> Dictionary:
+	for section: Dictionary in waves:
+		if s >= float(section["from"]) and s < float(section["to"]) + past:
+			return section
+	return {}
+
+
+## [height, slope, curve] of the hills at `s` (see waves.gd).
+func wave_shape(s: float) -> Vector3:
+	var row := waves_at(s)
+	if row.is_empty():
+		return Vector3.ZERO
+	return Waves.shape(s - float(row["from"]), float(row["to"]) - float(row["from"]), row["count"], row["height"], row["grow"], row["broad"])
+
+
+func wave_height(s: float) -> float:
+	return wave_shape(s).x if not waves.is_empty() else 0.0
+
+
+## How far down into a dip `s` is: 0 on a crest, 1 at the bottom.
+func dip(s: float) -> float:
+	var row := waves_at(s)
+	if row.is_empty():
+		return 0.0
+	return Waves.dip(s - float(row["from"]), float(row["to"]) - float(row["from"]), row["count"], row["height"], row["grow"], row["broad"])
+
+
 ## Could a penguin stand at this sample, as far as its surface goes?
 func walkable(index: int) -> bool:
 	return bool(surfaces[surface_names[index]]["walk"])
@@ -331,6 +387,9 @@ func coords(position: Vector3, index: int) -> Vector3:
 func where(position: Vector3, hint := -1) -> Dictionary:
 	var index := locate(position, hint)
 	var at := coords(position, index)
+	# between samples the hills aren't straight
+	if not waves.is_empty():
+		at.z += (wave_lift[index] - wave_height(at.x)) * ups[index].y
 	return {"index": index, "s": at.x, "lat": at.y, "height": at.z}
 
 
@@ -338,7 +397,16 @@ func where(position: Vector3, hint := -1) -> Dictionary:
 func normal_at(s: float, lat: float) -> Vector3:
 	var i := index_at(s)
 	var across := DEPTH * (1.0 - flatness[i]) * WALL_POWER * pow(absf(lat) / half_width, WALL_POWER - 1.0) / half_width * signf(lat)
-	return (ups[i] - rights[i] * across).normalized()
+	if waves.is_empty() or waves_at(s).is_empty():
+		return (ups[i] - rights[i] * across).normalized()
+	# between samples, and over the hills
+	var f := clampf(s / STEP, 0.0, float(count - 1))
+	var a := mini(int(f), count - 2)
+	var t := f - float(a)
+	var up := ups[a].lerp(ups[a + 1], t).normalized()
+	var right := rights[a].lerp(rights[a + 1], t).normalized()
+	var along := (tangents[a].lerp(tangents[a + 1], t).normalized() + Vector3.UP * wave_shape(s).y).normalized()
+	return (right + up * across).cross(along).normalized()
 
 
 func index_at(s: float) -> int:
@@ -352,6 +420,8 @@ func surface_point(s: float, lat: float, lift := 0.0) -> Vector3:
 	var t := f - float(i)
 	# up to a sharp change of level, the ground carries on at the level before it
 	var center := centers[i].lerp(centers[i + 1] - Vector3.UP * float(breaks.get(i + 1, 0.0)), t)
+	if not waves.is_empty():
+		center += Vector3.UP * (wave_height(s) - lerpf(wave_lift[i], wave_lift[i + 1], t))
 	# across a ramp's lip the centre line drops: don't blend the two sides of it
 	if not breaks.has(i + 1) and absf(centers[i + 1].y - centers[i].y) > 1.2 and tangents[i].y > -0.6:
 		center = centers[i] if t < 0.5 else centers[i + 1]
@@ -474,10 +544,14 @@ func _build_track() -> void:
 	var columns := TROUGH_COLUMNS + 7
 	var grid := PackedVector3Array()
 	_rows = PackedInt32Array()
+	_row_s = PackedFloat32Array()
 	for i in count:
 		if breaks.has(i):
 			_add_row(grid, centers[i] - Vector3.UP * float(breaks[i]), i - 1)
 		_add_row(grid, centers[i], i)
+		if i < count - 1 and (not waves_at(i * STEP).is_empty() or not waves_at((i + 1) * STEP).is_empty()):
+			for k in range(1, int(STEP / WAVE_STEP)):
+				_add_between(grid, i, float(k) * WAVE_STEP / STEP)
 	var first_floor := 3
 	var last_floor := 3 + TROUGH_COLUMNS
 	# the floor, one piece for each run of one surface
@@ -521,7 +595,20 @@ func _build_track() -> void:
 	_back_wall()
 
 
+## A row partway from sample `i` to the next, on the hills' real curve.
+func _add_between(grid: PackedVector3Array, i: int, t: float) -> void:
+	var s := (i + t) * STEP
+	var center := centers[i].lerp(centers[i + 1], t) + Vector3.UP * (wave_height(s) - lerpf(wave_lift[i], wave_lift[i + 1], t))
+	var right := rights[i].lerp(rights[i + 1], t).normalized()
+	var up := ups[i].lerp(ups[i + 1], t).normalized()
+	for point: Vector2 in _section(i):
+		grid.append(center + right * point.x + up * point.y)
+	_rows.append(i)
+	_row_s.append(s)
+
+
 func _add_row(grid: PackedVector3Array, center: Vector3, index: int) -> void:
+	_row_s.append(index * STEP)
 	for point: Vector2 in _section(index):
 		grid.append(center + rights[index] * point.x + ups[index] * point.y)
 	_rows.append(index)
@@ -548,10 +635,12 @@ func _add_strip(mesh: ArrayMesh, grid: PackedVector3Array, columns: int, from: i
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
+	var colours := PackedColorArray()
 	var indices := PackedInt32Array()
 	vertices.resize(length * width)
 	normals.resize(length * width)
 	uvs.resize(length * width)
+	colours.resize(length * width)
 	var end := _rows.size() - 1
 	for i in length:
 		var row := first + i
@@ -566,7 +655,9 @@ func _add_strip(mesh: ArrayMesh, grid: PackedVector3Array, columns: int, from: i
 			vertices[i * width + j] = here
 			normals[i * width + j] = normal
 			# -1..1 across the trough, metres along it (what the ice shader expects)
-			uvs[i * width + j] = Vector2(lerpf(-1.0, 1.0, float(j) / float(width - 1)), float(_rows[row]) * STEP)
+			uvs[i * width + j] = Vector2(lerpf(-1.0, 1.0, float(j) / float(width - 1)), _row_s[row])
+			# red: how far down into a dip (the ice shader tints those)
+			colours[i * width + j] = Color(dip(_row_s[row]) if not waves.is_empty() else 0.0, 0.0, 0.0)
 	for i in length - 1:
 		for j in width - 1:
 			var a := i * width + j
@@ -579,6 +670,7 @@ func _add_strip(mesh: ArrayMesh, grid: PackedVector3Array, columns: int, from: i
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = colours
 	arrays[Mesh.ARRAY_INDEX] = indices
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(mesh.get_surface_count() - 1, material)
@@ -730,7 +822,7 @@ func _place_features() -> void:
 	var s := start_s + 120.0
 	while s < finish_s - 80.0:
 		var index := index_at(s)
-		if absf(curvature[index]) < 0.003 and not _near_ramp(s, 60.0) and not is_flat(s):
+		if absf(curvature[index]) < 0.003 and not _near_ramp(s, 60.0) and not is_flat(s) and waves_at(s + 5.0, 10.0).is_empty():
 			pads.append({"s": s, "lat": lanes[rng.randi() % 3] * half_width * 0.8})
 			s += 170.0 + rng.randf() * 60.0
 		else:
@@ -794,7 +886,7 @@ func _place_bubbles() -> void:
 	var s := start_s + BUBBLES_FIRST
 	var first := true
 	while s < finish_s - 60.0:
-		if not _near_ramp(s, 24.0) and not _near_break(s, 6.0):
+		if not _near_ramp(s, 24.0) and not _near_break(s, 6.0) and (waves_at(s).is_empty() or dip(s) < 0.7):
 			for k in BUBBLE_LANES.size():
 				var order := Items.order(rng, not first)
 				var whole := Items.round_time(order)

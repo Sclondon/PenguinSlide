@@ -34,7 +34,7 @@ const PROTOCOL := 5
 ## The host starts the countdown without a machine that hasn't built the course by now.
 const LOAD_WAIT := 10.0
 
-const BOT_NAMES: Array[String] = ["Anna", "Ben", "Chris", "Emma", "Jack", "Kate", "Leo", "Lucy", "Max", "Nina", "Rosie", "Tom"]
+const BotNames := preload("res://scripts/bot_names.gd")
 
 var main: Node
 var net: Node
@@ -103,8 +103,7 @@ func pick_field() -> Array:
 	for p: Dictionary in seats:
 		grid.append({"seat": int(p["slot"]), "name": str(p["name"]), "skin": str(p["skin"]), "bot": false})
 		looks.append(str(p["skin"]))
-	var names: Array = BOT_NAMES.duplicate()
-	names.shuffle()
+	var names := BotNames.pick(FIELD, grid.map(func(entry: Dictionary) -> String: return entry["name"]))
 	var bot_looks := Looks.for_bots(FIELD, looks)
 	while grid.size() < FIELD:
 		grid.append({"seat": -1, "name": names.pop_back(), "skin": bot_looks.pop_back(), "bot": true})

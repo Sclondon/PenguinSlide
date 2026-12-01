@@ -31,6 +31,10 @@ uniform float groove_count = 9.0;
 uniform float groove_strength : hint_range(0.0, 1.0) = 0.5;
 // Where up the wall the frosted edge starts (0 middle, 1 edge).
 uniform float edge_frost : hint_range(0.0, 1.0) = 0.86;
+// Along the dips between hills (the mesh says where): a soft band down the middle, so a row
+// of hills shows from far off.
+uniform vec3 dip_color : source_color = vec3(0.16, 0.24, 0.62);
+uniform float dip_strength : hint_range(0.0, 1.0) = 0.55;
 
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -56,6 +60,7 @@ void fragment() {
 		float groove = smoothstep(0.34, 0.5, abs(fract(line) - 0.5));
 		groove *= (1.0 - smoothstep(0.25, 0.7, width)) * smoothstep(0.35, 0.6, wobble * 0.5 + body * 0.5);
 		albedo = mix(albedo, ice_shallow * 1.15, groove * groove_strength);
+		albedo = mix(albedo, dip_color, smoothstep(0.35, 1.0, COLOR.r) * (1.0 - smoothstep(0.35, 0.8, side)) * dip_strength);
 		frost = max(frost * 0.4, smoothstep(edge_frost, 1.0, side + (body - 0.5) * 0.12));
 	} else {
 		float steep = 1.0 - clamp(world_normal.y, 0.0, 1.0);

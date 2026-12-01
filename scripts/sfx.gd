@@ -28,6 +28,8 @@ func _ready() -> void:
 		"jump": _sweep(300.0, 620.0, 0.16, 0.35, 0.0),
 		"land": _noise(0.16, 0.5, 0.25),
 		"hit": _noise(0.4, 0.7, 0.5),
+		"smooth": _tone([[587, 0.07], [784, 0.09]], 0.3),
+		"rough": _noise(0.12, 0.35, 0.3),
 		"slip": _noise(0.6, 0.7, 0.3),
 		"dive": _sweep(500.0, 240.0, 0.18, 0.35, 0.3),
 		"start_boost": _sweep(260.0, 900.0, 0.4, 0.45, 0.3),
@@ -64,12 +66,13 @@ func _ready() -> void:
 	add_child(_rev)
 
 
-func play_event(kind: String) -> void:
+func play_event(kind: String, pitch := 1.0) -> void:
 	if muted or not _sounds.has(kind):
 		return
 	var player := _players[_next]
 	_next = (_next + 1) % _players.size()
 	player.stream = _sounds[kind]
+	player.pitch_scale = pitch
 	player.play()
 
 
