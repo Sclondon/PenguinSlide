@@ -168,14 +168,15 @@ func _show() -> void:
 	})
 
 
-## What the big button does next. On the waves, it's always the usual tuck.
+## What the big button does next. On the waves, it's always the usual tuck, and so it is on
+## the new tracks' slides, where letting go only jumps at a marked jump.
 func _next_action(node: Node3D) -> String:
 	if node.waving or (node._flying and not node.on_foot and not node.course.waves_at(node.track_s, node.wave_past).is_empty()):
 		return "tuck"
 	if not node.grounded and not node.tucked:
 		return "trick"
 	if node.tucked:
-		return "jump"
+		return "jump" if race.track == null else "tuck"
 	if node.on_foot:
 		var held: bool = node.rev > 0.0 or screen.action.busy()
 		return "dive" if held and node.get_speed() > node.dive_min_speed else "jump"
