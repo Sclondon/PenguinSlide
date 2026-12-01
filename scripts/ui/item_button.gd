@@ -156,7 +156,7 @@ func _draw() -> void:
 	if _picture != null:
 		draw_texture_rect(_picture, Rect2(-side * 0.5, -side * 0.5 - 1.0 * u, side, side), false, Color(0.42, 0.42, 0.46, 0.9) if waiting else Color.WHITE)
 	if hold:
-		Kit.piece(self, "mark_grip", Vector2(-31, 21) * u, u * 0.92)
+		Kit.piece(self, "mark_grip", Vector2(-37, 29) * u, u * 0.78)
 	if riding:
 		# wide enough to show round a thumb
 		draw_set_transform(size * 0.5)

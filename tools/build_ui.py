@@ -607,7 +607,7 @@ def mark_throw():
 def mark_grip():
     """A flipper holding on over the edge: hold this one, don't tap it."""
     P = grid(50, 44, .3)
-    arm = line(P, curve([(-4, 6), (8, 10), (20, 18), (31, 26)], 5), 19, 15)
+    arm = line(P, curve([(11, 12), (18, 16), (25, 21), (31, 26)], 5), 15, 15)
     tip = poly(P, curve([(22, 34), (34, 37), (43, 31), (42, 22), (35, 15), (26, 16)], 4, True))
     carve(P, [(blend(arm, tip, 4), rgb("55637f"), 0), (join(line(P, [(33, 29.5), (41, 30.5)], 1.6), line(P, [(33, 23), (40, 21)], 1.6)), DARK, .4)],
           thick=4, bevel=4, rim=1.8)

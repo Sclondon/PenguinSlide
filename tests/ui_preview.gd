@@ -123,13 +123,12 @@ static func icon(name: String) -> Texture2D:
 	return load("res://models/items/icon_%s.png" % name)
 
 
-## The mackerel stands in until the jelly's own icon is there.
-static func jelly() -> Texture2D:
-	return icon("jelly" if ResourceLoader.exists("res://models/items/icon_jelly.png") else "mackerel")
+static func jelly(triple := false) -> Texture2D:
+	return icon("jelly_triple" if triple else "jelly")
 
 
 static func shark() -> Texture2D:
-	return icon("shark" if ResourceLoader.exists("res://models/items/icon_shark.png") else "mackerel")
+	return icon("shark")
 
 
 ## What a penguin of one kind is made from. Kinds that aren't in models/penguin yet show as ours.
@@ -232,6 +231,27 @@ static func places() -> Control:
 	return out
 
 
+## A jelly, three jellies and the shark on their buttons, big, then 48 points wide.
+static func new_items() -> Control:
+	var out := Control.new()
+	out.set_anchors_preset(Control.PRESET_FULL_RECT)
+	out.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	out.resized.connect(func() -> void:
+		if out.get_child_count() > 0:
+			return
+		var u := out.size.x / 360.0
+		for k in 6:
+			var small := k > 2
+			var one: Control = load(FOLDER % "item_button").new()
+			one.u = u * (48.0 / 84.0 if small else 1.0)
+			one.size = Vector2(84, 84) * one.u
+			one.position = Vector2(62 + (k % 3) * 118, 172 if small else 66) * u - one.size * 0.5
+			out.add_child(one)
+			one.set_item([jelly(), jelly(true), shark()][k % 3], [1, 3, 0][k % 3], 1.0, k % 3 < 2)
+			one.set_hold(k % 3 == 2))
+	return out
+
+
 ## Every action button and item button in two rows, for the pictures.
 static func gallery() -> Control:
 	var out := Control.new()
@@ -262,6 +282,8 @@ static func gallery() -> Control:
 static func make(what: String) -> Control:
 	if what == "places":
 		return places()
+	if what == "new_items":
+		return new_items()
 	if what == "gallery":
 		return gallery()
 	var bits := what.split(":")
@@ -283,7 +305,7 @@ static func fill(screen: Control, what: String, n: int) -> void:
 				{"place": 4, "lap": 1, "laps": 1, "action": "tuck", "held": true, "item": null},
 				{"place": 7, "lap": 10, "laps": 10, "action": "jump", "item": icon("ice_crystal")},
 				{"place": 6, "lap": 3, "laps": 3, "action": "jump", "item": icon("snowball")},
-				{"place": 2, "lap": 2, "laps": 3, "action": "tuck", "item": jelly(), "count": 3, "out": true, "can_throw_ahead": true},
+				{"place": 2, "lap": 2, "laps": 3, "action": "tuck", "item": jelly(true), "count": 3, "out": true, "can_throw_ahead": true},
 				{"place": 2, "lap": 2, "laps": 3, "action": "jump", "item": jelly(), "count": 1, "out": true, "can_throw_ahead": true},
 				{"place": 8, "lap": 1, "laps": 3, "action": "tuck", "item": shark(), "hold": true},
 				{"place": 6, "lap": 1, "laps": 3, "action": "tuck", "item": shark(), "hold": true, "riding": true, "ride_left": 0.72},
