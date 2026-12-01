@@ -57,6 +57,7 @@ function convert(id) {
   for (const j of joints) if (c.joints[j].progress === undefined && c.pieces.some(p => onLap.has(p.id) && p.from.joint === j)) lack(`joint ${j}`, 'progress');
   if (!c.chick) lack('course', 'chick (the baby penguin)');
   if (!c.pieces.some(p => p.waves || p.type === 'wave')) lack('course', 'a wave section');
+  if (c.playable === undefined) lack('course', 'playable (counts as false)');
   if (!c.laps) lack('course', 'laps (using 3)');
 
   const pieces = c.pieces.map(p => {
@@ -92,6 +93,8 @@ function convert(id) {
     for (let i = 1; i < n; i++) line[i].heading = line[i - 1].heading + angle(line[i].heading - line[i - 1].heading);
     const steep = Math.max(...line.map(q => Math.abs(q.slope)));
     if (steep > 45) bad(`${p.id}: ${steep.toFixed(0)} degrees is too steep`);
+    if (p.waves && p.pads?.length) bad(`${p.id}: boost pads on hills`);
+    for (const b of p.bubbles || []) if (!b.set && !Array.isArray(b.lats)) lack(p.id, 'a row of bubbles has no lats');
     if (p.type === 'wave' && !p.waves) lack(p.id, 'waves (count, height, grow, broad)');
     if (p.waves && !(p.waves.count && p.waves.height)) lack(p.id, 'waves.count or waves.height');
     if (!p.surface) lack(p.id, 'surface');
@@ -99,10 +102,10 @@ function convert(id) {
     return { ...o, length: r3(p.length), surface: p.surface || 'slide',
       pos: line.flatMap(q => q.pos.map(r3)), heading: line.map(q => r5(q.heading * RAD)),
       grade: line.map(q => r5(-Math.tan(q.slope * RAD))), bend: line.map(q => r5(q.bend)),
-      bank: line.map(q => r5(q.bank * RAD)),
+      bank: line.map(q => (p.bank ? r5(Math.max(-p.bank.max_deg, Math.min(p.bank.max_deg, q.bend * p.bank.gain / RAD)) * RAD) : 0)),
       patches: p.patches || [], roof: p.roof || [], raised: !!p.raised, open_edge: p.open_edge || '',
       obstacles: p.obstacles || [],
-      profile: p.profile || null, edge_left: p.edge_left || null, edge_right: p.edge_right || null,
+      profile: p.profile || null, profile_numbers: p.profile_numbers || null, bank_side: p.bank_side || '', edge_left: p.edge_left || null, edge_right: p.edge_right || null,
       half_left: line.map(q => r3(q.hw_left ?? q.hw)), half_right: line.map(q => r3(q.hw_right ?? q.hw)),
       relief: p.relief || [], best_line: p.best_line || null,
       waves: p.waves || null, bubbles: p.bubbles || [], pads: p.pads || [] };
@@ -129,11 +132,11 @@ function convert(id) {
   }
 
   const made = {
-    id: c.id, name: c.name, laps: c.laps || 3, lap_time: r3(lapTime), gravity: c.N.gravity, surfaces: c.S,
+    id: c.id, name: c.name, playable: c.playable === true, laps: c.laps || 3, lap_time: r3(lapTime), gravity: c.N.gravity, surfaces: c.S,
     joints: joints.map(j => ({ id: j, pos: c.joints[j].pos, heading: r5(c.joints[j].heading * RAD), grade: r5(-Math.tan(c.joints[j].slope * RAD)), half_width: c.joints[j].half_width, progress: c.joints[j].progress ?? 0 })),
     lap_joint: lapJoint ? jointAt[lapJoint] : 0, lap: rounds[0].pieces.map(p => order[p]), start: start.map(p => order[p]), drops,
     splits: (c.splits || []).map(s => ({ id: s.id, from: jointAt[s.from], to: jointAt[s.to], ways: s.ways.map(w => ({ id: w.id, risk: w.risk || '', pieces: w.pieces.map(p => order[p]) })) })),
-    chick: c.chick || null, aprons, pieces, missing, problems,
+    chick: c.chick || null, sections: c.sections ? c.sections.map(s => ({ ...s, piece: order[s.piece] ?? bad(`section ${s.number}: no piece called ${s.piece}`) ?? 0 })) : [], aprons, pieces, missing, problems,
   };
   made.fingerprint = crypto.createHash('sha256').update(JSON.stringify(made)).digest('hex').slice(0, 12);
   return made;
@@ -143,7 +146,7 @@ const courses = data.courses.map(c => convert(c.id));
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
 fs.writeFileSync(out, '{"courses":[\n' + courses.map(c => JSON.stringify(c)).join(',\n') + '\n]}\n');
 for (const c of courses) {
-  console.log(`${c.id}: ${c.pieces.length} pieces, ${c.laps} laps of ${c.lap_time.toFixed(1)} s, ${c.fingerprint}`);
+  console.log(`${c.id}: ${c.pieces.length} pieces, ${c.laps} laps of ${c.lap_time.toFixed(1)} s, ${c.fingerprint}${c.playable ? '' : ' (not playable)'}`);
   for (const p of c.problems) console.log(`  PROBLEM  ${p}`);
   for (const m of c.missing) console.log(`  missing  ${m}`);
 }

@@ -24,6 +24,7 @@
    "id": "small",
    "name": "Small test course",
    "laps": 3,
+   "playable": false,
    "surfaces": {
     "snow": {
      "walk": true,
@@ -278,6 +279,7 @@
        10.5
       ]
      ],
+     "profile": "flat",
      "bank": {
       "gain": 0,
       "max_deg": 0
@@ -335,7 +337,7 @@
      ],
      "bank": {
       "gain": 9,
-      "max_deg": 17.2
+      "max_deg": 8
      },
      "id": "land",
      "type": "slide",
@@ -386,7 +388,7 @@
      ],
      "bank": {
       "gain": 9,
-      "max_deg": 17.2
+      "max_deg": 8
      },
      "id": "main_1",
      "type": "slide",
@@ -432,7 +434,7 @@
      ],
      "bank": {
       "gain": 9,
-      "max_deg": 17.2
+      "max_deg": 8
      },
      "id": "a_out",
      "type": "slide",
@@ -518,7 +520,7 @@
      ],
      "bank": {
       "gain": 9,
-      "max_deg": 17.2
+      "max_deg": 8
      },
      "id": "a_in",
      "type": "slide",
@@ -592,7 +594,11 @@
       {
        "from": 0.4,
        "to": 0.6,
-       "surface": "drift"
+       "surface": "drift",
+       "lat": [
+        -6,
+        1
+       ]
       }
      ]
     },
@@ -604,7 +610,7 @@
      ],
      "bank": {
       "gain": 9,
-      "max_deg": 17.2
+      "max_deg": 8
      },
      "id": "main_2",
      "type": "slide",
@@ -677,17 +683,23 @@
       "joint": "B2"
      },
      "half_width": 10,
-     "profile": {
-      "kind": "bank",
-      "side": "left",
+     "profile": "bank",
+     "bank_side": "left",
+     "profile_numbers": {
       "start": {
-       "height": 2
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
       },
       "middle": {
-       "height": 4.5
+       "cross_deg": 0,
+       "side_height": 4.5,
+       "curve": 2.6
       },
       "end": {
-       "height": 2
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
       }
      },
      "points": [
@@ -800,18 +812,30 @@
        15
       ]
      ],
-     "edge_left": "soft",
-     "edge_right": "soft",
-     "profile": {
-      "kind": "slope",
+     "edge_left": {
+      "type": "soft",
+      "width": 4
+     },
+     "edge_right": {
+      "type": "soft",
+      "width": 4
+     },
+     "profile": "slope",
+     "profile_numbers": {
       "start": {
-       "cross_deg": 0
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
       },
       "middle": {
-       "cross_deg": 4
+       "cross_deg": 4,
+       "side_height": 0,
+       "curve": 2
       },
       "end": {
-       "cross_deg": 2
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
       }
      },
      "relief": [
@@ -829,13 +853,14 @@
        "lat": 5,
        "length": 14,
        "width": 12,
-       "height": 0.7
+       "height": -0.7
       },
       {
-       "kind": "rolls",
-       "at": 0.72,
+       "kind": "roll",
+       "at": 0.82,
+       "lat": 0,
        "length": 18,
-       "count": 2,
+       "width": 28,
        "height": 0.5
       }
      ],
@@ -951,10 +976,27 @@
       "offset": -7.5
      },
      "half_width": 7.5,
-     "edge_left": "soft",
-     "profile": {
-      "kind": "slope",
-      "cross_deg": 0
+     "edge_left": {
+      "type": "soft",
+      "width": 4
+     },
+     "profile": "slope",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
      },
      "points": [
       [
@@ -1035,10 +1077,27 @@
       "offset": 7.5
      },
      "half_width": 7.5,
-     "edge_right": "soft",
-     "profile": {
-      "kind": "slope",
-      "cross_deg": 0
+     "edge_right": {
+      "type": "soft",
+      "width": 4
+     },
+     "profile": "slope",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
      },
      "points": [
       [
@@ -1096,7 +1155,7 @@
      ],
      "bank": {
       "gain": 9,
-      "max_deg": 17.2
+      "max_deg": 8
      },
      "id": "main_3",
      "type": "slide",
@@ -1161,7 +1220,7 @@
      ],
      "bank": {
       "gain": 9,
-      "max_deg": 17.2
+      "max_deg": 8
      },
      "id": "hills",
      "type": "wave",
@@ -1244,7 +1303,7 @@
      ],
      "bank": {
       "gain": 9,
-      "max_deg": 17.2
+      "max_deg": 8
      },
      "id": "cave",
      "type": "slide",
@@ -1321,7 +1380,7 @@
      ],
      "bank": {
       "gain": 9,
-      "max_deg": 17.2
+      "max_deg": 8
      },
      "id": "run",
      "type": "slide",
@@ -1393,7 +1452,7 @@
      ],
      "bank": {
       "gain": 9,
-      "max_deg": 17.2
+      "max_deg": 8
      },
      "id": "last_turn",
      "type": "slide",

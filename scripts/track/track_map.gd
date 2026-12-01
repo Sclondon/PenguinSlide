@@ -24,10 +24,11 @@ const LANDED := 16
 const MISSED := 32
 const FINISH := 64
 
-const WALL_POWER := 2.6
 const WEDGE_APART := 1.2
 ## Sharing a floor fades out over this far past the wedge's tip.
 const SHARE_FADE := 6.0
+## A slip road's floor bends to the loop's over this far before they meet.
+const FOLLOW_NEAR := 14.0
 ## Nobody really moves further than this in one step, so anything more passes no gate.
 const MOST_STEP := 10.0
 const GRID_BACK := 8.0
@@ -112,6 +113,10 @@ class Gate extends RefCounted:
 
 
 var data: TrackData
+## Whether the slip road's fence is closed (track.gd sets it), and where it is.
+var slip_closed := false
+var slip_piece := -1
+var slip_gate_s := 0.0
 var gates: Array[Gate] = []
 ## The gate of each joint on the lap (-1 if it has none), and of each piece's own gates.
 var joint_gates := PackedInt32Array()
@@ -132,6 +137,10 @@ var _flight := Flight.new()
 
 func _init(course: TrackData) -> void:
 	data = course
+	for p in data.pieces:
+		if p.follows >= 0:
+			slip_piece = p.index
+			slip_gate_s = maxf(1.0, p.follow_full - 2.0)
 	_make_gates()
 
 
@@ -142,36 +151,43 @@ func _section(p: Piece, i: int, lat: float) -> void:
 	var out := absf(lat)
 	var sign_side := 1.0
 	var half: float
-	var wall: float
-	var side: float
+	var high: float
 	var most: float
 	if lat >= 0.0:
 		half = p.half_right[i]
-		wall = p.wall_right[i]
-		side = p.side_right[i]
+		high = p.rise_right[i]
 		most = p.floor_right[i] + p.soft_right[i]
 	else:
 		sign_side = -1.0
 		half = p.half_left[i]
-		wall = p.wall_left[i]
-		side = p.side_left[i]
+		high = p.rise_left[i]
 		most = p.floor_left[i] + p.soft_left[i]
-	var u := minf(out / half, 1.0)
-	var rise := 2.0 * p.crown[i] * u
-	_height = p.crown[i] * u * u
-	if wall != 0.0:
-		_height += wall * pow(u, WALL_POWER)
-		rise += WALL_POWER * wall * pow(u, WALL_POWER - 1.0)
-	if side != 0.0 and u > 0.5:
-		var v := u * 2.0 - 1.0
-		_height += side * v * v
-		rise += 4.0 * side * v
-	rise /= half
+	var rise := 0.0
+	_height = 0.0
+	if high != 0.0:
+		var u := minf(out / half, 1.0)
+		rise = p.curve[i] * high * pow(u, p.curve[i] - 1.0) / half
+		_height = high * pow(u, p.curve[i])
 	# past the half width (a soft strip) it carries straight on, then stays level
 	_height += rise * clampf(out - half, 0.0, maxf(0.0, most - half)) + p.tilt[i] * lat
 	_across = rise * sign_side + p.tilt[i]
 	if out > most + 0.01 and out > half:
 		_across = p.tilt[i]
+
+
+## The centre line's height between two samples, smooth in slope as well.
+func _centre(p: Piece, i: int, t: float) -> float:
+	var a := p.grade[i]
+	var b := p.grade[i + 1]
+	var from := p.pos[i].y
+	var to := p.pos[i + 1].y
+	return _hermite(from, to, a * p.step / sqrt(1.0 + a * a), b * p.step / sqrt(1.0 + b * b), t)
+
+
+func _hermite(from: float, to: float, leaving: float, arriving: float, t: float) -> float:
+	var t2 := t * t
+	var t3 := t2 * t
+	return from * (2.0 * t3 - 3.0 * t2 + 1.0) + leaving * (t3 - 2.0 * t2 + t) + to * (3.0 * t2 - 2.0 * t3) + arriving * (t3 - t2)
 
 
 ## The ground of one piece on its own, without steps: its height in the world. Also leaves
@@ -180,7 +196,7 @@ func _own(p: Piece, s: float, lat: float) -> float:
 	var f := clampf(s / p.step, 0.0, float(p.n - 1))
 	var i := mini(int(f), p.n - 2)
 	var t := f - float(i)
-	var y := lerpf(p.pos[i].y, p.pos[i + 1].y, t)
+	var y := _centre(p, i, t)
 	if s < 0.0:
 		y += s * p.grade[0] / sqrt(1.0 + p.grade[0] * p.grade[0])
 	elif s > p.length:
@@ -198,19 +214,17 @@ func _own(p: Piece, s: float, lat: float) -> float:
 		y += wave.x
 		_along += wave.y
 	for lump in p.relief:
-		var ds := s - lump[1]
-		if lump[0] == 0.0:
-			var dl := lat - lump[2]
-			var r := ds * ds / (lump[3] * lump[3]) + dl * dl / (lump[4] * lump[4])
-			if r < 1.0:
-				y += lump[5] * (1.0 - r) * (1.0 - r)
-				var k := -4.0 * lump[5] * (1.0 - r)
-				_along += k * ds / (lump[3] * lump[3])
-				_across += k * dl / (lump[4] * lump[4])
-		elif ds > 0.0 and ds < lump[3]:
-			var w := TAU * lump[4] / lump[3]
-			y += lump[5] * 0.5 * (1.0 - cos(ds * w))
-			_along += lump[5] * 0.5 * w * sin(ds * w)
+		var ds := (s - lump[0]) / lump[2]
+		var dl := (lat - lump[1]) / lump[3]
+		var r := ds * ds + dl * dl
+		if r < 1.0:
+			# a raised cosine: level on top and all round its edge
+			r = sqrt(r)
+			y += lump[4] * 0.5 * (1.0 + cos(PI * r))
+			if r > 0.0001:
+				var k := -lump[4] * 0.5 * PI * sin(PI * r) / r
+				_along += k * ds / lump[2]
+				_across += k * dl / lump[3]
 	return y
 
 
@@ -238,11 +252,14 @@ func _ground(p: Piece, s: float, lat: float) -> float:
 		if mine < 1.0:
 			var theirs := _own(mate, _s, _lat)
 			y = lerpf(y, lerpf(theirs, y, mine), 1.0 - smoothstep(0.0, SHARE_FADE, past))
-	if p.follows >= 0 and s > p.follow_from:
+	if p.follows >= 0:
 		var host := data.pieces[p.follows]
 		var spot := _spot(p, s, lat)
 		_project(host, spot, _index_at(host, host.length - (p.length - s)))
-		y = lerpf(y, _own(host, _s, _lat), smoothstep(p.follow_from, maxf(p.follow_full, p.follow_from + 0.1), s))
+		# the slip road bends to the loop's floor as it gets near it
+		var away := Vector2(maxf(0.0, -_s), maxf(0.0, absf(_lat) - _half(host, _s, 1 if _lat > 0.0 else -1))).length()
+		if away < FOLLOW_NEAR:
+			y = lerpf(_own(host, _s, _lat), y, smoothstep(0.0, FOLLOW_NEAR, away))
 	_across = across
 	_along = along
 	return y
@@ -325,7 +342,7 @@ func surface_name(piece: int, s: float, lat := 0.0) -> String:
 		if lat < 0.0 and _read(p, p.soft_left, s) > 0.2 and -lat > _read(p, p.floor_left, s):
 			return "edge"
 	for patch: Dictionary in p.patches:
-		if s >= float(patch["from"]) and s < float(patch["to"]):
+		if s >= float(patch["from"]) and s < float(patch["to"]) and lat >= float(patch["left"]) and lat <= float(patch["right"]):
 			return patch["surface"]
 	return p.surface
 
@@ -512,7 +529,7 @@ func _project(p: Piece, position: Vector3, hint: int) -> void:
 
 
 func _shared_near(p: Piece, s: float, lat: float) -> bool:
-	if p.follows >= 0 and s > p.follow_from:
+	if p.follows >= 0:
 		return true
 	for share in p.shares:
 		if signf(lat) == float(share.side) and absf(lat) - _half(p, s, share.side) > -4.0 \
@@ -711,6 +728,12 @@ func platform_gap(state: State) -> float:
 		if int(drop["piece"]) == state.piece:
 			return data.pieces[state.piece].length - state.s
 	return -INF
+
+
+## Is this racer still behind the slip road's fence (or too near it to close it on them)?
+func behind_gate(state: State) -> bool:
+	var p := data.pieces[state.piece]
+	return state.launch < 0 and not p.lap and (state.piece != slip_piece or state.s < slip_gate_s + 1.5)
 
 
 ## Call once a physics step for every racer. Follows it to `position`, and returns what
@@ -931,6 +954,11 @@ func safe_place(state: State, further := false, out: Place = null) -> Place:
 		piece = data.launches[state.launch].before
 		s = data.pieces[piece].length - 6.0
 		lat = 0.0
+	elif slip_closed and not data.pieces[piece].lap and (piece != slip_piece or s < slip_gate_s + 1.5):
+		# shut in behind the slip road's fence: just before the lap line, still to cross it
+		piece = data.pieces[slip_piece].follows
+		s = data.pieces[piece].length - CLEAR_OF
+		lat = 0.0
 	elif further and state.gate >= 0:
 		var gate := gates[state.gate]
 		lat = 0.0
@@ -1075,7 +1103,7 @@ func next_split(state: State, reach := 120.0) -> Vector2:
 		return Vector2(state.split, 0.0)
 	var metres := data.pieces[state.piece].length - state.s
 	var piece := state.piece
-	for hop in 12:
+	for hop in data.pieces.size() + 1:
 		var p := data.pieces[piece]
 		if metres > reach:
 			break
@@ -1090,7 +1118,7 @@ func next_split(state: State, reach := 120.0) -> Vector2:
 func next_launch(state: State, reach := 120.0) -> Vector2:
 	var metres := data.pieces[state.piece].length - state.s
 	var piece := state.piece
-	for hop in 12:
+	for hop in data.pieces.size() + 1:
 		if metres > reach:
 			break
 		piece = next_piece(piece, state.route)

@@ -9,8 +9,12 @@ const Piece := TrackData.Piece
 
 const LAYER_WORLD := 1
 const LAYER_FENCE := 4
+## Columns are at most this wide where the ground is straight across, and where it curves.
+const STRAIGHT := 2.5
 const COLUMN := 1.15
 const FINE := 0.5
+## How far a flat triangle may be from the curve it stands for, each way (metres).
+const CLOSE := 0.008
 const THICK := 1.2
 const LIP := 0.6
 const LEAN := 1.2
@@ -18,11 +22,13 @@ const ROOF_COLUMNS := 12
 ## Kept clear under anything that passes over a fence.
 const FENCE_GAP := 1.5
 
-const ICE := Color(0.5, 0.76, 0.92)
-const ROUGH := Color(0.72, 0.7, 0.8)
-const WALK := Color(0.96, 0.96, 0.98)
-const HILLS := Color(0.36, 0.62, 0.86)
-const EDGE := Color(0.8, 0.86, 0.92)
+const ICE := Color(0.3, 0.54, 0.7)
+const ROUGH := Color(0.5, 0.42, 0.6)
+const WALK := Color(0.68, 0.68, 0.66)
+const HILLS := Color(0.26, 0.5, 0.72)
+const EDGE := Color(0.5, 0.6, 0.7)
+## Every other stretch this long is a little darker, to see speed and slopes by.
+const BAND := 4.0
 const UNDER := Color(0.42, 0.45, 0.52)
 const ROOF := Color(0.45, 0.5, 0.62)
 const BLOCK := Color(0.4, 0.36, 0.36)
@@ -63,6 +69,7 @@ var parent: Node3D
 ## The fence across the slip road (its collision starts off).
 var slip_gate: CollisionShape3D
 
+var _drawn_points := 0
 var _drawn := Faces.new()
 var _roof_drawn := Faces.new()
 ## Surface name -> PackedVector3Array of floor triangles.
@@ -73,12 +80,20 @@ var _roofs := PackedVector3Array()
 ## The seam corners of each apron, one a row.
 var _seams: Array[PackedVector3Array] = []
 var _boxes: Array[AABB] = []
+## How many columns each side of each piece has.
+var _counts: Array[Vector2i] = []
 
 static var _material: StandardMaterial3D
 static var _roof_material: StandardMaterial3D
 
 
 func build(track_map: TrackMap, node: Node3D) -> void:
+	if _material == null:
+		_material = StandardMaterial3D.new()
+		_material.vertex_color_use_as_albedo = true
+		_material.roughness = 0.9
+		_roof_material = _material.duplicate()
+		_roof_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	map = track_map
 	data = map.data
 	parent = node
@@ -89,6 +104,7 @@ func build(track_map: TrackMap, node: Node3D) -> void:
 			for at in p.pos:
 				box = box.expand(at)
 		_boxes.append(box.grow(20.0))
+	_count_columns()
 	for apron in data.aprons:
 		var corners := PackedVector3Array()
 		for row: Array in apron.rows:
@@ -99,7 +115,37 @@ func build(track_map: TrackMap, node: Node3D) -> void:
 			_build_piece(p)
 	for b in data.blocks:
 		_add_block(b)
+	for s: Dictionary in data.sections:
+		_add_post(s)
 	_finish()
+
+
+## Enough columns to follow the curve across, and the same on both sides of a join that
+## isn't flat across, so their corners meet.
+func _count_columns() -> void:
+	for p in data.pieces:
+		var sides := Vector2i.ZERO
+		if p.launch < 0:
+			for side in 2:
+				var wide := 0.0
+				var most := 0.0
+				for i in p.n:
+					var half := p.half_right[i] if side == 1 else p.half_left[i]
+					var high := absf(p.rise_right[i] if side == 1 else p.rise_left[i])
+					wide = maxf(wide, p.floor_right[i] if side == 1 else p.floor_left[i])
+					most = maxf(most, p.curve[i] * (p.curve[i] - 1.0) * high / (half * half))
+				for lump in p.relief:
+					most = maxf(most, 0.5 * PI * PI * absf(lump[4]) / (lump[3] * lump[3]))
+				var gap := STRAIGHT if most < 0.0005 else clampf(sqrt(8.0 * CLOSE / most), 0.35, COLUMN)
+				sides[side] = maxi(4, int(ceil(wide / gap)))
+		_counts.append(sides)
+	for again in 4:
+		for p in data.pieces:
+			for k in p.next:
+				var q := data.pieces[k]
+				if p.launch < 0 and q.launch < 0 and absf(p.rise_left[p.n - 1]) + absf(p.rise_right[p.n - 1]) > 0.02:
+					_counts[p.index] = _counts[p.index].max(_counts[k])
+					_counts[k] = _counts[p.index]
 
 
 # ---------------------------------------------------------------- one piece
@@ -119,6 +165,11 @@ func _build_piece(p: Piece) -> void:
 	_ends(p, rows)
 	if p.follows >= 0:
 		_make_gate(p)
+	# each piece is drawn on its own, so what's off screen isn't drawn
+	_draw("Drawn", _drawn, _material)
+	_draw("Roofs", _roof_drawn, _roof_material)
+	_drawn = Faces.new()
+	_roof_drawn = Faces.new()
 
 
 func _rows(p: Piece) -> Array[Row]:
@@ -128,6 +179,16 @@ func _rows(p: Piece) -> Array[Row]:
 	if p.wave_count > 0 or not p.relief.is_empty():
 		for k in int(p.length / FINE):
 			at[snappedf(k * FINE, 0.0001)] = true
+	else:
+		# more rows where it bends up or down, or the sides rise or sink quickly
+		for i in p.n - 1:
+			var twist := CLOSE * (1.5 if absf(p.grade[i + 1] - p.grade[i]) > 0.012 else 0.0)
+			for side in 2:
+				var values := p.rise_right if side == 1 else p.rise_left
+				var half := p.half_right[i] if side == 1 else p.half_left[i]
+				twist = maxf(twist, absf(values[i + 1] - values[i]) * p.curve[i] / half * half / _counts[p.index][side] * 0.25)
+			for k in range(1, mini(4, int(ceil(twist / CLOSE)))):
+				at[snappedf((i + float(k) / mini(4, int(ceil(twist / CLOSE)))) * p.step, 0.0001)] = true
 	var must: Array[float] = [0.0, p.length]
 	for box in p.steps:
 		must.append_array([box[0], box[1]])
@@ -188,8 +249,8 @@ func _columns(p: Piece) -> Array[Vector2]:
 		widest = widest.max(Vector2(p.floor_left[i], p.floor_right[i]))
 		soft = soft.max(Vector2(p.soft_left[i], p.soft_right[i]))
 	var out: Array[Vector2] = []
-	var count_left := maxi(7, int(ceil(widest.x / COLUMN)))
-	var count_right := maxi(7, int(ceil(widest.y / COLUMN)))
+	var count_left := _counts[p.index].x
+	var count_right := _counts[p.index].y
 	for k in range(count_left, 0, -1):
 		out.append(Vector2(0, -float(k) / count_left))
 	for k in range(0, count_right + 1):
@@ -198,6 +259,14 @@ func _columns(p: Piece) -> Array[Vector2]:
 		for lat: float in [box[2], box[3]]:
 			if lat > -widest.x + 0.05 and lat < widest.y - 0.05:
 				out.append(Vector2(1, lat))
+	for patch: Dictionary in p.patches:
+		for lat: float in [patch["left"], patch["right"]]:
+			if lat > -widest.x + 0.05 and lat < widest.y - 0.05:
+				out.append(Vector2(1, lat))
+	# closer together beside another way, where the two floors are joined
+	for share in p.shares:
+		for back: float in [0.25, 0.5, 0.8, 1.15, 1.6, 2.2]:
+			out.append(Vector2(3, back * share.side))
 	if soft.x > 0.05:
 		for k in range(1, 4):
 			out.append(Vector2(2, -k / 3.0))
@@ -217,6 +286,7 @@ func _fill(p: Piece, row: Row, columns: Array[Vector2]) -> void:
 		match int(column.x):
 			0: row.lats.append(column.y * (left if column.y < 0.0 else right))
 			1: row.lats.append(clampf(column.y, -left, right))
+			3: row.lats.append(maxf(0.0, right - column.y) if column.y > 0.0 else minf(0.0, -left - column.y))
 			2: row.lats.append(-left + column.y * soft_left if column.y < 0.0 else right + column.y * soft_right)
 	row.lats.sort()
 	for lat in row.lats:
@@ -225,10 +295,12 @@ func _fill(p: Piece, row: Row, columns: Array[Vector2]) -> void:
 		row.points.append(at)
 		row.normals.append(map.normal(p.index, clampf(s, 0.02, p.length - 0.02), lat))
 	var last := row.points.size() - 1
-	if row.seam_left:
-		row.points[0] = row.seam_at_left
-	if row.seam_right:
-		row.points[last] = row.seam_at_right
+	# (a soft strip that has shrunk to nothing has its corners there too)
+	for j in row.points.size():
+		if row.seam_left and row.lats[j] < row.lats[0] + 0.001:
+			row.points[j] = row.seam_at_left
+		if row.seam_right and row.lats[j] > row.lats[last] - 0.001:
+			row.points[j] = row.seam_at_right
 	var foot := minf(minf(row.points[0].y, row.points[last].y), map._ground(p, s, 0.0)) - THICK
 	row.left = _side(p, row, -1, row.points[0], foot)
 	row.right = _side(p, row, 1, row.points[last], foot)
@@ -262,7 +334,7 @@ func _colour(p: Piece, s: float, lat: float, share: float) -> Color:
 	if float(settings["friction"]) > 0.2:
 		return ROUGH
 	if p.wave_count > 0:
-		return HILLS.lerp(Color(0.18, 0.4, 0.7), map.wave_dip(p.index, s))
+		return HILLS.lerp(Color(0.12, 0.28, 0.5), map.wave_dip(p.index, s))
 	return ICE
 
 
@@ -286,6 +358,8 @@ func _floor_cells(p: Piece, a: Row, b: Row) -> void:
 				b.points[j] + Vector3.UP * lift.y, b.points[j + 1] + Vector3.UP * lift.y])
 		var half := (absf(a.lats[0]) if lat < 0.0 else a.lats[last])
 		var colour := _colour(p, s, lat, absf(lat) / maxf(half, 0.1))
+		if posmod(int(floor(s / BAND)), 2) == 1:
+			colour = colour.darkened(0.14)
 		var surface := map.surface_name(p.index, s, lat)
 		if not _floors.has(surface):
 			_floors[surface] = PackedVector3Array()
@@ -470,10 +544,10 @@ func _under_flight(L: TrackData.Launch, at: Vector3) -> float:
 	if along < 0.0 or along > L.distance:
 		return INF
 	var across := absf(off.x * -L.direction.z + off.z * L.direction.x)
-	if across > TrackMap.Launch.MOST_SIDE + 2.0:
+	if across > TrackMap.Launch.MOST_SIDE + 4.0:
 		return INF
 	var t := along / L.along
-	return maxf(0.0, from.y + L.up * t - data.gravity * t * t * 0.5 - at.y - FENCE_GAP)
+	return maxf(0.0, from.y + L.up * t - data.gravity * t * t * 0.5 - at.y - FENCE_GAP * 2.0)
 
 
 # ---------------------------------------------------------------- roofs
@@ -583,7 +657,7 @@ func _cap(row: Row, deep: float, at_start: bool) -> void:
 
 ## Across the slip road, just before it reaches the loop.
 func _make_gate(p: Piece) -> void:
-	var s := maxf(1.0, p.follow_full - 2.0)
+	var s := map.slip_gate_s
 	var left := map.surface_point(p.index, s, -map._read(p, p.floor_left, s) - LIP)
 	var right := map.surface_point(p.index, s, map._read(p, p.floor_right, s) + LIP)
 	var tall := Vector3.UP * 9.0
@@ -614,6 +688,52 @@ func _add_block(b: TrackData.Block) -> void:
 	# sunk in, so there's no gap under it on a slope
 	body.position = map.surface_point(b.piece, b.s, b.lat, b.height - shape.height * 0.5)
 	parent.add_child(body)
+
+
+## A section's number and name on a tuning course, over its right side and far enough on to
+## be in view from where it starts.
+func _add_post(section: Dictionary) -> void:
+	var on := map.ahead(int(section["piece"]), float(section["at"]) * data.pieces[int(section["piece"])].length, PackedInt32Array(), 16.0, TrackMap.State.new())
+	var piece := on.piece
+	var p := data.pieces[piece]
+	var s := on.s
+	var lat := minf(map._read(p, p.floor_right, s), 6.0)
+	var sign_post := Label3D.new()
+	sign_post.text = "%d\n%s" % [int(section["number"]), str(section["name"]).to_upper()]
+	sign_post.font_size = 128
+	sign_post.outline_size = 40
+	sign_post.pixel_size = 0.013
+	sign_post.width = 620.0
+	sign_post.autowrap_mode = TextServer.AUTOWRAP_WORD
+	sign_post.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sign_post.modulate = Color(1.0, 0.9, 0.3)
+	sign_post.position = map.surface_point(piece, s, lat, 5.5)
+	parent.add_child(sign_post)
+
+
+## Flat quads lying on the ground where the boost pads are.
+func add_pads(pads: Array) -> void:
+	for pad: Dictionary in pads:
+		var up := map.normal(pad["piece"], pad["s"], pad["lat"])
+		var f := map._heading(data.pieces[pad["piece"]], pad["s"])
+		var along := Vector3(f.x, 0.0, f.y).slide(up).normalized()
+		var quad := QuadMesh.new()
+		quad.size = Vector2(4.4, 9.0)
+		quad.material = _pad_material()
+		var drawn := MeshInstance3D.new()
+		drawn.mesh = quad
+		drawn.transform = Transform3D(Basis(along.cross(up), along, up), (pad["pos"] as Vector3) + up * 0.06)
+		parent.add_child(drawn)
+
+
+static var _pads_drawn: StandardMaterial3D
+
+static func _pad_material() -> StandardMaterial3D:
+	if _pads_drawn == null:
+		_pads_drawn = StandardMaterial3D.new()
+		_pads_drawn.albedo_color = Color(1.0, 0.45, 0.1)
+		_pads_drawn.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _pads_drawn
 
 
 static var _block: CylinderMesh
@@ -651,15 +771,15 @@ func _quad(to: Faces, a: Vector3, b: Vector3, c: Vector3, d: Vector3, colour: Co
 			to.colours.append(colour)
 
 
+## Triangles: [drawn, collision].
+func triangles() -> Vector2i:
+	var solid := _edges.size() + _fences.size() + _roofs.size()
+	for surface: String in _floors:
+		solid += (_floors[surface] as PackedVector3Array).size()
+	return Vector2i(_drawn_points, solid) / 3
+
+
 func _finish() -> void:
-	if _material == null:
-		_material = StandardMaterial3D.new()
-		_material.vertex_color_use_as_albedo = true
-		_material.roughness = 0.9
-		_roof_material = _material.duplicate()
-		_roof_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_draw("Drawn", _drawn, _material)
-	_draw("Roofs", _roof_drawn, _roof_material)
 	for surface: String in _floors:
 		_body("Floor_" + surface, [_floors[surface]], surface, LAYER_WORLD)
 	_body("Edges", [_edges], "edge", LAYER_WORLD)
@@ -682,7 +802,9 @@ func _draw(title: String, faces: Faces, material: Material) -> void:
 	var instance := MeshInstance3D.new()
 	instance.name = title
 	instance.mesh = mesh
-	parent.add_child(instance)
+	instance.add_to_group(&"track_drawn")
+	parent.add_child(instance, true)
+	_drawn_points += faces.points.size()
 
 
 func _body(title: String, face_sets: Array, surface: String, layer: int) -> StaticBody3D:

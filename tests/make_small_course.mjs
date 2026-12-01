@@ -25,7 +25,8 @@ function line(length, turn, drop, sway = () => 0, off = [0, 0]) {
   return out;
 }
 function go(length, turn, drop) { const p = line(length, turn, drop).at(-1); [x, , z] = p; y -= drop; h += turn; dist += length; }
-const add = p => pieces.push({ surface: 'slide', checkpoints: [0.3, 0.7], bank: { gain: 9, max_deg: 17.2 }, ...p });
+const shape = (...at) => Object.fromEntries(at.map(([cross_deg, side_height, curve], i) => [['start', 'middle', 'end'][i], { cross_deg, side_height, curve }]));
+const add = p => pieces.push({ surface: 'slide', checkpoints: [0.3, 0.7], bank: { gain: 9, max_deg: 8 }, ...p });
 
 joint('J', 14, 10, 0.95);
 add({ id: 'land', type: 'slide', from: { joint: 'J' }, to: { joint: 'M' }, half_width: [[0, 10], [1, 10.5]], points: line(23, 0, 5.2) }); go(23, 0, 5.2);
@@ -35,23 +36,23 @@ joint('S1', 9, 12, 0.03);
 const bend = 94.25, sway = k => t => k * Math.sin(Math.PI * t) ** 2;
 add({ id: 'a_out', type: 'slide', from: { joint: 'S1', offset: -6 }, to: { joint: 'R1', offset: -6 }, half_width: 6, points: line(bend, 90, 14, sway(-11), [-6, -6]),
   bubbles: [{ set: 'ice_crystal', at: 0.5, lat: -2 }] });
-add({ id: 'a_in', type: 'slide', from: { joint: 'S1', offset: 6 }, to: { joint: 'R1', offset: 6 }, half_width: 6, points: line(bend, 90, 14, sway(8), [6, 6]), patches: [{ from: 0.4, to: 0.6, surface: 'drift' }] });
+add({ id: 'a_in', type: 'slide', from: { joint: 'S1', offset: 6 }, to: { joint: 'R1', offset: 6 }, half_width: 6, points: line(bend, 90, 14, sway(8), [6, 6]), patches: [{ from: 0.4, to: 0.6, surface: 'drift', lat: [-6, 1] }] });
 go(bend, 90, 14);
 joint('R1', 8, 12, 0.2);
 add({ id: 'main_2', type: 'slide', from: { joint: 'R1' }, to: { joint: 'B1' }, half_width: [[0, 12], [1, 10]], points: line(20, 0, 2.6), bubbles: [{ row: 'row_1', at: 0.6, lats: [-6, -2, 2, 6], strong_lats: [-6, 6] }] }); go(20, 0, 2.6);
 joint('B1', 6, 10, 0.25);
 add({ id: 'bank_turn', type: 'slide', from: { joint: 'B1' }, to: { joint: 'B2' }, half_width: 10, bank: { gain: 0, max_deg: 0 },
-  profile: { kind: 'bank', side: 'left', start: { height: 2 }, middle: { height: 4.5 }, end: { height: 2 } }, points: line(125.7, 180, 14) }); go(125.7, 180, 14);
+  profile: 'bank', bank_side: 'left', profile_numbers: shape([0, 0, 2.6], [0, 4.5, 2.6], [0, 0, 2.6]), points: line(125.7, 180, 14) }); go(125.7, 180, 14);
 joint('B2', 9, 10, 0.42);
-add({ id: 'open_slope', type: 'slide', from: { joint: 'B2' }, to: { joint: 'S2' }, half_width: [[0, 10], [0.2, 15], [1, 15]], bank: { gain: 0, max_deg: 0 }, edge_left: 'soft', edge_right: 'soft',
-  profile: { kind: 'slope', start: { cross_deg: 0 }, middle: { cross_deg: 4 }, end: { cross_deg: 2 } },
-  relief: [{ kind: 'mound', at: 0.4, lat: -6, length: 16, width: 12, height: 0.9 }, { kind: 'dip', at: 0.62, lat: 5, length: 14, width: 12, height: 0.7 }, { kind: 'rolls', at: 0.72, length: 18, count: 2, height: 0.5 }],
+add({ id: 'open_slope', type: 'slide', from: { joint: 'B2' }, to: { joint: 'S2' }, half_width: [[0, 10], [0.2, 15], [1, 15]], bank: { gain: 0, max_deg: 0 }, edge_left: { type: 'soft', width: 4 }, edge_right: { type: 'soft', width: 4 },
+  profile: 'slope', profile_numbers: shape([0, 0, 2], [4, 0, 2], [0, 0, 2]),
+  relief: [{ kind: 'mound', at: 0.4, lat: -6, length: 16, width: 12, height: 0.9 }, { kind: 'dip', at: 0.62, lat: 5, length: 14, width: 12, height: -0.7 }, { kind: 'roll', at: 0.82, lat: 0, length: 18, width: 28, height: 0.5 }],
   obstacles: [{ kind: 'rock', at: 0.3, lat: 3, radius: 1.4, height: 2.2, surface: 'ground' }, { kind: 'rock', at: 0.55, lat: -8, radius: 1.8, height: 2.6, surface: 'ground' }],
   points: line(120, 0, 24) }); go(120, 0, 24);
 joint('S2', 10, 15, 0.58);
-add({ id: 'b_left', type: 'slide', from: { joint: 'S2', offset: -7.5 }, to: { joint: 'R2', offset: -7.5 }, half_width: 7.5, bank: { gain: 0, max_deg: 0 }, edge_left: 'soft', profile: { kind: 'slope', cross_deg: 0 }, points: line(72, 0, 12, sway(-2.5), [-7.5, -7.5]),
+add({ id: 'b_left', type: 'slide', from: { joint: 'S2', offset: -7.5 }, to: { joint: 'R2', offset: -7.5 }, half_width: 7.5, bank: { gain: 0, max_deg: 0 }, edge_left: { type: 'soft', width: 4 }, profile: 'slope', profile_numbers: shape([0, 0, 2], [0, 0, 2], [0, 0, 2]), points: line(72, 0, 12, sway(-2.5), [-7.5, -7.5]),
   obstacles: [{ kind: 'outcrop', at: 0.5, lat: 8.5, radius: 2.4, height: 3.5, surface: 'ground' }] });
-add({ id: 'b_right', type: 'slide', from: { joint: 'S2', offset: 7.5 }, to: { joint: 'R2', offset: 7.5 }, half_width: 7.5, bank: { gain: 0, max_deg: 0 }, edge_right: 'soft', profile: { kind: 'slope', cross_deg: 0 }, points: line(72, 0, 12, sway(2.5), [7.5, 7.5]) });
+add({ id: 'b_right', type: 'slide', from: { joint: 'S2', offset: 7.5 }, to: { joint: 'R2', offset: 7.5 }, half_width: 7.5, bank: { gain: 0, max_deg: 0 }, edge_right: { type: 'soft', width: 4 }, profile: 'slope', profile_numbers: shape([0, 0, 2], [0, 0, 2], [0, 0, 2]), points: line(72, 0, 12, sway(2.5), [7.5, 7.5]) });
 go(72, 0, 12);
 joint('R2', 9, 15, 0.69);
 add({ id: 'main_3', type: 'slide', from: { joint: 'R2' }, to: { joint: 'W1' }, half_width: [[0, 15], [0.7, 9], [1, 9]], points: line(47.1, -90, 8) }); go(47.1, -90, 8);
@@ -85,10 +86,10 @@ joints.P1 = { pos: P1, heading: s0.h, slope: 0, half_width: 9 };
 joints.P0 = { pos: P0, heading: s0.h, slope: 0, half_width: 9 };
 pieces.unshift(
   { id: 'platform', type: 'start', surface: 'snow', from: { joint: 'P0' }, to: { joint: 'P1' }, half_width: 9, once: true, checkpoints: [], points: [P0, [r2((P0[0] + P1[0]) / 2), P0[1], r2((P0[2] + P1[2]) / 2)], P1] },
-  { id: 'drop_in', type: 'slide', surface: 'slide', from: { joint: 'D0' }, to: { joint: 'M' }, half_width: [[0, 9], [1, 10.5]], bank: { gain: 0, max_deg: 0 }, once: true, checkpoints: [], points: slip });
+  { id: 'drop_in', type: 'slide', surface: 'slide', from: { joint: 'D0' }, to: { joint: 'M' }, half_width: [[0, 9], [1, 10.5]], profile: 'flat', bank: { gain: 0, max_deg: 0 }, once: true, checkpoints: [], points: slip });
 
 const course = {
-  id: 'small', name: 'Small test course', laps: 3,
+  id: 'small', name: 'Small test course', laps: 3, playable: false,
   surfaces: { snow: { walk: true, friction: 0.8, brake: 0.35, foot_grip: 1, look: 'snow' }, drift: { walk: false, friction: 0.45, brake: 0.35, foot_grip: 1, look: 'snow' } },
   joints, pieces,
   splits: [

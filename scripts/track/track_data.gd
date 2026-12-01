@@ -4,6 +4,10 @@ extends RefCounted
 ## depends on which courses there are. See README.md beside this file.
 
 const PATH := "res://data/courses/courses.json"
+## {id: fingerprint} of the courses that have passed every check (written by track_test).
+const CHECKED := "res://data/courses/checked.json"
+## Courses kept apart from the game's: never listed, only loaded by id.
+const APART := {"dev_track": "res://data/courses/dev_track.json"}
 const Surfaces := preload("res://scripts/surfaces.gd")
 
 static var _files := {}
@@ -98,11 +102,9 @@ class Piece extends RefCounted:
 	var bend := PackedFloat32Array()
 	## The cross-section (tools/course_shape.mjs has what each number does).
 	var tilt := PackedFloat32Array()
-	var crown := PackedFloat32Array()
-	var wall_left := PackedFloat32Array()
-	var wall_right := PackedFloat32Array()
-	var side_left := PackedFloat32Array()
-	var side_right := PackedFloat32Array()
+	var rise_left := PackedFloat32Array()
+	var rise_right := PackedFloat32Array()
+	var curve := PackedFloat32Array()
 	var half_left := PackedFloat32Array()
 	var half_right := PackedFloat32Array()
 	## How far the floor goes each way (more or less than the half width beside another way),
@@ -136,14 +138,12 @@ class Piece extends RefCounted:
 	var wave_broad := 0.0
 	## Raised or lowered boxes: [from, to, left, right (metres), height at each end].
 	var steps: Array[PackedFloat32Array] = []
-	## Mounds [0, distance, side, half length, half width, height] and rolls [1, distance,
-	## -, length, count, height].
+	## Mounds, dips and rolls: [distance, side, half length, half width, height].
 	var relief: Array[PackedFloat32Array] = []
 	var blocks: Array[Block] = []
 	var shares: Array[Share] = []
-	## A slip road's floor follows this piece of the loop from `follow_from` to `follow_full`.
+	## The piece of the loop a slip road runs onto (or -1), and about where they meet.
 	var follows := -1
-	var follow_from := 0.0
 	var follow_full := 0.0
 	## Where to aim for at each sample (metres to the side).
 	var best := PackedFloat32Array()
@@ -155,6 +155,7 @@ var laps := 3
 var lap_time := 1.0
 var gravity := 19.0
 var fingerprint := ""
+var playable := false
 var surfaces := {}
 ## [{id, pos, heading, grade, half_width, progress}]
 var joints: Array = []
@@ -173,21 +174,33 @@ var blocks: Array[Block] = []
 var aprons: Array[Apron] = []
 ## As the planner wrote it ({} if there isn't one yet).
 var chick := {}
+## A tuning course's sections, as its data has them (none on the others).
+var sections: Array = []
 var missing := PackedStringArray()
 var problems := PackedStringArray()
 var bounds := AABB()
 
 
-## [{id, name, fingerprint, ready}] for every course in the file, in its order. `ready` is
-## false while the data has problems.
+## [{id, name, fingerprint, playable, ready}] for every course in the file, in its order.
+## `ready` means the game may list it: the planner says it's playable, its data has no
+## problems, and exactly this data has passed track_test (checked.json, by fingerprint).
 static func list(path := PATH) -> Array:
+	var checked := {}
+	if ResourceLoader.exists(CHECKED):
+		var json := load(CHECKED) as JSON
+		if json != null and json.data is Dictionary:
+			checked = json.data
 	var out: Array = []
 	for c: Dictionary in _read(path):
-		out.append({"id": c["id"], "name": c["name"], "fingerprint": c["fingerprint"], "ready": (c["problems"] as Array).is_empty()})
+		var playable: bool = c.get("playable", false)
+		out.append({"id": c["id"], "name": c["name"], "fingerprint": c["fingerprint"], "playable": playable,
+				"ready": playable and (c["problems"] as Array).is_empty() and str(checked.get(c["id"], "")) == str(c["fingerprint"])})
 	return out
 
 
 static func load_course(course_id: String, path := PATH) -> RefCounted:
+	if path == PATH and APART.has(course_id):
+		path = APART[course_id]
 	for c: Dictionary in _read(path):
 		if str(c["id"]) == course_id:
 			var made: RefCounted = new()
@@ -213,6 +226,7 @@ func _fill(c: Dictionary) -> void:
 	lap_time = float(c["lap_time"])
 	gravity = float(c["gravity"])
 	fingerprint = c["fingerprint"]
+	playable = c.get("playable", false)
 	surfaces = Surfaces.merged(c["surfaces"])
 	for j: Dictionary in c["joints"]:
 		joints.append({"id": j["id"], "pos": Vector3(j["pos"][0], j["pos"][1], j["pos"][2]), "heading": float(j["heading"]),
@@ -222,6 +236,7 @@ func _fill(c: Dictionary) -> void:
 	start = PackedInt32Array(c["start"])
 	for d: Dictionary in c["drops"]:
 		drops.append({"piece": int(d["piece"]), "next": int(d["next"]), "height": float(d["height"])})
+	sections = c.get("sections", [])
 	chick = c["chick"] if c["chick"] is Dictionary else {}
 	missing = PackedStringArray(c["missing"])
 	problems = PackedStringArray(c["problems"])
@@ -295,7 +310,8 @@ func _add_piece(d: Dictionary) -> void:
 	p.edge_left = d["edge_left"]
 	p.edge_right = d["edge_right"]
 	for patch: Dictionary in d["patches"]:
-		p.patches.append({"from": float(patch["from"]) * p.length, "to": float(patch["to"]) * p.length, "surface": str(patch["surface"])})
+		p.patches.append({"from": float(patch["from"]) * p.length, "to": float(patch["to"]) * p.length, "surface": str(patch["surface"]),
+				"left": float(patch["lat"][0]) if patch.has("lat") else -INF, "right": float(patch["lat"][1]) if patch.has("lat") else INF})
 	for roof: Dictionary in d["roof"]:
 		p.roofs.append(Vector3(float(roof["from"]) * p.length, float(roof["to"]) * p.length, float(roof["height"])))
 	p.raised = d["raised"]
@@ -351,7 +367,6 @@ func _add_aprons(list_of: Array) -> void:
 			var slip := pieces[apron.b]
 			slip.follows = apron.a
 			slip.follow_full = maxf(0.0, slip.length - apron.nose.y - 1.0)
-			slip.follow_from = maxf(0.0, slip.follow_full - 12.0)
 			continue
 		_share(apron, apron.a, apron.b, apron.side, apron.nose.x, apron.decide.x)
 		_share(apron, apron.b, apron.a, -apron.side, apron.nose.y, apron.decide.y)
@@ -385,6 +400,8 @@ func _add_splits(list_of: Array) -> void:
 				var p := pieces[k]
 				made["seconds"] = float(made["seconds"]) + p.seconds
 				made["metres"] = float(made["metres"]) + p.length
+				if p.launch >= 0:
+					continue
 				for i in p.n:
 					made["width"] = minf(float(made["width"]), p.half_left[i] + p.half_right[i])
 				var seen: PackedStringArray = made["surfaces"]

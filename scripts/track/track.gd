@@ -4,6 +4,7 @@ extends Node3D
 
 const TrackData := preload("res://scripts/track/track_data.gd")
 const TrackMap := preload("res://scripts/track/track_map.gd")
+const TrackObjects := preload("res://scripts/track/track_objects.gd")
 const TrackMesh := preload("res://scripts/track/track_mesh.gd")
 
 ## How far below the lowest track the plain sea is.
@@ -12,13 +13,17 @@ const SEA_BELOW := 14.0
 var data: TrackData
 var map: TrackMap
 var sea_level := 0.0
+## The item bubbles and boost pads (see track_objects.gd for what each has).
+var bubbles: Array = []
+var pads: Array = []
 
 var _mesh: TrackMesh
 
 
-## [{id, name, fingerprint, ready}] for every course, in order.
+## [{id, name, fingerprint, playable, ready}] for each course the game may list, in order:
+## only the ready ones. (TrackData.list() has them all, and any can be loaded by id.)
 static func courses() -> Array:
-	return TrackData.list()
+	return TrackData.list().filter(func(c: Dictionary) -> bool: return c["ready"])
 
 
 ## The id of the first course (empty if there are none).
@@ -35,6 +40,9 @@ func build(course_id: String, path := TrackData.PATH) -> bool:
 	map = TrackMap.new(data)
 	_mesh = TrackMesh.new()
 	_mesh.build(map, self)
+	bubbles = TrackObjects.bubbles(map)
+	pads = TrackObjects.pads(map)
+	_mesh.add_pads(pads)
 	sea_level = data.bounds.position.y - SEA_BELOW
 	_add_sea()
 	return true
@@ -45,10 +53,76 @@ func bounds() -> AABB:
 	return data.bounds
 
 
-## Opens or closes the slip road from the start platform (it starts open).
+## Opens or closes the slip road from the start platform (it starts open). Anyone
+## map.behind_gate() is true for when it closes needs safe_place(), which then puts them
+## just before the lap line.
 func set_slip_open(open: bool) -> void:
+	map.slip_closed = not open
 	if _mesh.slip_gate != null:
 		_mesh.slip_gate.set_deferred(&"disabled", open)
+
+
+## A tuning course's sections, in order (none on a game course):
+## [{number, name, piece, s, lat, transform, speed, steady, features}]. `transform` is a
+## penguin's middle, facing forward; `speed` is a useful one to set off with, and `steady`
+## what a tucked slide settles at on its slope (m/s, from the planner's sums; 0: not a slide).
+func sections() -> Array:
+	var out: Array = []
+	for section: Dictionary in data.sections:
+		var piece := int(section["piece"])
+		var s := float(section["at"]) * data.pieces[piece].length
+		var lat := float(section["lat"])
+		var f := map._heading(data.pieces[piece], s)
+		var forward := Vector3(f.x, 0.0, f.y).slide(map.normal(piece, s, lat)).normalized()
+		out.append({"number": int(section["number"]), "name": str(section["name"]), "piece": piece, "s": s, "lat": lat,
+				"transform": Transform3D(Basis.looking_at(forward, Vector3.UP), map.surface_point(piece, s, lat, TrackMap.Launch.BODY)),
+				"speed": float(section["speed"]), "steady": float(section.get("steady", 0.0)), "features": PackedStringArray(section["features"])})
+	return out
+
+
+## Lines for a tool to draw. Each is worked out when it's asked for and not kept:
+##   "centre", "best", "flights"   [{id, points}]
+##   "gates"                       [{id, points}], each straight across from edge to edge
+##   "edges"                       [{id, kind, points}], kind being wall, soft, rail or drop
+func lines(kind: String) -> Array:
+	var out: Array = []
+	if kind == "flights":
+		var flying := TrackMap.Launch.Flight.new()
+		for k in data.launches.size():
+			var points := PackedVector3Array()
+			for step in 33:
+				points.append(map.flight(k, 0.0, data.launches[k].time * step / 32.0, flying).position)
+			out.append({"id": data.pieces[data.launches[k].piece].id, "points": points})
+		return out
+	for p in data.pieces:
+		if p.launch >= 0:
+			continue
+		match kind:
+			"centre", "best":
+				var points := PackedVector3Array()
+				for i in p.n:
+					points.append(map.surface_point(p.index, i * p.step, p.best[i] if kind == "best" else 0.0, 0.15))
+				out.append({"id": p.id, "points": points})
+			"edges":
+				for side: int in [-1, 1]:
+					var points := PackedVector3Array()
+					for i in p.n:
+						var edge := p.floor_right[i] + p.soft_right[i] if side > 0 else p.floor_left[i] + p.soft_left[i]
+						points.append(map.surface_point(p.index, i * p.step, edge * side, 0.3))
+					out.append({"id": p.id, "kind": p.edge_right if side > 0 else p.edge_left, "points": points})
+	if kind == "gates":
+		for g in map.gates.size():
+			var gate := map.gates[g]
+			for p in data.pieces:
+				if p.launch < 0 and p.lap and (p.index == gate.piece or (gate.piece < 0 and p.from == gate.joint)):
+					var at := map.limits(p.index, gate.s)
+					out.append({"id": g, "points": PackedVector3Array([map.surface_point(p.index, gate.s, at.x, 1.0), map.surface_point(p.index, gate.s, at.y, 1.0)])})
+	return out
+
+
+## [drawn, collision] triangles.
+func triangles() -> Vector2i:
+	return _mesh.triangles()
 
 
 func _add_sea() -> void:

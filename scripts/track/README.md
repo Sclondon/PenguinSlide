@@ -41,7 +41,12 @@ Make each racer's `State`, `Frame`, `Flight` and `Place` once and pass them in: 
 | 14 | `track.set_slip_open(open)` | The slip road's fence. The race decides when |
 | 15 | `Track.courses()`, `Track.first_course()`, `track.bounds()`, `data.fingerprint`, `data.id`, `data.name`, `data.laps` | See "Course list" |
 
-**13 (bubbles and pads) and 16 (minimap) aren't built yet.**
+| 13 | `track.bubbles`, `track.pads` | Bubbles: `[{id, piece, s, lat, pos, set, wait, order, round, phase}]`, the fields race_items.gd uses plus `id` (its place in the list) and `piece`. `set` is an id from items.gd, or "". A `wait` of 0 means the usual wait. Pads: `[{id, piece, s, lat, pos}]`, drawn by the track, never on hills. Every copy makes the same ones |
+| | `track.sections()` | Dev course only: `[{number, name, piece, s, lat, transform, speed, steady, features}]`. `steady` is what a tucked slide settles at there (m/s, from the planner's sums; 0: not a slide). Numbers can repeat: 3, 5 and 8 each have two |
+| | `track.lines(kind)` | For a tool to draw, worked out only when asked for: `centre`, `best`, `flights`, `gates` -> `[{id, points}]`; `edges` -> `[{id, kind, points}]` |
+| | `map.behind_gate(state)` | Still behind the slip road's fence, or too near it. After closing it, call `safe_place()` for anyone it's true for: it puts them just before the lap line, so they still cross it |
+
+**16 (the minimap) isn't built yet.** To load the dev course, call `track.build("dev_track")`: it has its own file, and is never in a list.
 
 **A launch:** `advance()` returns `LAUNCH` and sets `state.launch`, `flight_time` and `side` (limited to `KEEP_SIDE`). From
 then on it ignores the position and counts `flight_time` up by itself, so touching the pad again does nothing. Each step,
@@ -85,8 +90,10 @@ in it stands in for a course in `penguin.gd`'s three calls about hills.
 
 ## Course list
 
-`Track.courses()` is `[{id, name, fingerprint, ready}]`, in the data's order. `ready` is false if the converter found a
-problem. Check it before showing a course.
+`Track.courses()` only has courses the game may show: `"playable": true` in the plan, converted with no problems, **and**
+exactly this data passed `track_test.gd`. A pass is stored by fingerprint in `data/courses/checked.json`, so a course
+whose data changes isn't listed again until it's re-checked (`-- <id> penguin record`). `TrackData.list()` has every
+course, with `playable` and `ready`. Any course can be loaded by id for tests.
 
 ## Checks
 
@@ -95,8 +102,14 @@ problem. Check it before showing a course.
 
 The small course isn't in the game. After the `--`, use any of: `small`, `all`, a course id, `map` (no rolling bodies), or
 `penguin`.
-Web export: the data is loaded as a JSON resource, which "all resources" should include. Not yet checked in an export.
+The `.json` data needs no export filter: an "all resources" pack includes it, and it loads from there (checked 2026-12-01
+with the game's own preset, in a throwaway copy).
+
+The dev course: `node tools/make_dev_track.mjs && node tools/make_courses.mjs tests/dev_track_plan.json data/courses/dev_track.json`.
 
 ## Changes to calls since they were reported
 
-None.
+- No call has been renamed or removed. New: `track.bubbles`, `track.pads`, `track.sections()`, `track.lines()`,
+  `track.triangles()`, `map.behind_gate()`.
+- `Track.courses()` now only returns courses that are ready. At first it returned every course, with a `ready` field.
+- `safe_place()` puts anyone shut in behind the closed slip road just before the lap line.

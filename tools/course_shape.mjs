@@ -7,13 +7,12 @@ const BLEND = 10, EDGE_BLEND = 8;
 // A wedge starts where two ways are this far apart, or where the floor between them would
 // have to lean more than this.
 const APART = 1.2, LEAN = 1 / 6;
-// The cross-section: every shape is a sum of these, so any two blend smoothly.
-//   tilt        rise per metre to the right
-//   crown       x (share of the half width) squared: below 0 is a ridge, above 0 sags
-//   wall_*      x share ^ 2.6, a trough's side
-//   side_*      a flat floor, then a smooth rise over the outer half
-const SHAPE = ['tilt', 'crown', 'wall_left', 'wall_right', 'side_left', 'side_right'];
-const TROUGH = 3.2;
+// The cross-section, as numbers that any two shapes can be blended by:
+//   tilt                   rise per metre to the right
+//   rise_left, rise_right  how far that side stands above the middle (below, if negative)
+//   curve                  how it rises: share of the half width ^ curve
+const SHAPE = ['tilt', 'rise_left', 'rise_right', 'curve'];
+const TROUGH = { cross_deg: 0, side_height: 3.2, curve: 2.6 }, FLAT = { cross_deg: 0, side_height: 0, curve: 2 };
 // lip: how high the edge stands; soft: rideable slow strip; rim: solid width outside the
 // floor; fence: how tall the unseen fence is.
 const EDGES = {
@@ -22,6 +21,8 @@ const EDGES = {
   rail: { lip: 0.7, soft: 0, rim: 0.4, fence: 2.5 },
   drop: { lip: 0, soft: 0, rim: 0.3, fence: 0 },
 };
+// An outcrop between two ways: how tall it stands, and how far it reaches from each.
+const ROCK_HIGH = 1.8, ROCK_REACH = 10;
 const PARTS = ['lip', 'soft', 'rim', 'fence'];
 
 const r3 = x => Math.round(x * 1000) / 1000;
@@ -29,30 +30,29 @@ const r5 = x => Math.round(x * 100000) / 100000;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
-function profileAt(p, u, bad) {
-  const out = Object.fromEntries(SHAPE.map(k => [k, 0]));
-  const P = p.profile || { kind: p.type === 'slide' || p.type === 'wave' ? 'trough' : 'flat' };
-  // numbers at the start, middle and end, with a smooth change between
-  const num = (name, normal) => {
-    const at = k => P[k]?.[name] ?? P[name] ?? normal;
-    return u < 0.5 ? at('start') + (at('middle') - at('start')) * smooth(u * 2) : at('middle') + (at('end') - at('middle')) * smooth(u * 2 - 1);
+const KINDS = ['trough', 'slope', 'flat', 'ridge', 'bank', 'sheet', 'tunnel_floor'];
+function profileAt(p, u, lack, bad) {
+  const kind = p.profile || (p.type === 'slide' || p.type === 'wave' ? 'trough' : 'flat');
+  if (!KINDS.includes(kind)) bad(`${p.id}: unknown profile "${kind}"`);
+  if (kind === 'bank' && !['left', 'right'].includes(p.bank_side)) bad(`${p.id}: no bank_side`);
+  const N = p.profile_numbers || (kind === 'trough' ? { start: TROUGH, middle: TROUGH, end: TROUGH } : { start: FLAT, middle: FLAT, end: FLAT });
+  if (p.profile && !p.profile_numbers && kind !== 'flat') lack(p.id, 'profile_numbers');
+  const num = name => {
+    const [a, b, k] = u < 0.5 ? ['start', 'middle', u * 2] : ['middle', 'end', u * 2 - 1];
+    for (const q of [a, b]) if (typeof N[q]?.[name] !== 'number') { bad(`${p.id}: no profile_numbers.${q}.${name}`); return 0; }
+    return N[a][name] + (N[b][name] - N[a][name]) * smooth(k);
   };
-  switch (P.kind) {
-    case 'trough': out.wall_left = num('left', num('depth', TROUGH)); out.wall_right = num('right', num('depth', TROUGH)); break;
-    case 'tunnel_floor': out.wall_left = num('left', num('height', TROUGH)); out.wall_right = num('right', num('height', TROUGH)); break;
-    case 'flat': out.tilt = -Math.tan(num('cross_deg', 0) * Math.PI / 180); break;
-    case 'slope': out.tilt = -Math.tan(num('cross_deg', 0) * Math.PI / 180); break; // + falls to the right
-    case 'ridge': out.crown = -num('height', 0); break;
-    case 'sheet': out.crown = num('sag', 0); break;
-    case 'bank': if (P.side === 'left') out.side_left = num('height', 0); else if (P.side === 'right') out.side_right = num('height', 0); else bad(`${p.id}: which side its bank is on`); break;
-    default: bad(`${p.id}: unknown profile "${P.kind}"`);
-  }
-  return out;
+  const high = num('side_height');
+  if (high && num('curve') < 1.5) bad(`${p.id}: a curve under 1.5 leaves a crease down the middle`);
+  return {
+    tilt: -Math.tan(num('cross_deg') * Math.PI / 180), curve: num('curve'),
+    rise_left: kind === 'bank' && p.bank_side !== 'left' ? 0 : high, rise_right: kind === 'bank' && p.bank_side !== 'right' ? 0 : high,
+  };
 }
 
 function edgeOf(p, side, bad) {
   const e = p[`edge_${side}`] || (p.open_edge === side || p.open_edge === 'both' ? 'drop' : 'wall');
-  const kind = typeof e === 'string' ? e : e.kind;
+  const kind = typeof e === 'string' ? e : e.type;
   if (!EDGES[kind]) { bad(`${p.id}: unknown edge "${kind}"`); return { ...EDGES.wall, kind: 'wall' }; }
   return { ...EDGES[kind], ...(e.width !== undefined && kind === 'soft' ? { soft: e.width } : {}), kind };
 }
@@ -62,12 +62,13 @@ export function shape({ c, pieces, names, lapJoint, lack, bad }) {
   for (const p of track) {
     p.n = p.heading.length; p.step = p.length / (p.n - 1);
     p.at = i => ({ x: p.pos[i * 3], y: p.pos[i * 3 + 1], z: p.pos[i * 3 + 2], fx: Math.sin(p.heading[i]), fz: -Math.cos(p.heading[i]) });
-    p.S = p.heading.map((_, i) => profileAt(p, i / (p.n - 1), i ? () => {} : bad));
+    p.S = p.heading.map((_, i) => profileAt(p, i / (p.n - 1), i ? () => {} : lack, i ? () => {} : bad));
     p.flat = p.heading.map(() => 1);
     p.E = {};
     for (const side of ['left', 'right']) {
       const e = edgeOf(p, side, bad);
       p[`edge_${side}`] = e.kind;
+      (p.own ||= {})[side] = e;
       p.E[side] = p.heading.map(() => ({ ...e }));
     }
   }
@@ -155,6 +156,7 @@ export function shape({ c, pieces, names, lapJoint, lack, bad }) {
       const until = reachOf(p, p === A ? last[0] : last[2]);
       p[`floor_${key}`] ||= (sgn > 0 ? p.half_right : p.half_left).slice();
       const floor = p[`floor_${key}`];
+      const rocky = !!split?.divider && p[`edge_${key}`] !== 'drop';
       let wide = 0;
       for (let i = 0; i < p.n; i++) {
         const s = i * p.step, d = reachOf(p, s);
@@ -162,20 +164,27 @@ export function shape({ c, pieces, names, lapJoint, lack, bad }) {
           let k = 0; while (k < sorted.length - 2 && s > sorted[k + 1][0]) k++;
           const [a, b] = [sorted[k], sorted[k + 1]];
           floor[i] = r3(a[1] + (b[1] - a[1]) * clamp((s - a[0]) / Math.max(1e-6, b[0] - a[0]), 0, 1));
-          Object.assign(p.E[key][i], { lip: 0, soft: 0, rim: 0, fence: 0 });
+          Object.assign(p.E[key][i], { lip: 0, soft: 0, rim: 0, fence: 0, shared: 1 });
         }
       }
       const iN = clamp(Math.round((end === 'from' ? until : p.length - until) / p.step), 0, p.n - 1);
       wide = floor[iN] - (sgn > 0 ? p.half_right : p.half_left)[iN];
       if (!whole) for (let i = 0; i < p.n; i++) {
         const d = reachOf(p, i * p.step) - until;
-        if (d <= 1e-6 || d > 14) continue;
+        if (d <= 1e-6 || (d > 14 && !rocky) || p.E[key][i].shared) continue;
         // past the wedge: back to its own width, with a fence from the very tip
-        floor[i] = r3((sgn > 0 ? p.half_right : p.half_left)[i] + wide * (1 - smooth(d / 4)));
+        if (d < 4) floor[i] = r3((sgn > 0 ? p.half_right : p.half_left)[i] + wide * (1 - smooth(d / 4)));
         const e = p.E[key][i], q = p.at(i), other = p === A ? B : A, s = i * p.step, edge = sgn * floor[i];
         const m = project(other, q.x - q.fz * edge, q.z + q.fx * edge, clamp(end === 'from' ? s : other.length - (p.length - s), 0, other.length));
-        const room = Math.max(0.1, (sgn * m.lat * -1 - half(other, -sgn, m.s)) / 2);
-        e.soft *= smooth(d / 14); e.rim = Math.min(e.rim, room); e.lip = Math.max(e.lip, 1.3 * (1 - smooth((d - 6) / 8))) * smooth(d / 4);
+        const gap = -sgn * m.lat - half(other, -sgn, m.s), room = Math.max(0.1, gap / 2);
+        if (gap < 0.1 && d < 14) floor[i] = r3(floor[i] - (0.1 - gap) / 2);
+        if (rocky && d > 14 && (m.s < 0 || m.s > other.length)) continue;
+        const now = { soft: Math.min(p.own[key].soft * smooth(d / 14), room * 0.5) };
+        now.rim = rocky ? Math.min(ROCK_REACH, room - now.soft) : Math.min(p.own[key].rim, room);
+        now.lip = Math.max(rocky ? ROCK_HIGH : p.own[key].lip, 1.3 * (1 - smooth((d - 6) / 8))) * smooth(d / 4);
+        // (from whichever end's wedge is nearer)
+        for (const k of ['soft', 'rim', 'lip']) e[k] = e.past ? Math.min(e[k], now[k]) : now[k];
+        e.past = 1;
         if (d < 8) e.fence = Math.max(e.fence, 9);
       }
     }
@@ -203,17 +212,14 @@ export function shape({ c, pieces, names, lapJoint, lack, bad }) {
     meet = Math.max(0, meet);
     flatten(slip, 'to', slip.length - touch + 2); flatten(host, 'to', host.length - meet + 2);
     after.forEach(p => flatten(p, 'from', Math.min(2, p.length * 0.3)));
-    // the loop opens on the side the slip road comes from, and the slip road on its other side
-    const q0 = slip.at(Math.round(touch / slip.step)), from = Math.sign(project(host, q0.x, q0.z, 0).lat) || 1;
-    for (const [p, q, sgn] of [[slip, host, -from], [host, slip, from]]) {
-      const key = sgn > 0 ? 'right' : 'left';
-      const open = p.heading.map((_, i) => i < p.n - 1 && inside(q, ...edgePoint(p, i, sgn), back(p, q, i), 0.01) && p.length - i * p.step > 0.5);
-      // (at the joint itself, where both end, the one that was closed keeps the edge)
+    // (an edge right on the other's edge counts as one of them, never both or neither)
+    for (const [p, q, more] of [[slip, host, -0.02], [host, slip, 0.02]]) for (const [key, sgn] of [['left', -1], ['right', 1]]) {
+      const open = p.heading.map((_, i) => i < p.n - 1 && inside(q, ...edgePoint(p, i, sgn), back(p, q, i), more));
       open[p.n - 1] = open[p.n - 2];
       for (let i = 0; i < p.n; i++) {
         if (open[i]) { Object.assign(p.E[key][i], { lip: 0, soft: 0, rim: 0, fence: 0, open: 1 }); continue; }
         let near = Infinity; open.forEach((o, k) => { if (o) near = Math.min(near, Math.abs(k - i) * p.step); });
-        const e = p.E[key][i]; e.lip *= smooth((near - 1.2) / 4); e.rim *= smooth((near + 1) / 4); e.soft *= smooth(near / 8);
+        const e = p.E[key][i]; e.lip *= smooth((near - 1.2) / 6); e.rim *= smooth((near - 1.2) / 6); e.soft *= smooth(near / 8);
       }
     }
     let off = 0;
@@ -222,18 +228,21 @@ export function shape({ c, pieces, names, lapJoint, lack, bad }) {
     aprons.push({ id: aprons.length, kind: 'slip', end: 'to', a: pieces.indexOf(host), b: pieces.indexOf(slip), side: 0, rows: [], whole: false, decide: [], nose: [r3(host.length - meet), r3(slip.length - touch)], apart: r3(off) });
   }
 
+  // too short to rise into a shape and sink back out of it between two flat ends
+  for (const p of track) if (p.length < 36 && p.flat[0] < 0.01 && p.flat[p.n - 1] < 0.01) p.flat.fill(0);
+
   // ---- one joint value for each thing, so nothing changes suddenly at a join
-  const cut = p => p.S.map((S, i) => Object.fromEntries(SHAPE.map(k => [k, S[k] * p.flat[i] + (k === 'tilt' ? -Math.tan(p.bank[i]) * p.flat[i] : 0)])));
+  const cut = p => p.S.map((S, i) => Object.fromEntries(SHAPE.map(k => [k, k === 'curve' ? S[k] : (S[k] + (k === 'tilt' ? -Math.tan(p.bank[i]) * smooth(Math.min(i, p.n - 1 - i) * p.step / BLEND) : 0)) * p.flat[i]])));
   for (const p of track) p.C = cut(p);
   const shapes = [], edges = [];
   names.forEach((name, j) => {
     const into = track.filter(p => p.to === j && p.lap), out = track.filter(p => p.from === j);
     if (into.length === 1 && out.length === 1) {
       const a = into[0], b = out[0], A = a.C[a.n - 1], B = b.C[0];
-      const want = Object.fromEntries(SHAPE.map(k => [k, Math.abs(A[k]) < 1e-6 || Math.abs(B[k]) < 1e-6 ? 0 : (A[k] + B[k]) / 2]));
+      const want = Object.fromEntries(SHAPE.map(k => [k, k === 'curve' ? (A[k] + B[k]) / 2 : Math.abs(A[k]) < 1e-6 || Math.abs(B[k]) < 1e-6 ? 0 : (A[k] + B[k]) / 2]));
       shapes.push([a, 'to', want], [b, 'from', want]);
     } else if (into.length + out.length) {
-      const none = Object.fromEntries(SHAPE.map(k => [k, 0]));
+      const none = { tilt: 0, rise_left: 0, rise_right: 0 };
       into.forEach(p => shapes.push([p, 'to', none])); out.forEach(p => shapes.push([p, 'from', none]));
     }
     for (const [key, pick] of [['left', l => l[0]], ['right', l => l[l.length - 1]]]) {
@@ -249,10 +258,10 @@ export function shape({ c, pieces, names, lapJoint, lack, bad }) {
     const here = { ...list[at(p, end)] }, long = Math.min(blend, p.length / 2);
     for (let i = 0; i < p.n; i++) {
       const s = end === 'from' ? i * p.step : p.length - i * p.step, k = 1 - smooth(s / long);
-      if (k > 0 && !list[i].open) for (const key of keys) list[i][key] += (want[key] - here[key]) * k;
+      if (k > 0 && !list[i].open && !list[i].shared) for (const key of keys) list[i][key] += (want[key] - here[key]) * k;
     }
   };
-  for (const [p, end, want] of shapes) move(p, end, want, BLEND, p.C, SHAPE);
+  for (const [p, end, want] of shapes) move(p, end, want, BLEND, p.C, Object.keys(want));
   for (const [p, end, key, want] of edges) move(p, end, want, EDGE_BLEND, p.E[key], PARTS);
 
   // ---- written out
@@ -279,15 +288,13 @@ export function shape({ c, pieces, names, lapJoint, lack, bad }) {
     }
     const relief = [];
     for (const r of p.relief) {
-      const s = r.at * p.length, size = Math.sign(r.kind === 'dip' ? -1 : 1) * Math.abs(r.height);
-      if ((r.kind === 'mound' || r.kind === 'dip') && r.length && r.width && r.height) relief.push([0, r3(s), r.lat || 0, r.length / 2, r.width / 2, size]);
-      else if ((r.kind === 'roll' || r.kind === 'rolls') && r.length && r.height) relief.push([1, r3(s), 0, r.length, r.count || 1, size]);
-      else { lack(p.id, `its "${r.kind}" relief's height, length or width`); continue; }
-      const [from, to] = relief[relief.length - 1][0] ? [s, s + r.length] : [s - r.length / 2, s + r.length / 2];
-      if (from < 0 || to > p.length) bad(`${p.id}: its ${r.kind} at ${r.at} runs past the end of the piece`);
+      if (![r.at, r.length, r.width, r.height].every(x => typeof x === 'number')) { lack(p.id, `its "${r.kind}"'s at, length, width or height`); continue; }
+      const s = r.at * p.length;
+      relief.push([r3(s), r.lat || 0, r.length / 2, r.width / 2, r.height]);
+      if (s < r.length / 2 || s + r.length / 2 > p.length) bad(`${p.id}: its ${r.kind} at ${r.at} runs past the end of the piece`);
     }
     Object.assign(p, { steps: steps.map(a => a.map(r3)), blocks, relief });
-    for (const k of ['n', 'step', 'at', 'S', 'C', 'E', 'flat', 'obstacles', 'bank', 'profile', 'open_edge']) delete p[k];
+    for (const k of ['own', 'n', 'step', 'at', 'S', 'C', 'E', 'flat', 'obstacles', 'bank', 'profile', 'profile_numbers', 'bank_side', 'open_edge']) delete p[k];
   }
   return aprons;
 }

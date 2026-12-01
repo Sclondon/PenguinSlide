@@ -1,0 +1,12156 @@
+{
+ "numbers_extra": {
+  "wave_times": {
+   "value": {
+    "metres": 135,
+    "speeds": [
+     20,
+     32
+    ],
+    "nothing": [
+     7.25,
+     5.73
+    ],
+    "good": [
+     6.12,
+     4.98
+    ]
+   },
+   "from": "the coordinator, from the game's own wave test (six hills over 135 m on a 13 degree slope): seconds at each speed going in. Between and beyond those speeds, and for other lengths, it's worked out in proportion. Average timing is halfway between nothing held and good"
+  }
+ },
+ "courses": [
+  {
+   "id": "dev_track",
+   "name": "Test track",
+   "laps": 3,
+   "playable": false,
+   "surfaces": {
+    "grip_10": {
+     "walk": true,
+     "friction": 1,
+     "brake": 0.35,
+     "foot_grip": 1,
+     "look": "snow"
+    },
+    "grip_16": {
+     "walk": true,
+     "friction": 1.6,
+     "brake": 0.35,
+     "foot_grip": 1,
+     "look": "snow"
+    },
+    "snow": {
+     "walk": true,
+     "friction": 0.8,
+     "brake": 0.35,
+     "foot_grip": 1,
+     "look": "snow"
+    },
+    "sand": {
+     "walk": true,
+     "friction": 0.8,
+     "brake": 0.35,
+     "foot_grip": 0.8,
+     "look": "snow"
+    },
+    "flat": {
+     "walk": true,
+     "friction": 0.35,
+     "brake": 0.35,
+     "foot_grip": 1,
+     "look": "snow"
+    },
+    "drift": {
+     "walk": false,
+     "friction": 0.45,
+     "brake": 0.35,
+     "foot_grip": 1,
+     "look": "snow"
+    }
+   },
+   "joints": {
+    "M": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "heading": 0,
+     "slope": 12,
+     "half_width": 12,
+     "progress": 0
+    },
+    "j1": {
+     "pos": [
+      0,
+      -4.2334,
+      -30
+     ],
+     "heading": 0,
+     "slope": 8.0322,
+     "half_width": 12,
+     "progress": 0.0043
+    },
+    "j2": {
+     "pos": [
+      0,
+      -4.8684,
+      -48
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.0072
+    },
+    "j3": {
+     "pos": [
+      0,
+      -19.8748,
+      -123
+     ],
+     "heading": 0,
+     "slope": 13,
+     "half_width": 8,
+     "progress": 0.0197
+    },
+    "j4": {
+     "pos": [
+      0,
+      -37.1899,
+      -198
+     ],
+     "heading": 0,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.0295
+    },
+    "j5": {
+     "pos": [
+      0,
+      -51.042,
+      -258
+     ],
+     "heading": 0,
+     "slope": 13,
+     "half_width": 10,
+     "progress": 0.0368
+    },
+    "j6": {
+     "pos": [
+      0,
+      -67.2028,
+      -328
+     ],
+     "heading": 0,
+     "slope": 13,
+     "half_width": 10,
+     "progress": 0.0452
+    },
+    "j7": {
+     "pos": [
+      80.2141,
+      -96.2922,
+      -328
+     ],
+     "heading": 180,
+     "slope": 13,
+     "half_width": 10,
+     "progress": 0.0609
+    },
+    "j8": {
+     "pos": [
+      80.2141,
+      -113.6073,
+      -253
+     ],
+     "heading": 180,
+     "slope": 13,
+     "half_width": 10,
+     "progress": 0.0703
+    },
+    "j9": {
+     "pos": [
+      80.2141,
+      -133.2311,
+      -168
+     ],
+     "heading": 180,
+     "slope": 13,
+     "half_width": 9,
+     "progress": 0.0804
+    },
+    "j10": {
+     "pos": [
+      80.2141,
+      -134.27,
+      -150
+     ],
+     "heading": 180,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.0826
+    },
+    "j11": {
+     "pos": [
+      80.2141,
+      -142.7368,
+      -80
+     ],
+     "heading": 180,
+     "slope": 8.0322,
+     "half_width": 12,
+     "progress": 0.0933
+    },
+    "j12": {
+     "pos": [
+      80.2141,
+      -149.0869,
+      -35
+     ],
+     "heading": 180,
+     "slope": 8.0322,
+     "half_width": 12,
+     "progress": 0.1008
+    },
+    "j13": {
+     "pos": [
+      80.2141,
+      -155.437,
+      10
+     ],
+     "heading": 180,
+     "slope": 8.0322,
+     "half_width": 10,
+     "progress": 0.1085
+    },
+    "j14": {
+     "pos": [
+      80.2141,
+      -167.9034,
+      80
+     ],
+     "heading": 180,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.1195
+    },
+    "j15": {
+     "pos": [
+      80.2141,
+      -167.9034,
+      125
+     ],
+     "heading": 180,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.1464
+    },
+    "j16": {
+     "pos": [
+      160.4282,
+      -184.2726,
+      125
+     ],
+     "heading": 0,
+     "slope": 8.0322,
+     "half_width": 12,
+     "progress": 0.1754
+    },
+    "j17": {
+     "pos": [
+      160.4282,
+      -184.9076,
+      107
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.1793
+    },
+    "j18": {
+     "pos": [
+      160.4282,
+      -190.1021,
+      77
+     ],
+     "heading": 0,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.1863
+    },
+    "j19": {
+     "pos": [
+      160.4282,
+      -209.495,
+      -7
+     ],
+     "heading": 0,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.1967
+    },
+    "j20": {
+     "pos": [
+      160.4282,
+      -215.5553,
+      -42
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.201
+    },
+    "j21": {
+     "pos": [
+      160.4282,
+      -220.7498,
+      -72
+     ],
+     "heading": 0,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.2051
+    },
+    "j22": {
+     "pos": [
+      160.4282,
+      -241.5279,
+      -162
+     ],
+     "heading": 0,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.2162
+    },
+    "j23": {
+     "pos": [
+      160.4282,
+      -247.5882,
+      -197
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.2205
+    },
+    "j24": {
+     "pos": [
+      160.4282,
+      -252.7827,
+      -227
+     ],
+     "heading": 0,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.2246
+    },
+    "j25": {
+     "pos": [
+      160.4282,
+      -276.793,
+      -331
+     ],
+     "heading": 0,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.2375
+    },
+    "j26": {
+     "pos": [
+      160.4282,
+      -282.8533,
+      -366
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.2418
+    },
+    "j27": {
+     "pos": [
+      160.4282,
+      -288.0478,
+      -396
+     ],
+     "heading": 0,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.2459
+    },
+    "j28": {
+     "pos": [
+      186.0155,
+      -311.1346,
+      -491.493
+     ],
+     "heading": 30,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.2583
+    },
+    "j29": {
+     "pos": [
+      203.5155,
+      -317.1949,
+      -521.8039
+     ],
+     "heading": 30,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.2626
+    },
+    "j30": {
+     "pos": [
+      212.5155,
+      -317.1949,
+      -537.3924
+     ],
+     "heading": 30,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.2651
+    },
+    "j31": {
+     "pos": [
+      264.6161,
+      -329.4309,
+      -567.4727
+     ],
+     "heading": 90,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.2755
+    },
+    "j32": {
+     "pos": [
+      284.6161,
+      -334.0483,
+      -567.4727
+     ],
+     "heading": 90,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.2784
+    },
+    "j33": {
+     "pos": [
+      311.3541,
+      -343.7448,
+      -540.7347
+     ],
+     "heading": 180,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.2842
+    },
+    "j34": {
+     "pos": [
+      311.3541,
+      -352.6674,
+      -510.7347
+     ],
+     "heading": 180,
+     "slope": 20,
+     "half_width": 12,
+     "progress": 0.2881
+    },
+    "j35": {
+     "pos": [
+      311.3541,
+      -440.0203,
+      -270.7347
+     ],
+     "heading": 180,
+     "slope": 20,
+     "half_width": 12,
+     "progress": 0.3113
+    },
+    "j36": {
+     "pos": [
+      311.3541,
+      -455.2034,
+      -210.7347
+     ],
+     "heading": 180,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.3167
+    },
+    "j37": {
+     "pos": [
+      281.2738,
+      -469.7481,
+      -158.6341
+     ],
+     "heading": 240,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.3232
+    },
+    "j38": {
+     "pos": [
+      251.1935,
+      -484.2928,
+      -106.5335
+     ],
+     "heading": 180,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.3307
+    },
+    "j39": {
+     "pos": [
+      223.1822,
+      -494.451,
+      -78.5222
+     ],
+     "heading": 270,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.3362
+    },
+    "j40": {
+     "pos": [
+      207.1822,
+      -498.1449,
+      -78.5222
+     ],
+     "heading": 270,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.3382
+    },
+    "j41": {
+     "pos": [
+      179.1709,
+      -508.3031,
+      -50.5109
+     ],
+     "heading": 180,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.3438
+    },
+    "j42": {
+     "pos": [
+      179.1709,
+      -509.342,
+      -32.5109
+     ],
+     "heading": 180,
+     "slope": 0,
+     "half_width": 15,
+     "progress": 0.3462
+    },
+    "j43": {
+     "pos": [
+      179.1709,
+      -509.342,
+      27.4891
+     ],
+     "heading": 180,
+     "slope": 0,
+     "half_width": 15,
+     "progress": 0.386
+    },
+    "j44": {
+     "pos": [
+      179.1709,
+      -509.342,
+      77.4891
+     ],
+     "heading": 180,
+     "slope": 0,
+     "half_width": 15,
+     "progress": 0.4218
+    },
+    "j45": {
+     "pos": [
+      179.1709,
+      -520.8854,
+      137.4891
+     ],
+     "heading": 180,
+     "slope": 13,
+     "half_width": 15,
+     "progress": 0.4356
+    },
+    "j46": {
+     "pos": [
+      179.1709,
+      -521.9243,
+      155.4891
+     ],
+     "heading": 180,
+     "slope": 0,
+     "half_width": 15,
+     "progress": 0.4386
+    },
+    "j47": {
+     "pos": [
+      179.1709,
+      -545.0111,
+      265.4891
+     ],
+     "heading": 180,
+     "slope": 13,
+     "half_width": 15,
+     "progress": 0.456
+    },
+    "j48": {
+     "pos": [
+      179.1709,
+      -548.8593,
+      295.4891
+     ],
+     "heading": 180,
+     "slope": 0,
+     "half_width": 9,
+     "progress": 0.4599
+    },
+    "U1": {
+     "pos": [
+      179.1709,
+      -398.8593,
+      445.4891
+     ],
+     "heading": 180,
+     "slope": 14,
+     "half_width": 11,
+     "progress": 0.4717
+    },
+    "j49": {
+     "pos": [
+      179.1709,
+      -409.8593,
+      505.4891
+     ],
+     "heading": 180,
+     "slope": 8.0322,
+     "half_width": 12,
+     "progress": 0.4766
+    },
+    "j50": {
+     "pos": [
+      259.385,
+      -427.6396,
+      505.4891
+     ],
+     "heading": 0,
+     "slope": 8.0322,
+     "half_width": 12,
+     "progress": 0.4926
+    },
+    "j51": {
+     "pos": [
+      259.385,
+      -428.2746,
+      487.4891
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.4957
+    },
+    "j52": {
+     "pos": [
+      259.385,
+      -481.3743,
+      247.4891
+     ],
+     "heading": 0,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.5297
+    },
+    "j53": {
+     "pos": [
+      259.385,
+      -482.4132,
+      229.4891
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.532
+    },
+    "j54": {
+     "pos": [
+      259.385,
+      -484.9639,
+      205.4891
+     ],
+     "heading": 0,
+     "slope": 12,
+     "half_width": 12,
+     "progress": 0.5354
+    },
+    "j55": {
+     "pos": [
+      259.385,
+      -540.2286,
+      -54.5109
+     ],
+     "heading": 0,
+     "slope": 12,
+     "half_width": 12,
+     "progress": 0.5694
+    },
+    "j56": {
+     "pos": [
+      259.385,
+      -543.9253,
+      -124.5109
+     ],
+     "heading": 0,
+     "slope": 1.5,
+     "half_width": 12,
+     "progress": 0.5806
+    },
+    "j57": {
+     "pos": [
+      259.385,
+      -544.0431,
+      -142.5109
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.5853
+    },
+    "j58": {
+     "pos": [
+      259.385,
+      -545.093,
+      -166.5109
+     ],
+     "heading": 0,
+     "slope": 5,
+     "half_width": 12,
+     "progress": 0.592
+    },
+    "j59": {
+     "pos": [
+      259.385,
+      -553.8419,
+      -266.5109
+     ],
+     "heading": 0,
+     "slope": 5,
+     "half_width": 12,
+     "progress": 0.6172
+    },
+    "j60": {
+     "pos": [
+      259.385,
+      -555.5024,
+      -306.5109
+     ],
+     "heading": 0,
+     "slope": 1.5,
+     "half_width": 12,
+     "progress": 0.6277
+    },
+    "j61": {
+     "pos": [
+      259.385,
+      -557.8155,
+      -336.5109
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 9,
+     "progress": 0.6355
+    },
+    "U2": {
+     "pos": [
+      259.385,
+      -407.8155,
+      -486.5109
+     ],
+     "heading": 0,
+     "slope": 14,
+     "half_width": 11,
+     "progress": 0.6473
+    },
+    "j62": {
+     "pos": [
+      259.385,
+      -418.8155,
+      -546.5109
+     ],
+     "heading": 0,
+     "slope": 8.0322,
+     "half_width": 12,
+     "progress": 0.6522
+    },
+    "j63": {
+     "pos": [
+      339.5991,
+      -436.5958,
+      -546.5109
+     ],
+     "heading": 180,
+     "slope": 8.0322,
+     "half_width": 12,
+     "progress": 0.6682
+    },
+    "j64": {
+     "pos": [
+      339.5991,
+      -437.2308,
+      -528.5109
+     ],
+     "heading": 180,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.6712
+    },
+    "h1": {
+     "pos": [
+      355.5991,
+      -438.2308,
+      -458.5109
+     ],
+     "heading": 180,
+     "slope": 0,
+     "half_width": 6,
+     "progress": 0.6934
+    },
+    "h2": {
+     "pos": [
+      355.5991,
+      -433.2308,
+      -433.5109
+     ],
+     "heading": 180,
+     "slope": 14,
+     "half_width": 6,
+     "progress": 0.6978
+    },
+    "h3": {
+     "pos": [
+      339.5991,
+      -449.2308,
+      -338.5109
+     ],
+     "heading": 180,
+     "slope": 8.0322,
+     "half_width": 12,
+     "progress": 0.7133
+    },
+    "j65": {
+     "pos": [
+      339.5991,
+      -452.4059,
+      -308.5109
+     ],
+     "heading": 180,
+     "slope": 0,
+     "half_width": 9,
+     "progress": 0.719
+    },
+    "N1": {
+     "pos": [
+      339.5991,
+      -372.4059,
+      -238.5109
+     ],
+     "heading": 180,
+     "slope": 14,
+     "half_width": 10,
+     "progress": 0.7279
+    },
+    "j66": {
+     "pos": [
+      339.5991,
+      -380.4059,
+      -193.5109
+     ],
+     "heading": 180,
+     "slope": 8.0322,
+     "half_width": 12,
+     "progress": 0.7332
+    },
+    "j67": {
+     "pos": [
+      339.5991,
+      -383.581,
+      -163.5109
+     ],
+     "heading": 180,
+     "slope": 0,
+     "half_width": 9,
+     "progress": 0.7371
+    },
+    "U5": {
+     "pos": [
+      339.5991,
+      -233.581,
+      -13.5109
+     ],
+     "heading": 180,
+     "slope": 14,
+     "half_width": 11,
+     "progress": 0.7489
+    },
+    "j68": {
+     "pos": [
+      339.5991,
+      -244.581,
+      46.4891
+     ],
+     "heading": 180,
+     "slope": 8.0322,
+     "half_width": 12,
+     "progress": 0.7538
+    },
+    "j69": {
+     "pos": [
+      339.5991,
+      -247.7561,
+      76.4891
+     ],
+     "heading": 180,
+     "slope": 0,
+     "half_width": 9,
+     "progress": 0.7567
+    },
+    "U6": {
+     "pos": [
+      339.5991,
+      -97.7561,
+      226.4891
+     ],
+     "heading": 180,
+     "slope": 14,
+     "half_width": 11,
+     "progress": 0.7685
+    },
+    "j70": {
+     "pos": [
+      339.5991,
+      -108.7561,
+      286.4891
+     ],
+     "heading": 180,
+     "slope": 8.0322,
+     "half_width": 12,
+     "progress": 0.7734
+    },
+    "j71": {
+     "pos": [
+      339.5991,
+      -109.3911,
+      304.4891
+     ],
+     "heading": 180,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.7752
+    },
+    "j72": {
+     "pos": [
+      339.5991,
+      -113.5467,
+      328.4891
+     ],
+     "heading": 180,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.7778
+    },
+    "wedge_R": {
+     "pos": [
+      339.5991,
+      -141.2509,
+      448.4891
+     ],
+     "heading": 180,
+     "slope": 13,
+     "half_width": 12,
+     "progress": 0.7924
+    },
+    "j73": {
+     "pos": [
+      339.5991,
+      -148.1769,
+      478.4891
+     ],
+     "heading": 180,
+     "slope": 13,
+     "half_width": 15,
+     "progress": 0.7961
+    },
+    "outcrop_R": {
+     "pos": [
+      339.5991,
+      -167.5698,
+      562.4891
+     ],
+     "heading": 180,
+     "slope": 13,
+     "half_width": 15,
+     "progress": 0.8061
+    },
+    "j74": {
+     "pos": [
+      339.5991,
+      -187.4658,
+      697.1211
+     ],
+     "heading": 180,
+     "slope": 8.0322,
+     "half_width": 10,
+     "progress": 0.8246
+    },
+    "j75": {
+     "pos": [
+      379.7061,
+      -214.1363,
+      657.0141
+     ],
+     "heading": -90,
+     "slope": 8.0322,
+     "half_width": 10,
+     "progress": 0.8592
+    },
+    "j76": {
+     "pos": [
+      289.7061,
+      -226.8365,
+      657.0141
+     ],
+     "heading": -90,
+     "slope": 8.0322,
+     "half_width": 10,
+     "progress": 0.876
+    },
+    "j77": {
+     "pos": [
+      259.7061,
+      -230.0116,
+      657.0141
+     ],
+     "heading": -90,
+     "slope": 0,
+     "half_width": 9,
+     "progress": 0.8815
+    },
+    "U3": {
+     "pos": [
+      109.7061,
+      -80.0116,
+      657.0141
+     ],
+     "heading": -90,
+     "slope": 14,
+     "half_width": 11,
+     "progress": 0.8933
+    },
+    "j78": {
+     "pos": [
+      49.7061,
+      -91.0116,
+      657.0141
+     ],
+     "heading": -90,
+     "slope": 8.0322,
+     "half_width": 12,
+     "progress": 0.8983
+    },
+    "j79": {
+     "pos": [
+      29.0141,
+      -93.9315,
+      657.0141
+     ],
+     "heading": -90,
+     "slope": 8.0322,
+     "half_width": 12,
+     "progress": 0.9002
+    },
+    "j80": {
+     "pos": [
+      -6,
+      -100.2816,
+      622
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.9066
+    },
+    "j81": {
+     "pos": [
+      -6,
+      -100.2816,
+      598
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 12,
+     "progress": 0.9105
+    },
+    "R": {
+     "pos": [
+      0,
+      10.2027,
+      48
+     ],
+     "heading": 0,
+     "slope": 12,
+     "half_width": 12,
+     "progress": 0.9928
+    },
+    "Lh": {
+     "pos": [
+      0,
+      -100.2816,
+      528
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 6,
+     "progress": 0.9346
+    },
+    "Jh": {
+     "pos": [
+      0,
+      57.7184,
+      348
+     ],
+     "heading": 0,
+     "slope": 14,
+     "half_width": 13,
+     "progress": 0.9501
+    },
+    "n1": {
+     "pos": [
+      -81,
+      -100.2816,
+      468
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 6,
+     "progress": 0.9448
+    },
+    "t1": {
+     "pos": [
+      -81,
+      -51.9235,
+      408
+     ],
+     "heading": 0,
+     "slope": 14,
+     "half_width": 8,
+     "progress": 0.951
+    },
+    "n2": {
+     "pos": [
+      -81,
+      -58.9235,
+      353
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 6,
+     "progress": 0.9564
+    },
+    "t2": {
+     "pos": [
+      -81,
+      -10.5654,
+      293
+     ],
+     "heading": 0,
+     "slope": 14,
+     "half_width": 8,
+     "progress": 0.9626
+    },
+    "n3": {
+     "pos": [
+      -81,
+      -17.5654,
+      238
+     ],
+     "heading": 0,
+     "slope": 0,
+     "half_width": 6,
+     "progress": 0.968
+    },
+    "t3": {
+     "pos": [
+      -81,
+      30.7927,
+      178
+     ],
+     "heading": 0,
+     "slope": 14,
+     "half_width": 8,
+     "progress": 0.9741
+    },
+    "D0": {
+     "pos": [
+      34,
+      7.2269,
+      34
+     ],
+     "heading": -90,
+     "slope": 1,
+     "half_width": 9
+    },
+    "P1": {
+     "pos": [
+      34,
+      8.8269,
+      34
+     ],
+     "heading": -90,
+     "slope": 0,
+     "half_width": 9
+    },
+    "P0": {
+     "pos": [
+      46,
+      8.8269,
+      34
+     ],
+     "heading": -90,
+     "slope": 0,
+     "half_width": 9
+    }
+   },
+   "pieces": [
+    {
+     "id": "platform",
+     "type": "start",
+     "surface": "snow",
+     "from": {
+      "joint": "P0"
+     },
+     "to": {
+      "joint": "P1"
+     },
+     "half_width": 9,
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "once": true,
+     "checkpoints": [],
+     "points": [
+      [
+       46,
+       8.8269,
+       34
+      ],
+      [
+       40,
+       8.8269,
+       34
+      ],
+      [
+       34,
+       8.8269,
+       34
+      ]
+     ]
+    },
+    {
+     "id": "drop_in",
+     "type": "slide",
+     "surface": "slide",
+     "from": {
+      "joint": "D0"
+     },
+     "to": {
+      "joint": "M"
+     },
+     "half_width": [
+      [
+       0,
+       9
+      ],
+      [
+       1,
+       12
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "once": true,
+     "checkpoints": [],
+     "points": [
+      [
+       34,
+       7.2269,
+       34
+      ],
+      [
+       27.3669,
+       7.0881,
+       33.3467
+      ],
+      [
+       20.9888,
+       6.6768,
+       31.4119
+      ],
+      [
+       15.1106,
+       6.009,
+       28.27
+      ],
+      [
+       9.9584,
+       5.1102,
+       24.0416
+      ],
+      [
+       5.73,
+       4.0151,
+       18.8894
+      ],
+      [
+       2.5881,
+       2.7656,
+       13.0112
+      ],
+      [
+       0.6533,
+       1.4099,
+       6.6331
+      ],
+      [
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "run_up",
+     "type": "slide",
+     "from": {
+      "joint": "M"
+     },
+     "to": {
+      "joint": "j1"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       -1.0584,
+       -7.5
+      ],
+      [
+       0,
+       -2.1167,
+       -15
+      ],
+      [
+       0,
+       -3.1751,
+       -22.5
+      ],
+      [
+       0,
+       -4.2334,
+       -30
+      ]
+     ]
+    },
+    {
+     "id": "pad_2",
+     "type": "slide",
+     "from": {
+      "joint": "j1"
+     },
+     "to": {
+      "joint": "j2"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       0,
+       -4.2334,
+       -30
+      ],
+      [
+       0,
+       -4.7979,
+       -36
+      ],
+      [
+       0,
+       -4.8684,
+       -42
+      ],
+      [
+       0,
+       -4.8684,
+       -48
+      ]
+     ]
+    },
+    {
+     "id": "trough",
+     "type": "slide",
+     "from": {
+      "joint": "j2"
+     },
+     "to": {
+      "joint": "j3"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       12
+      ],
+      [
+       1,
+       8
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "trough",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 3.2,
+       "curve": 2.6
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      }
+     },
+     "points": [
+      [
+       0,
+       -4.8684,
+       -48
+      ],
+      [
+       0,
+       -5.1367,
+       -54.8182
+      ],
+      [
+       0,
+       -5.9417,
+       -61.6364
+      ],
+      [
+       0,
+       -7.282,
+       -68.4545
+      ],
+      [
+       0,
+       -8.8561,
+       -75.2727
+      ],
+      [
+       0,
+       -10.4302,
+       -82.0909
+      ],
+      [
+       0,
+       -12.0043,
+       -88.9091
+      ],
+      [
+       0,
+       -13.5784,
+       -95.7273
+      ],
+      [
+       0,
+       -15.1525,
+       -102.5455
+      ],
+      [
+       0,
+       -16.7266,
+       -109.3636
+      ],
+      [
+       0,
+       -18.3007,
+       -116.1818
+      ],
+      [
+       0,
+       -19.8748,
+       -123
+      ]
+     ]
+    },
+    {
+     "id": "slope",
+     "type": "slide",
+     "from": {
+      "joint": "j3"
+     },
+     "to": {
+      "joint": "j4"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       8
+      ],
+      [
+       0.25,
+       15
+      ],
+      [
+       0.75,
+       15
+      ],
+      [
+       1,
+       12
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "soft",
+      "width": 4
+     },
+     "edge_right": {
+      "type": "soft",
+      "width": 4
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "slope",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 4,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       0,
+       -19.8748,
+       -123
+      ],
+      [
+       0,
+       -21.4489,
+       -129.8182
+      ],
+      [
+       0,
+       -23.023,
+       -136.6364
+      ],
+      [
+       0,
+       -24.5971,
+       -143.4545
+      ],
+      [
+       0,
+       -26.1712,
+       -150.2727
+      ],
+      [
+       0,
+       -27.7453,
+       -157.0909
+      ],
+      [
+       0,
+       -29.3194,
+       -163.9091
+      ],
+      [
+       0,
+       -30.8935,
+       -170.7273
+      ],
+      [
+       0,
+       -32.4676,
+       -177.5455
+      ],
+      [
+       0,
+       -34.0417,
+       -184.3636
+      ],
+      [
+       0,
+       -35.6158,
+       -191.1818
+      ],
+      [
+       0,
+       -37.1899,
+       -198
+      ]
+     ]
+    },
+    {
+     "id": "level",
+     "type": "slide",
+     "from": {
+      "joint": "j4"
+     },
+     "to": {
+      "joint": "j5"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       12
+      ],
+      [
+       1,
+       10
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       0,
+       -37.1899,
+       -198
+      ],
+      [
+       0,
+       -38.729,
+       -204.6667
+      ],
+      [
+       0,
+       -40.2681,
+       -211.3333
+      ],
+      [
+       0,
+       -41.8073,
+       -218
+      ],
+      [
+       0,
+       -43.3464,
+       -224.6667
+      ],
+      [
+       0,
+       -44.8855,
+       -231.3333
+      ],
+      [
+       0,
+       -46.4246,
+       -238
+      ],
+      [
+       0,
+       -47.9637,
+       -244.6667
+      ],
+      [
+       0,
+       -49.5029,
+       -251.3333
+      ],
+      [
+       0,
+       -51.042,
+       -258
+      ]
+     ]
+    },
+    {
+     "id": "ridge",
+     "type": "slide",
+     "from": {
+      "joint": "j5"
+     },
+     "to": {
+      "joint": "j6"
+     },
+     "surface": "slide",
+     "half_width": 10,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "rail"
+     },
+     "edge_right": {
+      "type": "rail"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "ridge",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": -1,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       0,
+       -51.042,
+       -258
+      ],
+      [
+       0,
+       -52.6581,
+       -265
+      ],
+      [
+       0,
+       -54.2742,
+       -272
+      ],
+      [
+       0,
+       -55.8902,
+       -279
+      ],
+      [
+       0,
+       -57.5063,
+       -286
+      ],
+      [
+       0,
+       -59.1224,
+       -293
+      ],
+      [
+       0,
+       -60.7385,
+       -300
+      ],
+      [
+       0,
+       -62.3545,
+       -307
+      ],
+      [
+       0,
+       -63.9706,
+       -314
+      ],
+      [
+       0,
+       -65.5867,
+       -321
+      ],
+      [
+       0,
+       -67.2028,
+       -328
+      ]
+     ]
+    },
+    {
+     "id": "bank_left",
+     "type": "slide",
+     "from": {
+      "joint": "j6"
+     },
+     "to": {
+      "joint": "j7"
+     },
+     "surface": "slide",
+     "half_width": 10,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "bank",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 4.5,
+       "curve": 2.6
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      }
+     },
+     "bank_side": "left",
+     "points": [
+      [
+       0,
+       -67.2028,
+       -328
+      ],
+      [
+       0.6093,
+       -68.8189,
+       -334.9645
+      ],
+      [
+       2.4188,
+       -70.435,
+       -341.7174
+      ],
+      [
+       5.3733,
+       -72.051,
+       -348.0535
+      ],
+      [
+       9.3833,
+       -73.6671,
+       -353.7803
+      ],
+      [
+       14.3267,
+       -75.2832,
+       -358.7238
+      ],
+      [
+       20.0535,
+       -76.8993,
+       -362.7337
+      ],
+      [
+       26.3896,
+       -78.5153,
+       -365.6883
+      ],
+      [
+       33.1425,
+       -80.1314,
+       -367.4977
+      ],
+      [
+       40.107,
+       -81.7475,
+       -368.107
+      ],
+      [
+       47.0716,
+       -83.3636,
+       -367.4977
+      ],
+      [
+       53.8245,
+       -84.9797,
+       -365.6883
+      ],
+      [
+       60.1606,
+       -86.5957,
+       -362.7337
+      ],
+      [
+       65.8874,
+       -88.2118,
+       -358.7238
+      ],
+      [
+       70.8308,
+       -89.8279,
+       -353.7803
+      ],
+      [
+       74.8408,
+       -91.444,
+       -348.0535
+      ],
+      [
+       77.7953,
+       -93.06,
+       -341.7174
+      ],
+      [
+       79.6048,
+       -94.6761,
+       -334.9645
+      ],
+      [
+       80.2141,
+       -96.2922,
+       -328
+      ]
+     ]
+    },
+    {
+     "id": "sheet",
+     "type": "slide",
+     "from": {
+      "joint": "j7"
+     },
+     "to": {
+      "joint": "j8"
+     },
+     "surface": "slide",
+     "half_width": 10,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "sheet",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 1.4,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       80.2141,
+       -96.2922,
+       -328
+      ],
+      [
+       80.2141,
+       -97.8663,
+       -321.1818
+      ],
+      [
+       80.2141,
+       -99.4404,
+       -314.3636
+      ],
+      [
+       80.2141,
+       -101.0145,
+       -307.5455
+      ],
+      [
+       80.2141,
+       -102.5886,
+       -300.7273
+      ],
+      [
+       80.2141,
+       -104.1627,
+       -293.9091
+      ],
+      [
+       80.2141,
+       -105.7368,
+       -287.0909
+      ],
+      [
+       80.2141,
+       -107.3109,
+       -280.2727
+      ],
+      [
+       80.2141,
+       -108.885,
+       -273.4545
+      ],
+      [
+       80.2141,
+       -110.4591,
+       -266.6364
+      ],
+      [
+       80.2141,
+       -112.0332,
+       -259.8182
+      ],
+      [
+       80.2141,
+       -113.6073,
+       -253
+      ]
+     ]
+    },
+    {
+     "id": "tunnel",
+     "type": "slide",
+     "from": {
+      "joint": "j8"
+     },
+     "to": {
+      "joint": "j9"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       10
+      ],
+      [
+       1,
+       9
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "tunnel_floor",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 3,
+       "curve": 2.6
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      }
+     },
+     "roof": [
+      {
+       "from": 0.12,
+       "to": 0.88,
+       "height": 9
+      }
+     ],
+     "points": [
+      [
+       80.2141,
+       -113.6073,
+       -253
+      ],
+      [
+       80.2141,
+       -115.2426,
+       -245.9167
+      ],
+      [
+       80.2141,
+       -116.8779,
+       -238.8333
+      ],
+      [
+       80.2141,
+       -118.5132,
+       -231.75
+      ],
+      [
+       80.2141,
+       -120.1486,
+       -224.6667
+      ],
+      [
+       80.2141,
+       -121.7839,
+       -217.5833
+      ],
+      [
+       80.2141,
+       -123.4192,
+       -210.5
+      ],
+      [
+       80.2141,
+       -125.0545,
+       -203.4167
+      ],
+      [
+       80.2141,
+       -126.6898,
+       -196.3333
+      ],
+      [
+       80.2141,
+       -128.3251,
+       -189.25
+      ],
+      [
+       80.2141,
+       -129.9605,
+       -182.1667
+      ],
+      [
+       80.2141,
+       -131.5958,
+       -175.0833
+      ],
+      [
+       80.2141,
+       -133.2311,
+       -168
+      ]
+     ]
+    },
+    {
+     "id": "pad_3",
+     "type": "slide",
+     "from": {
+      "joint": "j9"
+     },
+     "to": {
+      "joint": "j10"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       9
+      ],
+      [
+       1,
+       12
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       80.2141,
+       -133.2311,
+       -168
+      ],
+      [
+       80.2141,
+       -134.1546,
+       -162
+      ],
+      [
+       80.2141,
+       -134.27,
+       -156
+      ],
+      [
+       80.2141,
+       -134.27,
+       -150
+      ]
+     ]
+    },
+    {
+     "id": "surfaces",
+     "type": "slide",
+     "from": {
+      "joint": "j10"
+     },
+     "to": {
+      "joint": "j11"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "patches": [
+      {
+       "from": 0.1,
+       "to": 0.9,
+       "surface": "snow",
+       "lat": [
+        -12,
+        -7.2
+       ]
+      },
+      {
+       "from": 0.1,
+       "to": 0.9,
+       "surface": "flat",
+       "lat": [
+        -7.2,
+        -2.4
+       ]
+      },
+      {
+       "from": 0.1,
+       "to": 0.9,
+       "surface": "drift",
+       "lat": [
+        2.4,
+        7.2
+       ]
+      },
+      {
+       "from": 0.1,
+       "to": 0.9,
+       "surface": "sand",
+       "lat": [
+        7.2,
+        12
+       ]
+      }
+     ],
+     "points": [
+      [
+       80.2141,
+       -134.27,
+       -150
+      ],
+      [
+       80.2141,
+       -134.4429,
+       -143
+      ],
+      [
+       80.2141,
+       -134.9615,
+       -136
+      ],
+      [
+       80.2141,
+       -135.8223,
+       -129
+      ],
+      [
+       80.2141,
+       -136.81,
+       -122
+      ],
+      [
+       80.2141,
+       -137.7978,
+       -115
+      ],
+      [
+       80.2141,
+       -138.7856,
+       -108
+      ],
+      [
+       80.2141,
+       -139.7734,
+       -101
+      ],
+      [
+       80.2141,
+       -140.7612,
+       -94
+      ],
+      [
+       80.2141,
+       -141.749,
+       -87
+      ],
+      [
+       80.2141,
+       -142.7368,
+       -80
+      ]
+     ]
+    },
+    {
+     "id": "edge_wall_soft",
+     "type": "slide",
+     "from": {
+      "joint": "j11"
+     },
+     "to": {
+      "joint": "j12"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "soft",
+      "width": 4
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       80.2141,
+       -142.7368,
+       -80
+      ],
+      [
+       80.2141,
+       -143.7952,
+       -72.5
+      ],
+      [
+       80.2141,
+       -144.8535,
+       -65
+      ],
+      [
+       80.2141,
+       -145.9119,
+       -57.5
+      ],
+      [
+       80.2141,
+       -146.9702,
+       -50
+      ],
+      [
+       80.2141,
+       -148.0286,
+       -42.5
+      ],
+      [
+       80.2141,
+       -149.0869,
+       -35
+      ]
+     ]
+    },
+    {
+     "id": "edge_rail_drop",
+     "type": "slide",
+     "from": {
+      "joint": "j12"
+     },
+     "to": {
+      "joint": "j13"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       12
+      ],
+      [
+       1,
+       10
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "rail"
+     },
+     "edge_right": {
+      "type": "drop"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "open_edge": "right",
+     "points": [
+      [
+       80.2141,
+       -149.0869,
+       -35
+      ],
+      [
+       80.2141,
+       -150.1453,
+       -27.5
+      ],
+      [
+       80.2141,
+       -151.2036,
+       -20
+      ],
+      [
+       80.2141,
+       -152.262,
+       -12.5
+      ],
+      [
+       80.2141,
+       -153.3203,
+       -5
+      ],
+      [
+       80.2141,
+       -154.3787,
+       2.5
+      ],
+      [
+       80.2141,
+       -155.437,
+       10
+      ]
+     ]
+    },
+    {
+     "id": "grip_in",
+     "type": "slide",
+     "from": {
+      "joint": "j13"
+     },
+     "to": {
+      "joint": "j14"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       10
+      ],
+      [
+       1,
+       12
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       80.2141,
+       -155.437,
+       10
+      ],
+      [
+       80.2141,
+       -156.5228,
+       17
+      ],
+      [
+       80.2141,
+       -157.8046,
+       24
+      ],
+      [
+       80.2141,
+       -159.2803,
+       31
+      ],
+      [
+       80.2141,
+       -160.828,
+       38
+      ],
+      [
+       80.2141,
+       -162.3758,
+       45
+      ],
+      [
+       80.2141,
+       -163.9235,
+       52
+      ],
+      [
+       80.2141,
+       -165.4712,
+       59
+      ],
+      [
+       80.2141,
+       -166.82,
+       66
+      ],
+      [
+       80.2141,
+       -167.6325,
+       73
+      ],
+      [
+       80.2141,
+       -167.9034,
+       80
+      ]
+     ]
+    },
+    {
+     "id": "grip",
+     "type": "slide",
+     "from": {
+      "joint": "j14"
+     },
+     "to": {
+      "joint": "j15"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "patches": [
+      {
+       "from": 0.1,
+       "to": 0.9,
+       "surface": "snow",
+       "lat": [
+        -12,
+        -4
+       ]
+      },
+      {
+       "from": 0.1,
+       "to": 0.9,
+       "surface": "grip_10",
+       "lat": [
+        -4,
+        4
+       ]
+      },
+      {
+       "from": 0.1,
+       "to": 0.9,
+       "surface": "grip_16",
+       "lat": [
+        4,
+        12
+       ]
+      }
+     ],
+     "points": [
+      [
+       80.2141,
+       -167.9034,
+       80
+      ],
+      [
+       80.2141,
+       -167.9034,
+       87.5
+      ],
+      [
+       80.2141,
+       -167.9034,
+       95
+      ],
+      [
+       80.2141,
+       -167.9034,
+       102.5
+      ],
+      [
+       80.2141,
+       -167.9034,
+       110
+      ],
+      [
+       80.2141,
+       -167.9034,
+       117.5
+      ],
+      [
+       80.2141,
+       -167.9034,
+       125
+      ]
+     ]
+    },
+    {
+     "id": "bank_right",
+     "type": "slide",
+     "from": {
+      "joint": "j15"
+     },
+     "to": {
+      "joint": "j16"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "bank",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 4.5,
+       "curve": 2.6
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      }
+     },
+     "bank_side": "right",
+     "points": [
+      [
+       80.2141,
+       -167.9034,
+       125
+      ],
+      [
+       80.8234,
+       -168.0763,
+       131.9645
+      ],
+      [
+       82.6329,
+       -168.5949,
+       138.7174
+      ],
+      [
+       85.5874,
+       -169.4557,
+       145.0535
+      ],
+      [
+       89.5974,
+       -170.4434,
+       150.7803
+      ],
+      [
+       94.5408,
+       -171.4312,
+       155.7238
+      ],
+      [
+       100.2676,
+       -172.419,
+       159.7337
+      ],
+      [
+       106.6037,
+       -173.4068,
+       162.6883
+      ],
+      [
+       113.3566,
+       -174.3946,
+       164.4977
+      ],
+      [
+       120.3211,
+       -175.3824,
+       165.107
+      ],
+      [
+       127.2857,
+       -176.3702,
+       164.4977
+      ],
+      [
+       134.0386,
+       -177.358,
+       162.6883
+      ],
+      [
+       140.3747,
+       -178.3458,
+       159.7337
+      ],
+      [
+       146.1015,
+       -179.3336,
+       155.7238
+      ],
+      [
+       151.0449,
+       -180.3214,
+       150.7803
+      ],
+      [
+       155.0549,
+       -181.3092,
+       145.0535
+      ],
+      [
+       158.0094,
+       -182.297,
+       138.7174
+      ],
+      [
+       159.8189,
+       -183.2848,
+       131.9645
+      ],
+      [
+       160.4282,
+       -184.2726,
+       125
+      ]
+     ]
+    },
+    {
+     "id": "pad_4",
+     "type": "slide",
+     "from": {
+      "joint": "j16"
+     },
+     "to": {
+      "joint": "j17"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       160.4282,
+       -184.2726,
+       125
+      ],
+      [
+       160.4282,
+       -184.8371,
+       119
+      ],
+      [
+       160.4282,
+       -184.9076,
+       113
+      ],
+      [
+       160.4282,
+       -184.9076,
+       107
+      ]
+     ]
+    },
+    {
+     "id": "hills_gentle_in",
+     "type": "slide",
+     "from": {
+      "joint": "j17"
+     },
+     "to": {
+      "joint": "j18"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       160.4282,
+       -184.9076,
+       107
+      ],
+      [
+       160.4282,
+       -185.3405,
+       99.5
+      ],
+      [
+       160.4282,
+       -186.6391,
+       92
+      ],
+      [
+       160.4282,
+       -188.3706,
+       84.5
+      ],
+      [
+       160.4282,
+       -190.1021,
+       77
+      ]
+     ]
+    },
+    {
+     "id": "hills_gentle",
+     "type": "slide",
+     "from": {
+      "joint": "j18"
+     },
+     "to": {
+      "joint": "j19"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "soft",
+      "width": 4
+     },
+     "edge_right": {
+      "type": "soft",
+      "width": 4
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "waves": {
+      "count": 4,
+      "height": 1.2,
+      "grow": 0,
+      "broad": 0.1
+     },
+     "points": [
+      [
+       160.4282,
+       -190.1021,
+       77
+      ],
+      [
+       160.4282,
+       -191.7182,
+       70
+      ],
+      [
+       160.4282,
+       -193.3343,
+       63
+      ],
+      [
+       160.4282,
+       -194.9503,
+       56
+      ],
+      [
+       160.4282,
+       -196.5664,
+       49
+      ],
+      [
+       160.4282,
+       -198.1825,
+       42
+      ],
+      [
+       160.4282,
+       -199.7986,
+       35
+      ],
+      [
+       160.4282,
+       -201.4146,
+       28
+      ],
+      [
+       160.4282,
+       -203.0307,
+       21
+      ],
+      [
+       160.4282,
+       -204.6468,
+       14
+      ],
+      [
+       160.4282,
+       -206.2629,
+       7
+      ],
+      [
+       160.4282,
+       -207.879,
+       0
+      ],
+      [
+       160.4282,
+       -209.495,
+       -7
+      ]
+     ]
+    },
+    {
+     "id": "hills_gentle_out",
+     "type": "slide",
+     "from": {
+      "joint": "j19"
+     },
+     "to": {
+      "joint": "j20"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       160.4282,
+       -209.495,
+       -7
+      ],
+      [
+       160.4282,
+       -211.1111,
+       -14
+      ],
+      [
+       160.4282,
+       -212.7272,
+       -21
+      ],
+      [
+       160.4282,
+       -214.2624,
+       -28
+      ],
+      [
+       160.4282,
+       -215.2321,
+       -35
+      ],
+      [
+       160.4282,
+       -215.5553,
+       -42
+      ]
+     ]
+    },
+    {
+     "id": "hills_normal_in",
+     "type": "slide",
+     "from": {
+      "joint": "j20"
+     },
+     "to": {
+      "joint": "j21"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       160.4282,
+       -215.5553,
+       -42
+      ],
+      [
+       160.4282,
+       -215.9882,
+       -49.5
+      ],
+      [
+       160.4282,
+       -217.2868,
+       -57
+      ],
+      [
+       160.4282,
+       -219.0183,
+       -64.5
+      ],
+      [
+       160.4282,
+       -220.7498,
+       -72
+      ]
+     ]
+    },
+    {
+     "id": "hills_normal",
+     "type": "slide",
+     "from": {
+      "joint": "j21"
+     },
+     "to": {
+      "joint": "j22"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "soft",
+      "width": 4
+     },
+     "edge_right": {
+      "type": "soft",
+      "width": 4
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "waves": {
+      "count": 4,
+      "height": 2.1,
+      "grow": 0.05,
+      "broad": 0.1
+     },
+     "points": [
+      [
+       160.4282,
+       -220.7498,
+       -72
+      ],
+      [
+       160.4282,
+       -222.3481,
+       -78.9231
+      ],
+      [
+       160.4282,
+       -223.9464,
+       -85.8462
+      ],
+      [
+       160.4282,
+       -225.5448,
+       -92.7692
+      ],
+      [
+       160.4282,
+       -227.1431,
+       -99.6923
+      ],
+      [
+       160.4282,
+       -228.7414,
+       -106.6154
+      ],
+      [
+       160.4282,
+       -230.3397,
+       -113.5385
+      ],
+      [
+       160.4282,
+       -231.938,
+       -120.4615
+      ],
+      [
+       160.4282,
+       -233.5363,
+       -127.3846
+      ],
+      [
+       160.4282,
+       -235.1347,
+       -134.3077
+      ],
+      [
+       160.4282,
+       -236.733,
+       -141.2308
+      ],
+      [
+       160.4282,
+       -238.3313,
+       -148.1538
+      ],
+      [
+       160.4282,
+       -239.9296,
+       -155.0769
+      ],
+      [
+       160.4282,
+       -241.5279,
+       -162
+      ]
+     ]
+    },
+    {
+     "id": "hills_normal_out",
+     "type": "slide",
+     "from": {
+      "joint": "j22"
+     },
+     "to": {
+      "joint": "j23"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       160.4282,
+       -241.5279,
+       -162
+      ],
+      [
+       160.4282,
+       -243.144,
+       -169
+      ],
+      [
+       160.4282,
+       -244.7601,
+       -176
+      ],
+      [
+       160.4282,
+       -246.2953,
+       -183
+      ],
+      [
+       160.4282,
+       -247.265,
+       -190
+      ],
+      [
+       160.4282,
+       -247.5882,
+       -197
+      ]
+     ]
+    },
+    {
+     "id": "hills_tall_in",
+     "type": "slide",
+     "from": {
+      "joint": "j23"
+     },
+     "to": {
+      "joint": "j24"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       160.4282,
+       -247.5882,
+       -197
+      ],
+      [
+       160.4282,
+       -248.0211,
+       -204.5
+      ],
+      [
+       160.4282,
+       -249.3197,
+       -212
+      ],
+      [
+       160.4282,
+       -251.0512,
+       -219.5
+      ],
+      [
+       160.4282,
+       -252.7827,
+       -227
+      ]
+     ]
+    },
+    {
+     "id": "hills_tall",
+     "type": "slide",
+     "from": {
+      "joint": "j24"
+     },
+     "to": {
+      "joint": "j25"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "soft",
+      "width": 4
+     },
+     "edge_right": {
+      "type": "soft",
+      "width": 4
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "waves": {
+      "count": 4,
+      "height": 3,
+      "grow": 0,
+      "broad": 0.1
+     },
+     "points": [
+      [
+       160.4282,
+       -252.7827,
+       -227
+      ],
+      [
+       160.4282,
+       -254.3834,
+       -233.9333
+      ],
+      [
+       160.4282,
+       -255.9841,
+       -240.8667
+      ],
+      [
+       160.4282,
+       -257.5848,
+       -247.8
+      ],
+      [
+       160.4282,
+       -259.1854,
+       -254.7333
+      ],
+      [
+       160.4282,
+       -260.7861,
+       -261.6667
+      ],
+      [
+       160.4282,
+       -262.3868,
+       -268.6
+      ],
+      [
+       160.4282,
+       -263.9875,
+       -275.5333
+      ],
+      [
+       160.4282,
+       -265.5882,
+       -282.4667
+      ],
+      [
+       160.4282,
+       -267.1889,
+       -289.4
+      ],
+      [
+       160.4282,
+       -268.7896,
+       -296.3333
+      ],
+      [
+       160.4282,
+       -270.3902,
+       -303.2667
+      ],
+      [
+       160.4282,
+       -271.9909,
+       -310.2
+      ],
+      [
+       160.4282,
+       -273.5916,
+       -317.1333
+      ],
+      [
+       160.4282,
+       -275.1923,
+       -324.0667
+      ],
+      [
+       160.4282,
+       -276.793,
+       -331
+      ]
+     ]
+    },
+    {
+     "id": "hills_tall_out",
+     "type": "slide",
+     "from": {
+      "joint": "j25"
+     },
+     "to": {
+      "joint": "j26"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       160.4282,
+       -276.793,
+       -331
+      ],
+      [
+       160.4282,
+       -278.4091,
+       -338
+      ],
+      [
+       160.4282,
+       -280.0252,
+       -345
+      ],
+      [
+       160.4282,
+       -281.5604,
+       -352
+      ],
+      [
+       160.4282,
+       -282.5301,
+       -359
+      ],
+      [
+       160.4282,
+       -282.8533,
+       -366
+      ]
+     ]
+    },
+    {
+     "id": "hills_curved_in",
+     "type": "slide",
+     "from": {
+      "joint": "j26"
+     },
+     "to": {
+      "joint": "j27"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       160.4282,
+       -282.8533,
+       -366
+      ],
+      [
+       160.4282,
+       -283.2862,
+       -373.5
+      ],
+      [
+       160.4282,
+       -284.5848,
+       -381
+      ],
+      [
+       160.4282,
+       -286.3163,
+       -388.5
+      ],
+      [
+       160.4282,
+       -288.0478,
+       -396
+      ]
+     ]
+    },
+    {
+     "id": "hills_curved",
+     "type": "slide",
+     "from": {
+      "joint": "j27"
+     },
+     "to": {
+      "joint": "j28"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "soft",
+      "width": 4
+     },
+     "edge_right": {
+      "type": "soft",
+      "width": 4
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "waves": {
+      "count": 4,
+      "height": 2.1,
+      "grow": 0,
+      "broad": 0.1
+     },
+     "points": [
+      [
+       160.4282,
+       -288.0478,
+       -396
+      ],
+      [
+       160.5618,
+       -289.6969,
+       -403.1412
+      ],
+      [
+       160.9622,
+       -291.3459,
+       -410.2724
+      ],
+      [
+       161.6291,
+       -292.995,
+       -417.3836
+      ],
+      [
+       162.5614,
+       -294.644,
+       -424.465
+      ],
+      [
+       163.7578,
+       -296.2931,
+       -431.5065
+      ],
+      [
+       165.2166,
+       -297.9422,
+       -438.4984
+      ],
+      [
+       166.9359,
+       -299.5912,
+       -445.4308
+      ],
+      [
+       168.9132,
+       -301.2403,
+       -452.2941
+      ],
+      [
+       171.1457,
+       -302.8893,
+       -459.0787
+      ],
+      [
+       173.6303,
+       -304.5384,
+       -465.775
+      ],
+      [
+       176.3636,
+       -306.1874,
+       -472.3738
+      ],
+      [
+       179.3418,
+       -307.8365,
+       -478.8657
+      ],
+      [
+       182.5605,
+       -309.4856,
+       -485.2417
+      ],
+      [
+       186.0155,
+       -311.1346,
+       -491.493
+      ]
+     ]
+    },
+    {
+     "id": "hills_curved_out",
+     "type": "slide",
+     "from": {
+      "joint": "j28"
+     },
+     "to": {
+      "joint": "j29"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       186.0155,
+       -311.1346,
+       -491.493
+      ],
+      [
+       189.5155,
+       -312.7507,
+       -497.5552
+      ],
+      [
+       193.0155,
+       -314.3668,
+       -503.6174
+      ],
+      [
+       196.5155,
+       -315.902,
+       -509.6795
+      ],
+      [
+       200.0155,
+       -316.8717,
+       -515.7417
+      ],
+      [
+       203.5155,
+       -317.1949,
+       -521.8039
+      ]
+     ]
+    },
+    {
+     "id": "pad_5",
+     "type": "slide",
+     "from": {
+      "joint": "j29"
+     },
+     "to": {
+      "joint": "j30"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       203.5155,
+       -317.1949,
+       -521.8039
+      ],
+      [
+       206.5155,
+       -317.1949,
+       -527.0001
+      ],
+      [
+       209.5155,
+       -317.1949,
+       -532.1962
+      ],
+      [
+       212.5155,
+       -317.1949,
+       -537.3924
+      ]
+     ]
+    },
+    {
+     "id": "turn_gentle",
+     "type": "slide",
+     "from": {
+      "joint": "j30"
+     },
+     "to": {
+      "joint": "j31"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       212.5155,
+       -317.1949,
+       -537.3924
+      ],
+      [
+       216.3599,
+       -317.4777,
+       -543.2375
+      ],
+      [
+       220.8569,
+       -318.3262,
+       -548.5968
+      ],
+      [
+       225.9456,
+       -319.7345,
+       -553.3978
+      ],
+      [
+       231.5573,
+       -321.3505,
+       -557.5755
+      ],
+      [
+       237.6161,
+       -322.9666,
+       -561.0736
+      ],
+      [
+       244.04,
+       -324.5827,
+       -563.8446
+      ],
+      [
+       250.7421,
+       -326.1988,
+       -565.851
+      ],
+      [
+       257.6319,
+       -327.8148,
+       -567.0659
+      ],
+      [
+       264.6161,
+       -329.4309,
+       -567.4727
+      ]
+     ]
+    },
+    {
+     "id": "turn_between",
+     "type": "slide",
+     "from": {
+      "joint": "j31"
+     },
+     "to": {
+      "joint": "j32"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       264.6161,
+       -329.4309,
+       -567.4727
+      ],
+      [
+       271.2828,
+       -330.97,
+       -567.4727
+      ],
+      [
+       277.9494,
+       -332.5091,
+       -567.4727
+      ],
+      [
+       284.6161,
+       -334.0483,
+       -567.4727
+      ]
+     ]
+    },
+    {
+     "id": "turn_tight",
+     "type": "slide",
+     "from": {
+      "joint": "j32"
+     },
+     "to": {
+      "joint": "j33"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       284.6161,
+       -334.0483,
+       -567.4727
+      ],
+      [
+       291.5364,
+       -335.6644,
+       -566.5616
+      ],
+      [
+       297.9851,
+       -337.2805,
+       -563.8905
+      ],
+      [
+       303.5227,
+       -338.8965,
+       -559.6413
+      ],
+      [
+       307.7719,
+       -340.5126,
+       -554.1037
+      ],
+      [
+       310.4431,
+       -342.1287,
+       -547.655
+      ],
+      [
+       311.3541,
+       -343.7448,
+       -540.7347
+      ]
+     ]
+    },
+    {
+     "id": "fast_in",
+     "type": "slide",
+     "from": {
+      "joint": "j33"
+     },
+     "to": {
+      "joint": "j34"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       311.3541,
+       -343.7448,
+       -540.7347
+      ],
+      [
+       311.3541,
+       -345.6011,
+       -533.2347
+      ],
+      [
+       311.3541,
+       -347.707,
+       -525.7347
+      ],
+      [
+       311.3541,
+       -350.0624,
+       -518.2347
+      ],
+      [
+       311.3541,
+       -352.6674,
+       -510.7347
+      ]
+     ]
+    },
+    {
+     "id": "fast",
+     "type": "slide",
+     "from": {
+      "joint": "j34"
+     },
+     "to": {
+      "joint": "j35"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       311.3541,
+       -352.6674,
+       -510.7347
+      ],
+      [
+       311.3541,
+       -355.2366,
+       -503.6759
+      ],
+      [
+       311.3541,
+       -357.8058,
+       -496.6171
+      ],
+      [
+       311.3541,
+       -360.375,
+       -489.5582
+      ],
+      [
+       311.3541,
+       -362.9442,
+       -482.4994
+      ],
+      [
+       311.3541,
+       -365.5134,
+       -475.4406
+      ],
+      [
+       311.3541,
+       -368.0826,
+       -468.3818
+      ],
+      [
+       311.3541,
+       -370.6518,
+       -461.3229
+      ],
+      [
+       311.3541,
+       -373.221,
+       -454.2641
+      ],
+      [
+       311.3541,
+       -375.7902,
+       -447.2053
+      ],
+      [
+       311.3541,
+       -378.3594,
+       -440.1465
+      ],
+      [
+       311.3541,
+       -380.9286,
+       -433.0876
+      ],
+      [
+       311.3541,
+       -383.4978,
+       -426.0288
+      ],
+      [
+       311.3541,
+       -386.067,
+       -418.97
+      ],
+      [
+       311.3541,
+       -388.6362,
+       -411.9112
+      ],
+      [
+       311.3541,
+       -391.2054,
+       -404.8523
+      ],
+      [
+       311.3541,
+       -393.7746,
+       -397.7935
+      ],
+      [
+       311.3541,
+       -396.3438,
+       -390.7347
+      ],
+      [
+       311.3541,
+       -398.913,
+       -383.6759
+      ],
+      [
+       311.3541,
+       -401.4822,
+       -376.6171
+      ],
+      [
+       311.3541,
+       -404.0514,
+       -369.5582
+      ],
+      [
+       311.3541,
+       -406.6206,
+       -362.4994
+      ],
+      [
+       311.3541,
+       -409.1898,
+       -355.4406
+      ],
+      [
+       311.3541,
+       -411.759,
+       -348.3818
+      ],
+      [
+       311.3541,
+       -414.3282,
+       -341.3229
+      ],
+      [
+       311.3541,
+       -416.8974,
+       -334.2641
+      ],
+      [
+       311.3541,
+       -419.4666,
+       -327.2053
+      ],
+      [
+       311.3541,
+       -422.0358,
+       -320.1465
+      ],
+      [
+       311.3541,
+       -424.605,
+       -313.0876
+      ],
+      [
+       311.3541,
+       -427.1742,
+       -306.0288
+      ],
+      [
+       311.3541,
+       -429.7434,
+       -298.97
+      ],
+      [
+       311.3541,
+       -432.3127,
+       -291.9112
+      ],
+      [
+       311.3541,
+       -434.8819,
+       -284.8523
+      ],
+      [
+       311.3541,
+       -437.4511,
+       -277.7935
+      ],
+      [
+       311.3541,
+       -440.0203,
+       -270.7347
+      ]
+     ]
+    },
+    {
+     "id": "fast_out",
+     "type": "slide",
+     "from": {
+      "joint": "j35"
+     },
+     "to": {
+      "joint": "j36"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       311.3541,
+       -440.0203,
+       -270.7347
+      ],
+      [
+       311.3541,
+       -442.2989,
+       -264.068
+      ],
+      [
+       311.3541,
+       -444.2817,
+       -257.4014
+      ],
+      [
+       311.3541,
+       -445.9687,
+       -250.7347
+      ],
+      [
+       311.3541,
+       -447.5078,
+       -244.068
+      ],
+      [
+       311.3541,
+       -449.0469,
+       -237.4014
+      ],
+      [
+       311.3541,
+       -450.586,
+       -230.7347
+      ],
+      [
+       311.3541,
+       -452.1252,
+       -224.068
+      ],
+      [
+       311.3541,
+       -453.6643,
+       -217.4014
+      ],
+      [
+       311.3541,
+       -455.2034,
+       -210.7347
+      ]
+     ]
+    },
+    {
+     "id": "bank_gentle_r",
+     "type": "slide",
+     "from": {
+      "joint": "j36"
+     },
+     "to": {
+      "joint": "j37"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "bank",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 3.5,
+       "curve": 2.6
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      }
+     },
+     "bank_side": "left",
+     "points": [
+      [
+       311.3541,
+       -455.2034,
+       -210.7347
+      ],
+      [
+       310.9473,
+       -456.8195,
+       -203.7505
+      ],
+      [
+       309.7325,
+       -458.4356,
+       -196.8607
+      ],
+      [
+       307.726,
+       -460.0516,
+       -190.1586
+      ],
+      [
+       304.955,
+       -461.6677,
+       -183.7347
+      ],
+      [
+       301.457,
+       -463.2838,
+       -177.6759
+      ],
+      [
+       297.2792,
+       -464.8999,
+       -172.0642
+      ],
+      [
+       292.4782,
+       -466.5159,
+       -166.9755
+      ],
+      [
+       287.1189,
+       -468.132,
+       -162.4785
+      ],
+      [
+       281.2738,
+       -469.7481,
+       -158.6341
+      ]
+     ]
+    },
+    {
+     "id": "bank_gentle_l",
+     "type": "slide",
+     "from": {
+      "joint": "j37"
+     },
+     "to": {
+      "joint": "j38"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "bank",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 3.5,
+       "curve": 2.6
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      }
+     },
+     "bank_side": "right",
+     "points": [
+      [
+       281.2738,
+       -469.7481,
+       -158.6341
+      ],
+      [
+       275.4287,
+       -471.3642,
+       -154.7897
+      ],
+      [
+       270.0694,
+       -472.9803,
+       -150.2927
+      ],
+      [
+       265.2684,
+       -474.5963,
+       -145.204
+      ],
+      [
+       261.0907,
+       -476.2124,
+       -139.5923
+      ],
+      [
+       257.5926,
+       -477.8285,
+       -133.5335
+      ],
+      [
+       254.8216,
+       -479.4446,
+       -127.1096
+      ],
+      [
+       252.8152,
+       -481.0606,
+       -120.4075
+      ],
+      [
+       251.6003,
+       -482.6767,
+       -113.5177
+      ],
+      [
+       251.1935,
+       -484.2928,
+       -106.5335
+      ]
+     ]
+    },
+    {
+     "id": "bank_tight_r",
+     "type": "slide",
+     "from": {
+      "joint": "j38"
+     },
+     "to": {
+      "joint": "j39"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "bank",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 3.5,
+       "curve": 2.6
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      }
+     },
+     "bank_side": "left",
+     "points": [
+      [
+       251.1935,
+       -484.2928,
+       -106.5335
+      ],
+      [
+       250.239,
+       -485.9858,
+       -99.2836
+      ],
+      [
+       247.4407,
+       -487.6789,
+       -92.5279
+      ],
+      [
+       242.9892,
+       -489.3719,
+       -86.7265
+      ],
+      [
+       237.1879,
+       -491.0649,
+       -82.275
+      ],
+      [
+       230.4321,
+       -492.758,
+       -79.4767
+      ],
+      [
+       223.1822,
+       -494.451,
+       -78.5222
+      ]
+     ]
+    },
+    {
+     "id": "bank_between",
+     "type": "slide",
+     "from": {
+      "joint": "j39"
+     },
+     "to": {
+      "joint": "j40"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       223.1822,
+       -494.451,
+       -78.5222
+      ],
+      [
+       217.8489,
+       -495.6823,
+       -78.5222
+      ],
+      [
+       212.5155,
+       -496.9136,
+       -78.5222
+      ],
+      [
+       207.1822,
+       -498.1449,
+       -78.5222
+      ]
+     ]
+    },
+    {
+     "id": "bank_tight_l",
+     "type": "slide",
+     "from": {
+      "joint": "j40"
+     },
+     "to": {
+      "joint": "j41"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "bank",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 3.5,
+       "curve": 2.6
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      }
+     },
+     "bank_side": "right",
+     "points": [
+      [
+       207.1822,
+       -498.1449,
+       -78.5222
+      ],
+      [
+       199.9323,
+       -499.8379,
+       -77.5677
+      ],
+      [
+       193.1766,
+       -501.531,
+       -74.7694
+      ],
+      [
+       187.3752,
+       -503.224,
+       -70.3179
+      ],
+      [
+       182.9237,
+       -504.917,
+       -64.5166
+      ],
+      [
+       180.1254,
+       -506.6101,
+       -57.7608
+      ],
+      [
+       179.1709,
+       -508.3031,
+       -50.5109
+      ]
+     ]
+    },
+    {
+     "id": "pad_6",
+     "type": "slide",
+     "from": {
+      "joint": "j41"
+     },
+     "to": {
+      "joint": "j42"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       12
+      ],
+      [
+       1,
+       15
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       179.1709,
+       -508.3031,
+       -50.5109
+      ],
+      [
+       179.1709,
+       -509.2266,
+       -44.5109
+      ],
+      [
+       179.1709,
+       -509.342,
+       -38.5109
+      ],
+      [
+       179.1709,
+       -509.342,
+       -32.5109
+      ]
+     ]
+    },
+    {
+     "id": "walk",
+     "type": "walk",
+     "from": {
+      "joint": "j42"
+     },
+     "to": {
+      "joint": "j43"
+     },
+     "surface": "snow",
+     "half_width": 15,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "obstacles": [
+      {
+       "kind": "gap",
+       "at": 0.35,
+       "length": 1.3,
+       "depth": 0.6,
+       "lat": [
+        -15,
+        8
+       ],
+       "safe": {
+        "lat": [
+         8,
+         15
+        ],
+        "how": "solid bridge"
+       }
+      },
+      {
+       "kind": "step",
+       "at": 0.7,
+       "height": 0.5,
+       "lat": [
+        -9,
+        15
+       ],
+       "safe": {
+        "lat": [
+         -15,
+         -9
+        ],
+        "how": "ramp up, 3 m long"
+       }
+      }
+     ],
+     "points": [
+      [
+       179.1709,
+       -509.342,
+       -32.5109
+      ],
+      [
+       179.1709,
+       -509.342,
+       -25.8442
+      ],
+      [
+       179.1709,
+       -509.342,
+       -19.1776
+      ],
+      [
+       179.1709,
+       -509.342,
+       -12.5109
+      ],
+      [
+       179.1709,
+       -509.342,
+       -5.8442
+      ],
+      [
+       179.1709,
+       -509.342,
+       0.8224
+      ],
+      [
+       179.1709,
+       -509.342,
+       7.4891
+      ],
+      [
+       179.1709,
+       -509.342,
+       14.1558
+      ],
+      [
+       179.1709,
+       -509.342,
+       20.8224
+      ],
+      [
+       179.1709,
+       -509.342,
+       27.4891
+      ]
+     ]
+    },
+    {
+     "id": "climbs",
+     "type": "walk",
+     "from": {
+      "joint": "j43"
+     },
+     "to": {
+      "joint": "j44"
+     },
+     "surface": "snow",
+     "half_width": 15,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "soft",
+      "width": 4
+     },
+     "edge_right": {
+      "type": "soft",
+      "width": 4
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "relief": [
+      {
+       "kind": "mound",
+       "at": 0.5,
+       "lat": -9.5,
+       "length": 17,
+       "width": 9,
+       "height": 0.8
+      },
+      {
+       "kind": "mound",
+       "at": 0.5,
+       "lat": 0,
+       "length": 17,
+       "width": 9,
+       "height": 1.2
+      },
+      {
+       "kind": "mound",
+       "at": 0.5,
+       "lat": 9.5,
+       "length": 17,
+       "width": 9,
+       "height": 1.7
+      }
+     ],
+     "points": [
+      [
+       179.1709,
+       -509.342,
+       27.4891
+      ],
+      [
+       179.1709,
+       -509.342,
+       34.632
+      ],
+      [
+       179.1709,
+       -509.342,
+       41.7748
+      ],
+      [
+       179.1709,
+       -509.342,
+       48.9177
+      ],
+      [
+       179.1709,
+       -509.342,
+       56.0605
+      ],
+      [
+       179.1709,
+       -509.342,
+       63.2034
+      ],
+      [
+       179.1709,
+       -509.342,
+       70.3462
+      ],
+      [
+       179.1709,
+       -509.342,
+       77.4891
+      ]
+     ]
+    },
+    {
+     "id": "rolling",
+     "type": "slide",
+     "from": {
+      "joint": "j44"
+     },
+     "to": {
+      "joint": "j45"
+     },
+     "surface": "slide",
+     "half_width": 15,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "soft",
+      "width": 4
+     },
+     "edge_right": {
+      "type": "soft",
+      "width": 4
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "slope",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 2,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "relief": [
+      {
+       "kind": "mound",
+       "at": 0.3,
+       "lat": -5,
+       "length": 16,
+       "width": 14,
+       "height": 0.6
+      },
+      {
+       "kind": "dip",
+       "at": 0.55,
+       "lat": 5,
+       "length": 16,
+       "width": 14,
+       "height": -0.6
+      },
+      {
+       "kind": "roll",
+       "at": 0.8,
+       "lat": 0,
+       "length": 16,
+       "width": 28,
+       "height": 0.4
+      }
+     ],
+     "points": [
+      [
+       179.1709,
+       -509.342,
+       77.4891
+      ],
+      [
+       179.1709,
+       -509.5985,
+       84.1558
+      ],
+      [
+       179.1709,
+       -510.3681,
+       90.8224
+      ],
+      [
+       179.1709,
+       -511.6507,
+       97.4891
+      ],
+      [
+       179.1709,
+       -513.1898,
+       104.1558
+      ],
+      [
+       179.1709,
+       -514.7289,
+       110.8224
+      ],
+      [
+       179.1709,
+       -516.268,
+       117.4891
+      ],
+      [
+       179.1709,
+       -517.8072,
+       124.1558
+      ],
+      [
+       179.1709,
+       -519.3463,
+       130.8224
+      ],
+      [
+       179.1709,
+       -520.8854,
+       137.4891
+      ]
+     ]
+    },
+    {
+     "id": "pad_7",
+     "type": "slide",
+     "from": {
+      "joint": "j45"
+     },
+     "to": {
+      "joint": "j46"
+     },
+     "surface": "slide",
+     "half_width": 15,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       179.1709,
+       -520.8854,
+       137.4891
+      ],
+      [
+       179.1709,
+       -521.8089,
+       143.4891
+      ],
+      [
+       179.1709,
+       -521.9243,
+       149.4891
+      ],
+      [
+       179.1709,
+       -521.9243,
+       155.4891
+      ]
+     ]
+    },
+    {
+     "id": "field",
+     "type": "slide",
+     "from": {
+      "joint": "j46"
+     },
+     "to": {
+      "joint": "j47"
+     },
+     "surface": "slide",
+     "half_width": 15,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "soft",
+      "width": 4
+     },
+     "edge_right": {
+      "type": "soft",
+      "width": 4
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "obstacles": [
+      {
+       "kind": "rock",
+       "at": 0.25,
+       "lat": -9,
+       "radius": 1.3,
+       "height": 1.8
+      },
+      {
+       "kind": "rock",
+       "at": 0.25,
+       "lat": -0.4,
+       "radius": 1.3,
+       "height": 1.8
+      },
+      {
+       "kind": "rock",
+       "at": 0.25,
+       "lat": 8.2,
+       "radius": 1.3,
+       "height": 1.8
+      },
+      {
+       "kind": "tree",
+       "at": 0.45,
+       "lat": -9.5,
+       "radius": 0.7,
+       "height": 6
+      },
+      {
+       "kind": "tree",
+       "at": 0.45,
+       "lat": -3.6,
+       "radius": 0.7,
+       "height": 6
+      },
+      {
+       "kind": "tree",
+       "at": 0.45,
+       "lat": 2.3,
+       "radius": 0.7,
+       "height": 6
+      },
+      {
+       "kind": "tree",
+       "at": 0.45,
+       "lat": 8.2,
+       "radius": 0.7,
+       "height": 6
+      },
+      {
+       "kind": "post",
+       "at": 0.65,
+       "lat": -8,
+       "radius": 0.35,
+       "height": 3
+      },
+      {
+       "kind": "post",
+       "at": 0.65,
+       "lat": -4.3,
+       "radius": 0.35,
+       "height": 3
+      },
+      {
+       "kind": "post",
+       "at": 0.65,
+       "lat": -0.6,
+       "radius": 0.35,
+       "height": 3
+      },
+      {
+       "kind": "post",
+       "at": 0.65,
+       "lat": 3.1,
+       "radius": 0.35,
+       "height": 3
+      },
+      {
+       "kind": "post",
+       "at": 0.65,
+       "lat": 6.8,
+       "radius": 0.35,
+       "height": 3
+      },
+      {
+       "kind": "rock",
+       "at": 0.82,
+       "lat": -6.5,
+       "radius": 1,
+       "height": 1.8
+      },
+      {
+       "kind": "rock",
+       "at": 0.82,
+       "lat": -2.5,
+       "radius": 1,
+       "height": 1.8
+      },
+      {
+       "kind": "rock",
+       "at": 0.82,
+       "lat": 1.5,
+       "radius": 1,
+       "height": 1.8
+      },
+      {
+       "kind": "rock",
+       "at": 0.82,
+       "lat": 6.5,
+       "radius": 1,
+       "height": 1.8
+      }
+     ],
+     "points": [
+      [
+       179.1709,
+       -521.9243,
+       155.4891
+      ],
+      [
+       179.1709,
+       -522.1971,
+       162.3641
+      ],
+      [
+       179.1709,
+       -523.0155,
+       169.2391
+      ],
+      [
+       179.1709,
+       -524.3773,
+       176.1141
+      ],
+      [
+       179.1709,
+       -525.9645,
+       182.9891
+      ],
+      [
+       179.1709,
+       -527.5517,
+       189.8641
+      ],
+      [
+       179.1709,
+       -529.1389,
+       196.7391
+      ],
+      [
+       179.1709,
+       -530.7261,
+       203.6141
+      ],
+      [
+       179.1709,
+       -532.3134,
+       210.4891
+      ],
+      [
+       179.1709,
+       -533.9006,
+       217.3641
+      ],
+      [
+       179.1709,
+       -535.4878,
+       224.2391
+      ],
+      [
+       179.1709,
+       -537.075,
+       231.1141
+      ],
+      [
+       179.1709,
+       -538.6622,
+       237.9891
+      ],
+      [
+       179.1709,
+       -540.2495,
+       244.8641
+      ],
+      [
+       179.1709,
+       -541.8367,
+       251.7391
+      ],
+      [
+       179.1709,
+       -543.4239,
+       258.6141
+      ],
+      [
+       179.1709,
+       -545.0111,
+       265.4891
+      ]
+     ]
+    },
+    {
+     "id": "to_lift_1",
+     "type": "slide",
+     "from": {
+      "joint": "j47"
+     },
+     "to": {
+      "joint": "j48"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       15
+      ],
+      [
+       1,
+       9
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       179.1709,
+       -545.0111,
+       265.4891
+      ],
+      [
+       179.1709,
+       -546.5743,
+       272.9891
+      ],
+      [
+       179.1709,
+       -547.801,
+       280.4891
+      ],
+      [
+       179.1709,
+       -548.5947,
+       287.9891
+      ],
+      [
+       179.1709,
+       -548.8593,
+       295.4891
+      ]
+     ]
+    },
+    {
+     "id": "lift_1",
+     "type": "launch",
+     "from": {
+      "joint": "j48"
+     },
+     "to": {
+      "joint": "U1"
+     },
+     "launch": {
+      "how": "big catapult",
+      "time": 4.85
+     },
+     "checkpoints": [
+      0,
+      1
+     ]
+    },
+    {
+     "id": "land_lift_1",
+     "type": "slide",
+     "from": {
+      "joint": "U1"
+     },
+     "to": {
+      "joint": "j49"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       11
+      ],
+      [
+       1,
+       12
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       179.1709,
+       -398.8593,
+       445.4891
+      ],
+      [
+       179.1709,
+       -400.4416,
+       452.1558
+      ],
+      [
+       179.1709,
+       -401.8639,
+       458.8224
+      ],
+      [
+       179.1709,
+       -403.1265,
+       465.4891
+      ],
+      [
+       179.1709,
+       -404.3091,
+       472.1558
+      ],
+      [
+       179.1709,
+       -405.4917,
+       478.8224
+      ],
+      [
+       179.1709,
+       -406.6743,
+       485.4891
+      ],
+      [
+       179.1709,
+       -407.8166,
+       492.1558
+      ],
+      [
+       179.1709,
+       -408.8782,
+       498.8224
+      ],
+      [
+       179.1709,
+       -409.8593,
+       505.4891
+      ]
+     ]
+    },
+    {
+     "id": "u_turn_1",
+     "type": "slide",
+     "from": {
+      "joint": "j49"
+     },
+     "to": {
+      "joint": "j50"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       179.1709,
+       -409.8593,
+       505.4891
+      ],
+      [
+       179.7802,
+       -410.8471,
+       512.4536
+      ],
+      [
+       181.5897,
+       -411.8349,
+       519.2065
+      ],
+      [
+       184.5442,
+       -412.8227,
+       525.5426
+      ],
+      [
+       188.5542,
+       -413.8105,
+       531.2694
+      ],
+      [
+       193.4976,
+       -414.7983,
+       536.2129
+      ],
+      [
+       199.2244,
+       -415.7861,
+       540.2228
+      ],
+      [
+       205.5605,
+       -416.7739,
+       543.1774
+      ],
+      [
+       212.3134,
+       -417.7617,
+       544.9868
+      ],
+      [
+       219.2779,
+       -418.7495,
+       545.5961
+      ],
+      [
+       226.2425,
+       -419.7373,
+       544.9868
+      ],
+      [
+       232.9954,
+       -420.7251,
+       543.1774
+      ],
+      [
+       239.3315,
+       -421.7128,
+       540.2228
+      ],
+      [
+       245.0583,
+       -422.7006,
+       536.2129
+      ],
+      [
+       250.0017,
+       -423.6884,
+       531.2694
+      ],
+      [
+       254.0117,
+       -424.6762,
+       525.5426
+      ],
+      [
+       256.9662,
+       -425.664,
+       519.2065
+      ],
+      [
+       258.7757,
+       -426.6518,
+       512.4536
+      ],
+      [
+       259.385,
+       -427.6396,
+       505.4891
+      ]
+     ]
+    },
+    {
+     "id": "pad_10",
+     "type": "slide",
+     "from": {
+      "joint": "j50"
+     },
+     "to": {
+      "joint": "j51"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       259.385,
+       -427.6396,
+       505.4891
+      ],
+      [
+       259.385,
+       -428.2041,
+       499.4891
+      ],
+      [
+       259.385,
+       -428.2746,
+       493.4891
+      ],
+      [
+       259.385,
+       -428.2746,
+       487.4891
+      ]
+     ]
+    },
+    {
+     "id": "items",
+     "type": "slide",
+     "from": {
+      "joint": "j51"
+     },
+     "to": {
+      "joint": "j52"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "bubbles": [
+      {
+       "set": "mackerel",
+       "at": 0.1,
+       "lat": -9
+      },
+      {
+       "set": "sardines",
+       "at": 0.1,
+       "lat": -6
+      },
+      {
+       "set": "squid",
+       "at": 0.1,
+       "lat": -3
+      },
+      {
+       "set": "snowball",
+       "at": 0.1,
+       "lat": 0
+      },
+      {
+       "set": "pufferfish",
+       "at": 0.1,
+       "lat": 3
+      },
+      {
+       "set": "shrimp",
+       "at": 0.1,
+       "lat": 6
+      },
+      {
+       "set": "ice_crystal",
+       "at": 0.1,
+       "lat": 9
+      },
+      {
+       "row": "row_1",
+       "at": 0.22,
+       "lats": [
+        -7.5,
+        -2.5,
+        2.5,
+        7.5
+       ],
+       "strong_lats": [
+        -7.5,
+        7.5
+       ]
+      },
+      {
+       "row": "row_2",
+       "at": 0.42,
+       "lats": [
+        -7.5,
+        -2.5,
+        2.5,
+        7.5
+       ],
+       "strong_lats": [
+        -7.5,
+        7.5
+       ]
+      }
+     ],
+     "pads": [
+      {
+       "at": 0.32,
+       "lat": 0
+      },
+      {
+       "at": 0.5,
+       "lat": -5
+      },
+      {
+       "at": 0.5,
+       "lat": 5
+      }
+     ],
+     "points": [
+      [
+       259.385,
+       -428.2746,
+       487.4891
+      ],
+      [
+       259.385,
+       -428.5622,
+       480.4303
+      ],
+      [
+       259.385,
+       -429.4249,
+       473.3715
+      ],
+      [
+       259.385,
+       -430.8549,
+       466.3126
+      ],
+      [
+       259.385,
+       -432.4845,
+       459.2538
+      ],
+      [
+       259.385,
+       -434.1142,
+       452.195
+      ],
+      [
+       259.385,
+       -435.7439,
+       445.1362
+      ],
+      [
+       259.385,
+       -437.3735,
+       438.0773
+      ],
+      [
+       259.385,
+       -439.0032,
+       431.0185
+      ],
+      [
+       259.385,
+       -440.6328,
+       423.9597
+      ],
+      [
+       259.385,
+       -442.2625,
+       416.9009
+      ],
+      [
+       259.385,
+       -443.8922,
+       409.842
+      ],
+      [
+       259.385,
+       -445.5218,
+       402.7832
+      ],
+      [
+       259.385,
+       -447.1515,
+       395.7244
+      ],
+      [
+       259.385,
+       -448.7811,
+       388.6656
+      ],
+      [
+       259.385,
+       -450.4108,
+       381.6067
+      ],
+      [
+       259.385,
+       -452.0404,
+       374.5479
+      ],
+      [
+       259.385,
+       -453.6701,
+       367.4891
+      ],
+      [
+       259.385,
+       -455.2998,
+       360.4303
+      ],
+      [
+       259.385,
+       -456.9294,
+       353.3715
+      ],
+      [
+       259.385,
+       -458.5591,
+       346.3126
+      ],
+      [
+       259.385,
+       -460.1887,
+       339.2538
+      ],
+      [
+       259.385,
+       -461.8184,
+       332.195
+      ],
+      [
+       259.385,
+       -463.448,
+       325.1362
+      ],
+      [
+       259.385,
+       -465.0777,
+       318.0773
+      ],
+      [
+       259.385,
+       -466.7074,
+       311.0185
+      ],
+      [
+       259.385,
+       -468.337,
+       303.9597
+      ],
+      [
+       259.385,
+       -469.9667,
+       296.9009
+      ],
+      [
+       259.385,
+       -471.5963,
+       289.842
+      ],
+      [
+       259.385,
+       -473.226,
+       282.7832
+      ],
+      [
+       259.385,
+       -474.8557,
+       275.7244
+      ],
+      [
+       259.385,
+       -476.4853,
+       268.6656
+      ],
+      [
+       259.385,
+       -478.115,
+       261.6067
+      ],
+      [
+       259.385,
+       -479.7446,
+       254.5479
+      ],
+      [
+       259.385,
+       -481.3743,
+       247.4891
+      ]
+     ]
+    },
+    {
+     "id": "pad_11",
+     "type": "slide",
+     "from": {
+      "joint": "j52"
+     },
+     "to": {
+      "joint": "j53"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       259.385,
+       -481.3743,
+       247.4891
+      ],
+      [
+       259.385,
+       -482.2978,
+       241.4891
+      ],
+      [
+       259.385,
+       -482.4132,
+       235.4891
+      ],
+      [
+       259.385,
+       -482.4132,
+       229.4891
+      ]
+     ]
+    },
+    {
+     "id": "long_slope_in",
+     "type": "slide",
+     "from": {
+      "joint": "j53"
+     },
+     "to": {
+      "joint": "j54"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       259.385,
+       -482.4132,
+       229.4891
+      ],
+      [
+       259.385,
+       -482.6966,
+       221.4891
+      ],
+      [
+       259.385,
+       -483.5468,
+       213.4891
+      ],
+      [
+       259.385,
+       -484.9639,
+       205.4891
+      ]
+     ]
+    },
+    {
+     "id": "long_slope",
+     "type": "slide",
+     "from": {
+      "joint": "j54"
+     },
+     "to": {
+      "joint": "j55"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       259.385,
+       -484.9639,
+       205.4891
+      ],
+      [
+       259.385,
+       -486.4575,
+       198.4621
+      ],
+      [
+       259.385,
+       -487.9512,
+       191.435
+      ],
+      [
+       259.385,
+       -489.4448,
+       184.408
+      ],
+      [
+       259.385,
+       -490.9385,
+       177.381
+      ],
+      [
+       259.385,
+       -492.4321,
+       170.354
+      ],
+      [
+       259.385,
+       -493.9257,
+       163.3269
+      ],
+      [
+       259.385,
+       -495.4194,
+       156.2999
+      ],
+      [
+       259.385,
+       -496.913,
+       149.2729
+      ],
+      [
+       259.385,
+       -498.4067,
+       142.2459
+      ],
+      [
+       259.385,
+       -499.9003,
+       135.2188
+      ],
+      [
+       259.385,
+       -501.3939,
+       128.1918
+      ],
+      [
+       259.385,
+       -502.8876,
+       121.1648
+      ],
+      [
+       259.385,
+       -504.3812,
+       114.1377
+      ],
+      [
+       259.385,
+       -505.8749,
+       107.1107
+      ],
+      [
+       259.385,
+       -507.3685,
+       100.0837
+      ],
+      [
+       259.385,
+       -508.8622,
+       93.0567
+      ],
+      [
+       259.385,
+       -510.3558,
+       86.0296
+      ],
+      [
+       259.385,
+       -511.8494,
+       79.0026
+      ],
+      [
+       259.385,
+       -513.3431,
+       71.9756
+      ],
+      [
+       259.385,
+       -514.8367,
+       64.9486
+      ],
+      [
+       259.385,
+       -516.3304,
+       57.9215
+      ],
+      [
+       259.385,
+       -517.824,
+       50.8945
+      ],
+      [
+       259.385,
+       -519.3176,
+       43.8675
+      ],
+      [
+       259.385,
+       -520.8113,
+       36.8405
+      ],
+      [
+       259.385,
+       -522.3049,
+       29.8134
+      ],
+      [
+       259.385,
+       -523.7986,
+       22.7864
+      ],
+      [
+       259.385,
+       -525.2922,
+       15.7594
+      ],
+      [
+       259.385,
+       -526.7858,
+       8.7323
+      ],
+      [
+       259.385,
+       -528.2795,
+       1.7053
+      ],
+      [
+       259.385,
+       -529.7731,
+       -5.3217
+      ],
+      [
+       259.385,
+       -531.2668,
+       -12.3487
+      ],
+      [
+       259.385,
+       -532.7604,
+       -19.3758
+      ],
+      [
+       259.385,
+       -534.254,
+       -26.4028
+      ],
+      [
+       259.385,
+       -535.7477,
+       -33.4298
+      ],
+      [
+       259.385,
+       -537.2413,
+       -40.4568
+      ],
+      [
+       259.385,
+       -538.735,
+       -47.4839
+      ],
+      [
+       259.385,
+       -540.2286,
+       -54.5109
+      ]
+     ]
+    },
+    {
+     "id": "long_out",
+     "type": "slide",
+     "from": {
+      "joint": "j55"
+     },
+     "to": {
+      "joint": "j56"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       259.385,
+       -540.2286,
+       -54.5109
+      ],
+      [
+       259.385,
+       -541.4882,
+       -61.5109
+      ],
+      [
+       259.385,
+       -542.2912,
+       -68.5109
+      ],
+      [
+       259.385,
+       -542.6422,
+       -75.5109
+      ],
+      [
+       259.385,
+       -542.8255,
+       -82.5109
+      ],
+      [
+       259.385,
+       -543.0088,
+       -89.5109
+      ],
+      [
+       259.385,
+       -543.1921,
+       -96.5109
+      ],
+      [
+       259.385,
+       -543.3754,
+       -103.5109
+      ],
+      [
+       259.385,
+       -543.5587,
+       -110.5109
+      ],
+      [
+       259.385,
+       -543.742,
+       -117.5109
+      ],
+      [
+       259.385,
+       -543.9253,
+       -124.5109
+      ]
+     ]
+    },
+    {
+     "id": "pad_12",
+     "type": "slide",
+     "from": {
+      "joint": "j56"
+     },
+     "to": {
+      "joint": "j57"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       259.385,
+       -543.9253,
+       -124.5109
+      ],
+      [
+       259.385,
+       -544.03,
+       -130.5109
+      ],
+      [
+       259.385,
+       -544.0431,
+       -136.5109
+      ],
+      [
+       259.385,
+       -544.0431,
+       -142.5109
+      ]
+     ]
+    },
+    {
+     "id": "gentle_slope_in",
+     "type": "slide",
+     "from": {
+      "joint": "j57"
+     },
+     "to": {
+      "joint": "j58"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       259.385,
+       -544.0431,
+       -142.5109
+      ],
+      [
+       259.385,
+       -544.1598,
+       -150.5109
+      ],
+      [
+       259.385,
+       -544.5097,
+       -158.5109
+      ],
+      [
+       259.385,
+       -545.093,
+       -166.5109
+      ]
+     ]
+    },
+    {
+     "id": "gentle_slope",
+     "type": "slide",
+     "from": {
+      "joint": "j58"
+     },
+     "to": {
+      "joint": "j59"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       259.385,
+       -545.093,
+       -166.5109
+      ],
+      [
+       259.385,
+       -545.7179,
+       -173.6538
+      ],
+      [
+       259.385,
+       -546.3428,
+       -180.7966
+      ],
+      [
+       259.385,
+       -546.9678,
+       -187.9395
+      ],
+      [
+       259.385,
+       -547.5927,
+       -195.0823
+      ],
+      [
+       259.385,
+       -548.2176,
+       -202.2252
+      ],
+      [
+       259.385,
+       -548.8425,
+       -209.368
+      ],
+      [
+       259.385,
+       -549.4674,
+       -216.5109
+      ],
+      [
+       259.385,
+       -550.0924,
+       -223.6538
+      ],
+      [
+       259.385,
+       -550.7173,
+       -230.7966
+      ],
+      [
+       259.385,
+       -551.3422,
+       -237.9395
+      ],
+      [
+       259.385,
+       -551.9671,
+       -245.0823
+      ],
+      [
+       259.385,
+       -552.592,
+       -252.2252
+      ],
+      [
+       259.385,
+       -553.2169,
+       -259.368
+      ],
+      [
+       259.385,
+       -553.8419,
+       -266.5109
+      ]
+     ]
+    },
+    {
+     "id": "gentle_out",
+     "type": "slide",
+     "from": {
+      "joint": "j59"
+     },
+     "to": {
+      "joint": "j60"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       259.385,
+       -553.8419,
+       -266.5109
+      ],
+      [
+       259.385,
+       -554.357,
+       -273.1776
+      ],
+      [
+       259.385,
+       -554.736,
+       -279.8442
+      ],
+      [
+       259.385,
+       -554.9786,
+       -286.5109
+      ],
+      [
+       259.385,
+       -555.1532,
+       -293.1776
+      ],
+      [
+       259.385,
+       -555.3278,
+       -299.8442
+      ],
+      [
+       259.385,
+       -555.5024,
+       -306.5109
+      ]
+     ]
+    },
+    {
+     "id": "to_lift_2",
+     "type": "slide",
+     "from": {
+      "joint": "j60"
+     },
+     "to": {
+      "joint": "j61"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       12
+      ],
+      [
+       1,
+       9
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       259.385,
+       -555.5024,
+       -306.5109
+      ],
+      [
+       259.385,
+       -555.9143,
+       -314.0109
+      ],
+      [
+       259.385,
+       -556.7571,
+       -321.5109
+      ],
+      [
+       259.385,
+       -557.5509,
+       -329.0109
+      ],
+      [
+       259.385,
+       -557.8155,
+       -336.5109
+      ]
+     ]
+    },
+    {
+     "id": "lift_2",
+     "type": "launch",
+     "from": {
+      "joint": "j61"
+     },
+     "to": {
+      "joint": "U2"
+     },
+     "launch": {
+      "how": "big catapult",
+      "time": 4.85
+     },
+     "checkpoints": [
+      0,
+      1
+     ]
+    },
+    {
+     "id": "land_lift_2",
+     "type": "slide",
+     "from": {
+      "joint": "U2"
+     },
+     "to": {
+      "joint": "j62"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       11
+      ],
+      [
+       1,
+       12
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       259.385,
+       -407.8155,
+       -486.5109
+      ],
+      [
+       259.385,
+       -409.3978,
+       -493.1776
+      ],
+      [
+       259.385,
+       -410.8201,
+       -499.8442
+      ],
+      [
+       259.385,
+       -412.0827,
+       -506.5109
+      ],
+      [
+       259.385,
+       -413.2653,
+       -513.1776
+      ],
+      [
+       259.385,
+       -414.4479,
+       -519.8442
+      ],
+      [
+       259.385,
+       -415.6305,
+       -526.5109
+      ],
+      [
+       259.385,
+       -416.7728,
+       -533.1776
+      ],
+      [
+       259.385,
+       -417.8344,
+       -539.8442
+      ],
+      [
+       259.385,
+       -418.8155,
+       -546.5109
+      ]
+     ]
+    },
+    {
+     "id": "u_turn_2",
+     "type": "slide",
+     "from": {
+      "joint": "j62"
+     },
+     "to": {
+      "joint": "j63"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       259.385,
+       -418.8155,
+       -546.5109
+      ],
+      [
+       259.9943,
+       -419.8033,
+       -553.4754
+      ],
+      [
+       261.8038,
+       -420.7911,
+       -560.2283
+      ],
+      [
+       264.7583,
+       -421.7789,
+       -566.5644
+      ],
+      [
+       268.7683,
+       -422.7667,
+       -572.2912
+      ],
+      [
+       273.7117,
+       -423.7545,
+       -577.2347
+      ],
+      [
+       279.4385,
+       -424.7423,
+       -581.2446
+      ],
+      [
+       285.7746,
+       -425.7301,
+       -584.1992
+      ],
+      [
+       292.5275,
+       -426.7179,
+       -586.0086
+      ],
+      [
+       299.492,
+       -427.7057,
+       -586.6179
+      ],
+      [
+       306.4566,
+       -428.6935,
+       -586.0086
+      ],
+      [
+       313.2095,
+       -429.6813,
+       -584.1992
+      ],
+      [
+       319.5456,
+       -430.669,
+       -581.2446
+      ],
+      [
+       325.2724,
+       -431.6568,
+       -577.2347
+      ],
+      [
+       330.2158,
+       -432.6446,
+       -572.2912
+      ],
+      [
+       334.2258,
+       -433.6324,
+       -566.5644
+      ],
+      [
+       337.1803,
+       -434.6202,
+       -560.2283
+      ],
+      [
+       338.9898,
+       -435.608,
+       -553.4754
+      ],
+      [
+       339.5991,
+       -436.5958,
+       -546.5109
+      ]
+     ]
+    },
+    {
+     "id": "pad_8",
+     "type": "slide",
+     "from": {
+      "joint": "j63"
+     },
+     "to": {
+      "joint": "j64"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       339.5991,
+       -436.5958,
+       -546.5109
+      ],
+      [
+       339.5991,
+       -437.1603,
+       -540.5109
+      ],
+      [
+       339.5991,
+       -437.2308,
+       -534.5109
+      ],
+      [
+       339.5991,
+       -437.2308,
+       -528.5109
+      ]
+     ]
+    },
+    {
+     "id": "hop_in",
+     "type": "slide",
+     "from": {
+      "joint": "j64",
+      "offset": -6
+     },
+     "to": {
+      "joint": "h1"
+     },
+     "surface": "slide",
+     "half_width": 6,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.4,
+      0.6
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       345.5991,
+       -437.2308,
+       -528.5109
+      ],
+      [
+       345.8791,
+       -437.2553,
+       -521.5109
+      ],
+      [
+       346.6391,
+       -437.3288,
+       -514.5109
+      ],
+      [
+       347.7591,
+       -437.4508,
+       -507.5109
+      ],
+      [
+       349.1191,
+       -437.5908,
+       -500.5109
+      ],
+      [
+       350.5991,
+       -437.7308,
+       -493.5109
+      ],
+      [
+       352.0791,
+       -437.8708,
+       -486.5109
+      ],
+      [
+       353.4391,
+       -438.0108,
+       -479.5109
+      ],
+      [
+       354.5591,
+       -438.1328,
+       -472.5109
+      ],
+      [
+       355.3191,
+       -438.2063,
+       -465.5109
+      ],
+      [
+       355.5991,
+       -438.2308,
+       -458.5109
+      ]
+     ]
+    },
+    {
+     "id": "round",
+     "type": "slide",
+     "from": {
+      "joint": "j64",
+      "offset": 6
+     },
+     "to": {
+      "joint": "h3",
+      "offset": 6
+     },
+     "surface": "slide",
+     "half_width": 6,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.4,
+      0.6
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       333.5991,
+       -437.2308,
+       -528.5109
+      ],
+      [
+       333.4913,
+       -437.3079,
+       -521.4739
+      ],
+      [
+       333.1736,
+       -437.5392,
+       -514.4368
+      ],
+      [
+       332.6633,
+       -437.9229,
+       -507.3998
+      ],
+      [
+       331.9877,
+       -438.3612,
+       -500.3628
+      ],
+      [
+       331.1834,
+       -438.7995,
+       -493.3257
+      ],
+      [
+       330.2937,
+       -439.2378,
+       -486.2887
+      ],
+      [
+       329.3665,
+       -439.6762,
+       -479.2516
+      ],
+      [
+       328.4519,
+       -440.1145,
+       -472.2146
+      ],
+      [
+       327.5991,
+       -440.5528,
+       -465.1776
+      ],
+      [
+       326.8541,
+       -440.9911,
+       -458.1405
+      ],
+      [
+       326.2571,
+       -441.4294,
+       -451.1035
+      ],
+      [
+       325.8403,
+       -441.8678,
+       -444.0665
+      ],
+      [
+       325.6261,
+       -442.3061,
+       -437.0294
+      ],
+      [
+       325.6261,
+       -442.7444,
+       -429.9924
+      ],
+      [
+       325.8403,
+       -443.1827,
+       -422.9553
+      ],
+      [
+       326.2571,
+       -443.621,
+       -415.9183
+      ],
+      [
+       326.8541,
+       -444.0593,
+       -408.8813
+      ],
+      [
+       327.5991,
+       -444.4977,
+       -401.8442
+      ],
+      [
+       328.4519,
+       -444.936,
+       -394.8072
+      ],
+      [
+       329.3665,
+       -445.3743,
+       -387.7702
+      ],
+      [
+       330.2937,
+       -445.8126,
+       -380.7331
+      ],
+      [
+       331.1834,
+       -446.2509,
+       -373.6961
+      ],
+      [
+       331.9877,
+       -446.6893,
+       -366.659
+      ],
+      [
+       332.6633,
+       -447.1276,
+       -359.622
+      ],
+      [
+       333.1736,
+       -447.6351,
+       -352.585
+      ],
+      [
+       333.4913,
+       -448.3354,
+       -345.5479
+      ],
+      [
+       333.5991,
+       -449.2308,
+       -338.5109
+      ]
+     ]
+    },
+    {
+     "id": "launch_small",
+     "type": "launch",
+     "from": {
+      "joint": "h1"
+     },
+     "to": {
+      "joint": "h2"
+     },
+     "launch": {
+      "how": "small ramp",
+      "time": 1.5
+     },
+     "checkpoints": [
+      0,
+      1
+     ]
+    },
+    {
+     "id": "hop_out",
+     "type": "slide",
+     "from": {
+      "joint": "h2"
+     },
+     "to": {
+      "joint": "h3",
+      "offset": -6
+     },
+     "surface": "slide",
+     "half_width": 6,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.4,
+      0.6
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       355.5991,
+       -433.2308,
+       -433.5109
+      ],
+      [
+       355.4533,
+       -434.8213,
+       -426.7252
+      ],
+      [
+       355.0452,
+       -436.2091,
+       -419.9395
+      ],
+      [
+       354.4183,
+       -437.3944,
+       -413.1538
+      ],
+      [
+       353.6166,
+       -438.4888,
+       -406.368
+      ],
+      [
+       352.6836,
+       -439.5831,
+       -399.5823
+      ],
+      [
+       351.6632,
+       -440.6775,
+       -392.7966
+      ],
+      [
+       350.5991,
+       -441.7719,
+       -386.0109
+      ],
+      [
+       349.535,
+       -442.8662,
+       -379.2252
+      ],
+      [
+       348.5146,
+       -443.9606,
+       -372.4395
+      ],
+      [
+       347.5816,
+       -445.055,
+       -365.6538
+      ],
+      [
+       346.7799,
+       -446.1493,
+       -358.868
+      ],
+      [
+       346.153,
+       -447.2229,
+       -352.0823
+      ],
+      [
+       345.7449,
+       -448.25,
+       -345.2966
+      ],
+      [
+       345.5991,
+       -449.2308,
+       -338.5109
+      ]
+     ]
+    },
+    {
+     "id": "to_normal",
+     "type": "slide",
+     "from": {
+      "joint": "h3"
+     },
+     "to": {
+      "joint": "j65"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       12
+      ],
+      [
+       1,
+       9
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       339.5991,
+       -449.2308,
+       -338.5109
+      ],
+      [
+       339.5991,
+       -450.2892,
+       -331.0109
+      ],
+      [
+       339.5991,
+       -451.3475,
+       -323.5109
+      ],
+      [
+       339.5991,
+       -452.1413,
+       -316.0109
+      ],
+      [
+       339.5991,
+       -452.4059,
+       -308.5109
+      ]
+     ]
+    },
+    {
+     "id": "launch_normal",
+     "type": "launch",
+     "from": {
+      "joint": "j65"
+     },
+     "to": {
+      "joint": "N1"
+     },
+     "launch": {
+      "how": "catapult",
+      "time": 3.65
+     },
+     "checkpoints": [
+      0,
+      1
+     ]
+    },
+    {
+     "id": "land_normal",
+     "type": "slide",
+     "from": {
+      "joint": "N1"
+     },
+     "to": {
+      "joint": "j66"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       10
+      ],
+      [
+       1,
+       12
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       339.5991,
+       -372.4059,
+       -238.5109
+      ],
+      [
+       339.5991,
+       -374.1556,
+       -231.0109
+      ],
+      [
+       339.5991,
+       -375.6649,
+       -223.5109
+      ],
+      [
+       339.5991,
+       -376.947,
+       -216.0109
+      ],
+      [
+       339.5991,
+       -378.1615,
+       -208.5109
+      ],
+      [
+       339.5991,
+       -379.3156,
+       -201.0109
+      ],
+      [
+       339.5991,
+       -380.4059,
+       -193.5109
+      ]
+     ]
+    },
+    {
+     "id": "to_lift_5",
+     "type": "slide",
+     "from": {
+      "joint": "j66"
+     },
+     "to": {
+      "joint": "j67"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       12
+      ],
+      [
+       1,
+       9
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       339.5991,
+       -380.4059,
+       -193.5109
+      ],
+      [
+       339.5991,
+       -381.4643,
+       -186.0109
+      ],
+      [
+       339.5991,
+       -382.5226,
+       -178.5109
+      ],
+      [
+       339.5991,
+       -383.3164,
+       -171.0109
+      ],
+      [
+       339.5991,
+       -383.581,
+       -163.5109
+      ]
+     ]
+    },
+    {
+     "id": "lift_5",
+     "type": "launch",
+     "from": {
+      "joint": "j67"
+     },
+     "to": {
+      "joint": "U5"
+     },
+     "launch": {
+      "how": "big catapult",
+      "time": 4.85
+     },
+     "checkpoints": [
+      0,
+      1
+     ]
+    },
+    {
+     "id": "land_lift_5",
+     "type": "slide",
+     "from": {
+      "joint": "U5"
+     },
+     "to": {
+      "joint": "j68"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       11
+      ],
+      [
+       1,
+       12
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       339.5991,
+       -233.581,
+       -13.5109
+      ],
+      [
+       339.5991,
+       -235.1633,
+       -6.8442
+      ],
+      [
+       339.5991,
+       -236.5856,
+       -0.1776
+      ],
+      [
+       339.5991,
+       -237.8482,
+       6.4891
+      ],
+      [
+       339.5991,
+       -239.0308,
+       13.1558
+      ],
+      [
+       339.5991,
+       -240.2134,
+       19.8224
+      ],
+      [
+       339.5991,
+       -241.396,
+       26.4891
+      ],
+      [
+       339.5991,
+       -242.5383,
+       33.1558
+      ],
+      [
+       339.5991,
+       -243.5999,
+       39.8224
+      ],
+      [
+       339.5991,
+       -244.581,
+       46.4891
+      ]
+     ]
+    },
+    {
+     "id": "to_lift_6",
+     "type": "slide",
+     "from": {
+      "joint": "j68"
+     },
+     "to": {
+      "joint": "j69"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       12
+      ],
+      [
+       1,
+       9
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       339.5991,
+       -244.581,
+       46.4891
+      ],
+      [
+       339.5991,
+       -245.6394,
+       53.9891
+      ],
+      [
+       339.5991,
+       -246.6977,
+       61.4891
+      ],
+      [
+       339.5991,
+       -247.4915,
+       68.9891
+      ],
+      [
+       339.5991,
+       -247.7561,
+       76.4891
+      ]
+     ]
+    },
+    {
+     "id": "lift_6",
+     "type": "launch",
+     "from": {
+      "joint": "j69"
+     },
+     "to": {
+      "joint": "U6"
+     },
+     "launch": {
+      "how": "big catapult",
+      "time": 4.85
+     },
+     "checkpoints": [
+      0,
+      1
+     ]
+    },
+    {
+     "id": "land_lift_6",
+     "type": "slide",
+     "from": {
+      "joint": "U6"
+     },
+     "to": {
+      "joint": "j70"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       11
+      ],
+      [
+       1,
+       12
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       339.5991,
+       -97.7561,
+       226.4891
+      ],
+      [
+       339.5991,
+       -99.3384,
+       233.1558
+      ],
+      [
+       339.5991,
+       -100.7607,
+       239.8224
+      ],
+      [
+       339.5991,
+       -102.0233,
+       246.4891
+      ],
+      [
+       339.5991,
+       -103.2059,
+       253.1558
+      ],
+      [
+       339.5991,
+       -104.3885,
+       259.8224
+      ],
+      [
+       339.5991,
+       -105.5711,
+       266.4891
+      ],
+      [
+       339.5991,
+       -106.7134,
+       273.1558
+      ],
+      [
+       339.5991,
+       -107.775,
+       279.8224
+      ],
+      [
+       339.5991,
+       -108.7561,
+       286.4891
+      ]
+     ]
+    },
+    {
+     "id": "pad_9",
+     "type": "slide",
+     "from": {
+      "joint": "j70"
+     },
+     "to": {
+      "joint": "j71"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       339.5991,
+       -108.7561,
+       286.4891
+      ],
+      [
+       339.5991,
+       -109.3206,
+       292.4891
+      ],
+      [
+       339.5991,
+       -109.3911,
+       298.4891
+      ],
+      [
+       339.5991,
+       -109.3911,
+       304.4891
+      ]
+     ]
+    },
+    {
+     "id": "split_in",
+     "type": "slide",
+     "from": {
+      "joint": "j71"
+     },
+     "to": {
+      "joint": "j72"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       339.5991,
+       -109.3911,
+       304.4891
+      ],
+      [
+       339.5991,
+       -110.0067,
+       312.4891
+      ],
+      [
+       339.5991,
+       -111.6998,
+       320.4891
+      ],
+      [
+       339.5991,
+       -113.5467,
+       328.4891
+      ]
+     ]
+    },
+    {
+     "id": "wedge_left",
+     "type": "slide",
+     "from": {
+      "joint": "j72",
+      "offset": -6
+     },
+     "to": {
+      "joint": "wedge_R",
+      "offset": -6
+     },
+     "surface": "slide",
+     "half_width": 6,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.4,
+      0.6
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       345.5991,
+       -113.5467,
+       328.4891
+      ],
+      [
+       346.0043,
+       -115.1764,
+       335.5479
+      ],
+      [
+       347.165,
+       -116.806,
+       342.6067
+      ],
+      [
+       348.9247,
+       -118.4357,
+       349.6656
+      ],
+      [
+       351.0455,
+       -120.0653,
+       356.7244
+      ],
+      [
+       353.2411,
+       -121.695,
+       363.7832
+      ],
+      [
+       355.2149,
+       -123.3246,
+       370.842
+      ],
+      [
+       356.7004,
+       -124.9543,
+       377.9009
+      ],
+      [
+       357.4969,
+       -126.584,
+       384.9597
+      ],
+      [
+       357.4969,
+       -128.2136,
+       392.0185
+      ],
+      [
+       356.7004,
+       -129.8433,
+       399.0773
+      ],
+      [
+       355.2149,
+       -131.4729,
+       406.1362
+      ],
+      [
+       353.2411,
+       -133.1026,
+       413.195
+      ],
+      [
+       351.0455,
+       -134.7323,
+       420.2538
+      ],
+      [
+       348.9247,
+       -136.3619,
+       427.3126
+      ],
+      [
+       347.165,
+       -137.9916,
+       434.3715
+      ],
+      [
+       346.0043,
+       -139.6212,
+       441.4303
+      ],
+      [
+       345.5991,
+       -141.2509,
+       448.4891
+      ]
+     ]
+    },
+    {
+     "id": "wedge_right",
+     "type": "slide",
+     "from": {
+      "joint": "j72",
+      "offset": 6
+     },
+     "to": {
+      "joint": "wedge_R",
+      "offset": 6
+     },
+     "surface": "slide",
+     "half_width": 6,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.4,
+      0.6
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       333.5991,
+       -113.5467,
+       328.4891
+      ],
+      [
+       333.1939,
+       -115.1764,
+       335.5479
+      ],
+      [
+       332.0332,
+       -116.806,
+       342.6067
+      ],
+      [
+       330.2735,
+       -118.4357,
+       349.6656
+      ],
+      [
+       328.1527,
+       -120.0653,
+       356.7244
+      ],
+      [
+       325.9571,
+       -121.695,
+       363.7832
+      ],
+      [
+       323.9833,
+       -123.3246,
+       370.842
+      ],
+      [
+       322.4978,
+       -124.9543,
+       377.9009
+      ],
+      [
+       321.7013,
+       -126.584,
+       384.9597
+      ],
+      [
+       321.7013,
+       -128.2136,
+       392.0185
+      ],
+      [
+       322.4978,
+       -129.8433,
+       399.0773
+      ],
+      [
+       323.9833,
+       -131.4729,
+       406.1362
+      ],
+      [
+       325.9571,
+       -133.1026,
+       413.195
+      ],
+      [
+       328.1527,
+       -134.7323,
+       420.2538
+      ],
+      [
+       330.2735,
+       -136.3619,
+       427.3126
+      ],
+      [
+       332.0332,
+       -137.9916,
+       434.3715
+      ],
+      [
+       333.1939,
+       -139.6212,
+       441.4303
+      ],
+      [
+       333.5991,
+       -141.2509,
+       448.4891
+      ]
+     ]
+    },
+    {
+     "id": "joined",
+     "type": "slide",
+     "from": {
+      "joint": "wedge_R"
+     },
+     "to": {
+      "joint": "j73"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       12
+      ],
+      [
+       1,
+       15
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       339.5991,
+       -141.2509,
+       448.4891
+      ],
+      [
+       339.5991,
+       -142.9824,
+       455.9891
+      ],
+      [
+       339.5991,
+       -144.7139,
+       463.4891
+      ],
+      [
+       339.5991,
+       -146.4454,
+       470.9891
+      ],
+      [
+       339.5991,
+       -148.1769,
+       478.4891
+      ]
+     ]
+    },
+    {
+     "id": "outcrop_left",
+     "type": "slide",
+     "from": {
+      "joint": "j73",
+      "offset": -7.5
+     },
+     "to": {
+      "joint": "outcrop_R",
+      "offset": -7.5
+     },
+     "surface": "slide",
+     "half_width": 7.5,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "soft",
+      "width": 4
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.4,
+      0.6
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "obstacles": [
+      {
+       "kind": "outcrop",
+       "at": 0.5,
+       "lat": 8.6,
+       "radius": 2.4,
+       "height": 3.5
+      }
+     ],
+     "points": [
+      [
+       347.0991,
+       -148.1769,
+       478.4891
+      ],
+      [
+       347.2666,
+       -149.793,
+       485.4891
+      ],
+      [
+       347.7241,
+       -151.4091,
+       492.4891
+      ],
+      [
+       348.3491,
+       -153.0251,
+       499.4891
+      ],
+      [
+       348.9741,
+       -154.6412,
+       506.4891
+      ],
+      [
+       349.4316,
+       -156.2573,
+       513.4891
+      ],
+      [
+       349.5991,
+       -157.8734,
+       520.4891
+      ],
+      [
+       349.4316,
+       -159.4894,
+       527.4891
+      ],
+      [
+       348.9741,
+       -161.1055,
+       534.4891
+      ],
+      [
+       348.3491,
+       -162.7216,
+       541.4891
+      ],
+      [
+       347.7241,
+       -164.3377,
+       548.4891
+      ],
+      [
+       347.2666,
+       -165.9538,
+       555.4891
+      ],
+      [
+       347.0991,
+       -167.5698,
+       562.4891
+      ]
+     ]
+    },
+    {
+     "id": "outcrop_right",
+     "type": "slide",
+     "from": {
+      "joint": "j73",
+      "offset": 7.5
+     },
+     "to": {
+      "joint": "outcrop_R",
+      "offset": 7.5
+     },
+     "surface": "slide",
+     "half_width": 7.5,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "soft",
+      "width": 4
+     },
+     "checkpoints": [
+      0.4,
+      0.6
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       332.0991,
+       -148.1769,
+       478.4891
+      ],
+      [
+       331.9316,
+       -149.793,
+       485.4891
+      ],
+      [
+       331.4741,
+       -151.4091,
+       492.4891
+      ],
+      [
+       330.8491,
+       -153.0251,
+       499.4891
+      ],
+      [
+       330.2241,
+       -154.6412,
+       506.4891
+      ],
+      [
+       329.7666,
+       -156.2573,
+       513.4891
+      ],
+      [
+       329.5991,
+       -157.8734,
+       520.4891
+      ],
+      [
+       329.7666,
+       -159.4894,
+       527.4891
+      ],
+      [
+       330.2241,
+       -161.1055,
+       534.4891
+      ],
+      [
+       330.8491,
+       -162.7216,
+       541.4891
+      ],
+      [
+       331.4741,
+       -164.3377,
+       548.4891
+      ],
+      [
+       331.9316,
+       -165.9538,
+       555.4891
+      ],
+      [
+       332.0991,
+       -167.5698,
+       562.4891
+      ]
+     ]
+    },
+    {
+     "id": "upper",
+     "type": "slide",
+     "from": {
+      "joint": "outcrop_R"
+     },
+     "to": {
+      "joint": "j74"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       15
+      ],
+      [
+       1,
+       10
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       339.5991,
+       -167.5698,
+       562.4891
+      ],
+      [
+       339.5991,
+       -169.093,
+       569.575
+      ],
+      [
+       339.5991,
+       -170.391,
+       576.6609
+      ],
+      [
+       339.5991,
+       -171.4671,
+       583.7468
+      ],
+      [
+       339.5991,
+       -172.467,
+       590.8327
+      ],
+      [
+       339.5991,
+       -173.4669,
+       597.9186
+      ],
+      [
+       339.5991,
+       -174.4668,
+       605.0045
+      ],
+      [
+       339.5991,
+       -175.4668,
+       612.0904
+      ],
+      [
+       339.5991,
+       -176.4667,
+       619.1763
+      ],
+      [
+       339.5991,
+       -177.4666,
+       626.2622
+      ],
+      [
+       339.5991,
+       -178.4665,
+       633.348
+      ],
+      [
+       339.5991,
+       -179.4664,
+       640.4339
+      ],
+      [
+       339.5991,
+       -180.4663,
+       647.5198
+      ],
+      [
+       339.5991,
+       -181.4663,
+       654.6057
+      ],
+      [
+       339.5991,
+       -182.4662,
+       661.6916
+      ],
+      [
+       339.5991,
+       -183.4661,
+       668.7775
+      ],
+      [
+       339.5991,
+       -184.466,
+       675.8634
+      ],
+      [
+       339.5991,
+       -185.4659,
+       682.9493
+      ],
+      [
+       339.5991,
+       -186.4658,
+       690.0352
+      ],
+      [
+       339.5991,
+       -187.4658,
+       697.1211
+      ]
+     ]
+    },
+    {
+     "id": "under_turn",
+     "type": "slide",
+     "from": {
+      "joint": "j74"
+     },
+     "to": {
+      "joint": "j75"
+     },
+     "surface": "slide",
+     "half_width": 10,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "bank",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 3,
+       "curve": 2.6
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2.6
+      }
+     },
+     "bank_side": "right",
+     "points": [
+      [
+       339.5991,
+       -187.4658,
+       697.1211
+      ],
+      [
+       340.2084,
+       -188.4536,
+       704.0856
+      ],
+      [
+       342.0179,
+       -189.4414,
+       710.8385
+      ],
+      [
+       344.9724,
+       -190.4292,
+       717.1746
+      ],
+      [
+       348.9824,
+       -191.417,
+       722.9014
+      ],
+      [
+       353.9258,
+       -192.4048,
+       727.8449
+      ],
+      [
+       359.6526,
+       -193.3926,
+       731.8548
+      ],
+      [
+       365.9887,
+       -194.3804,
+       734.8094
+      ],
+      [
+       372.7416,
+       -195.3682,
+       736.6188
+      ],
+      [
+       379.7061,
+       -196.356,
+       737.2281
+      ],
+      [
+       386.6707,
+       -197.3438,
+       736.6188
+      ],
+      [
+       393.4236,
+       -198.3316,
+       734.8094
+      ],
+      [
+       399.7597,
+       -199.3193,
+       731.8548
+      ],
+      [
+       405.4865,
+       -200.3071,
+       727.8449
+      ],
+      [
+       410.4299,
+       -201.2949,
+       722.9014
+      ],
+      [
+       414.4399,
+       -202.2827,
+       717.1746
+      ],
+      [
+       417.3944,
+       -203.2705,
+       710.8385
+      ],
+      [
+       419.2039,
+       -204.2583,
+       704.0856
+      ],
+      [
+       419.8132,
+       -205.2461,
+       697.1211
+      ],
+      [
+       419.2039,
+       -206.2339,
+       690.1566
+      ],
+      [
+       417.3944,
+       -207.2217,
+       683.4037
+      ],
+      [
+       414.4399,
+       -208.2095,
+       677.0676
+      ],
+      [
+       410.4299,
+       -209.1973,
+       671.3408
+      ],
+      [
+       405.4865,
+       -210.1851,
+       666.3973
+      ],
+      [
+       399.7597,
+       -211.1729,
+       662.3874
+      ],
+      [
+       393.4236,
+       -212.1607,
+       659.4328
+      ],
+      [
+       386.6707,
+       -213.1485,
+       657.6234
+      ],
+      [
+       379.7061,
+       -214.1363,
+       657.0141
+      ]
+     ]
+    },
+    {
+     "id": "under",
+     "type": "slide",
+     "from": {
+      "joint": "j75"
+     },
+     "to": {
+      "joint": "j76"
+     },
+     "surface": "slide",
+     "half_width": 10,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       379.7061,
+       -214.1363,
+       657.0141
+      ],
+      [
+       372.783,
+       -215.1132,
+       657.0141
+      ],
+      [
+       365.8599,
+       -216.0902,
+       657.0141
+      ],
+      [
+       358.9369,
+       -217.0671,
+       657.0141
+      ],
+      [
+       352.0138,
+       -218.0441,
+       657.0141
+      ],
+      [
+       345.0907,
+       -219.021,
+       657.0141
+      ],
+      [
+       338.1676,
+       -219.9979,
+       657.0141
+      ],
+      [
+       331.2446,
+       -220.9749,
+       657.0141
+      ],
+      [
+       324.3215,
+       -221.9518,
+       657.0141
+      ],
+      [
+       317.3984,
+       -222.9288,
+       657.0141
+      ],
+      [
+       310.4753,
+       -223.9057,
+       657.0141
+      ],
+      [
+       303.5523,
+       -224.8826,
+       657.0141
+      ],
+      [
+       296.6292,
+       -225.8596,
+       657.0141
+      ],
+      [
+       289.7061,
+       -226.8365,
+       657.0141
+      ]
+     ]
+    },
+    {
+     "id": "to_lift_3",
+     "type": "slide",
+     "from": {
+      "joint": "j76"
+     },
+     "to": {
+      "joint": "j77"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       10
+      ],
+      [
+       1,
+       9
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       289.7061,
+       -226.8365,
+       657.0141
+      ],
+      [
+       282.2061,
+       -227.8949,
+       657.0141
+      ],
+      [
+       274.7061,
+       -228.9532,
+       657.0141
+      ],
+      [
+       267.2061,
+       -229.747,
+       657.0141
+      ],
+      [
+       259.7061,
+       -230.0116,
+       657.0141
+      ]
+     ]
+    },
+    {
+     "id": "lift_3",
+     "type": "launch",
+     "from": {
+      "joint": "j77"
+     },
+     "to": {
+      "joint": "U3"
+     },
+     "launch": {
+      "how": "big catapult",
+      "time": 4.85
+     },
+     "checkpoints": [
+      0,
+      1
+     ]
+    },
+    {
+     "id": "land_lift_3",
+     "type": "slide",
+     "from": {
+      "joint": "U3"
+     },
+     "to": {
+      "joint": "j78"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       11
+      ],
+      [
+       1,
+       12
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       109.7061,
+       -80.0116,
+       657.0141
+      ],
+      [
+       103.0394,
+       -81.5939,
+       657.0141
+      ],
+      [
+       96.3728,
+       -83.0162,
+       657.0141
+      ],
+      [
+       89.7061,
+       -84.2788,
+       657.0141
+      ],
+      [
+       83.0394,
+       -85.4614,
+       657.0141
+      ],
+      [
+       76.3728,
+       -86.644,
+       657.0141
+      ],
+      [
+       69.7061,
+       -87.8266,
+       657.0141
+      ],
+      [
+       63.0394,
+       -88.9689,
+       657.0141
+      ],
+      [
+       56.3728,
+       -90.0305,
+       657.0141
+      ],
+      [
+       49.7061,
+       -91.0116,
+       657.0141
+      ]
+     ]
+    },
+    {
+     "id": "back",
+     "type": "slide",
+     "from": {
+      "joint": "j78"
+     },
+     "to": {
+      "joint": "j79"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       49.7061,
+       -91.0116,
+       657.0141
+      ],
+      [
+       42.8088,
+       -91.9849,
+       657.0141
+      ],
+      [
+       35.9114,
+       -92.9582,
+       657.0141
+      ],
+      [
+       29.0141,
+       -93.9315,
+       657.0141
+      ]
+     ]
+    },
+    {
+     "id": "last_turn",
+     "type": "slide",
+     "from": {
+      "joint": "j79"
+     },
+     "to": {
+      "joint": "j80"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       29.0141,
+       -93.9315,
+       657.0141
+      ],
+      [
+       22.1832,
+       -94.9017,
+       656.3413
+      ],
+      [
+       15.6148,
+       -95.8718,
+       654.3488
+      ],
+      [
+       9.5613,
+       -96.842,
+       651.1132
+      ],
+      [
+       4.2554,
+       -97.8121,
+       646.7587
+      ],
+      [
+       -0.099,
+       -98.7823,
+       641.4528
+      ],
+      [
+       -3.3347,
+       -99.6146,
+       635.3993
+      ],
+      [
+       -5.3272,
+       -100.1149,
+       628.8309
+      ],
+      [
+       -6,
+       -100.2816,
+       622
+      ]
+     ]
+    },
+    {
+     "id": "choose",
+     "type": "slide",
+     "from": {
+      "joint": "j80"
+     },
+     "to": {
+      "joint": "j81"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.25,
+      0.75
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       -6,
+       -100.2816,
+       622
+      ],
+      [
+       -6,
+       -100.2816,
+       614
+      ],
+      [
+       -6,
+       -100.2816,
+       606
+      ],
+      [
+       -6,
+       -100.2816,
+       598
+      ]
+     ]
+    },
+    {
+     "id": "huge_in",
+     "type": "slide",
+     "from": {
+      "joint": "j81",
+      "offset": 6
+     },
+     "to": {
+      "joint": "Lh"
+     },
+     "surface": "slide",
+     "half_width": 6,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.4,
+      0.6
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       0,
+       -100.2816,
+       598
+      ],
+      [
+       0,
+       -100.2816,
+       591
+      ],
+      [
+       0,
+       -100.2816,
+       584
+      ],
+      [
+       0,
+       -100.2816,
+       577
+      ],
+      [
+       0,
+       -100.2816,
+       570
+      ],
+      [
+       0,
+       -100.2816,
+       563
+      ],
+      [
+       0,
+       -100.2816,
+       556
+      ],
+      [
+       0,
+       -100.2816,
+       549
+      ],
+      [
+       0,
+       -100.2816,
+       542
+      ],
+      [
+       0,
+       -100.2816,
+       535
+      ],
+      [
+       0,
+       -100.2816,
+       528
+      ]
+     ]
+    },
+    {
+     "id": "launch_huge",
+     "type": "launch",
+     "from": {
+      "joint": "Lh"
+     },
+     "to": {
+      "joint": "Jh"
+     },
+     "launch": {
+      "how": "huge catapult",
+      "time": 4.95
+     },
+     "checkpoints": [
+      0,
+      1
+     ]
+    },
+    {
+     "id": "land_huge",
+     "type": "slide",
+     "from": {
+      "joint": "Jh"
+     },
+     "to": {
+      "joint": "R",
+      "offset": 6
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       13
+      ],
+      [
+       0.5,
+       10
+      ],
+      [
+       1,
+       6
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.4,
+      0.6
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       0,
+       57.7184,
+       348
+      ],
+      [
+       0.0096,
+       56.0959,
+       341.0233
+      ],
+      [
+       0.0377,
+       54.7073,
+       334.0465
+      ],
+      [
+       0.0835,
+       53.5506,
+       327.0698
+      ],
+      [
+       0.1461,
+       52.4817,
+       320.093
+      ],
+      [
+       0.2245,
+       51.4129,
+       313.1163
+      ],
+      [
+       0.3179,
+       50.344,
+       306.1395
+      ],
+      [
+       0.4252,
+       49.2751,
+       299.1628
+      ],
+      [
+       0.5458,
+       48.2063,
+       292.186
+      ],
+      [
+       0.6785,
+       47.1374,
+       285.2093
+      ],
+      [
+       0.8226,
+       46.0686,
+       278.2326
+      ],
+      [
+       0.977,
+       44.9997,
+       271.2558
+      ],
+      [
+       1.141,
+       43.9309,
+       264.2791
+      ],
+      [
+       1.3136,
+       42.862,
+       257.3023
+      ],
+      [
+       1.4939,
+       41.7931,
+       250.3256
+      ],
+      [
+       1.681,
+       40.7243,
+       243.3488
+      ],
+      [
+       1.8739,
+       39.6554,
+       236.3721
+      ],
+      [
+       2.0719,
+       38.5866,
+       229.3953
+      ],
+      [
+       2.2739,
+       37.5177,
+       222.4186
+      ],
+      [
+       2.4791,
+       36.4488,
+       215.4419
+      ],
+      [
+       2.6866,
+       35.38,
+       208.4651
+      ],
+      [
+       2.8954,
+       34.3111,
+       201.4884
+      ],
+      [
+       3.1046,
+       33.2423,
+       194.5116
+      ],
+      [
+       3.3134,
+       32.1734,
+       187.5349
+      ],
+      [
+       3.5209,
+       31.1046,
+       180.5581
+      ],
+      [
+       3.7261,
+       30.0357,
+       173.5814
+      ],
+      [
+       3.9281,
+       28.9668,
+       166.6047
+      ],
+      [
+       4.1261,
+       27.898,
+       159.6279
+      ],
+      [
+       4.319,
+       26.8291,
+       152.6512
+      ],
+      [
+       4.5061,
+       25.7603,
+       145.6744
+      ],
+      [
+       4.6864,
+       24.6914,
+       138.6977
+      ],
+      [
+       4.859,
+       23.6225,
+       131.7209
+      ],
+      [
+       5.023,
+       22.5537,
+       124.7442
+      ],
+      [
+       5.1774,
+       21.4848,
+       117.7674
+      ],
+      [
+       5.3215,
+       20.416,
+       110.7907
+      ],
+      [
+       5.4542,
+       19.3471,
+       103.814
+      ],
+      [
+       5.5748,
+       18.2783,
+       96.8372
+      ],
+      [
+       5.6821,
+       17.2094,
+       89.8605
+      ],
+      [
+       5.7755,
+       16.1405,
+       82.8837
+      ],
+      [
+       5.8539,
+       15.0717,
+       75.907
+      ],
+      [
+       5.9165,
+       14.0028,
+       68.9302
+      ],
+      [
+       5.9623,
+       12.8797,
+       61.9535
+      ],
+      [
+       5.9904,
+       11.6134,
+       54.9767
+      ],
+      [
+       6,
+       10.2027,
+       48
+      ]
+     ]
+    },
+    {
+     "id": "normal_in",
+     "type": "slide",
+     "from": {
+      "joint": "j81",
+      "offset": -6
+     },
+     "to": {
+      "joint": "n1"
+     },
+     "surface": "slide",
+     "half_width": 6,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.4,
+      0.6
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       -12,
+       -100.2816,
+       598
+      ],
+      [
+       -12.5533,
+       -100.2816,
+       591.1579
+      ],
+      [
+       -14.1327,
+       -100.2816,
+       584.3158
+      ],
+      [
+       -16.6174,
+       -100.2816,
+       577.4737
+      ],
+      [
+       -19.8869,
+       -100.2816,
+       570.6316
+      ],
+      [
+       -23.8202,
+       -100.2816,
+       563.7895
+      ],
+      [
+       -28.2968,
+       -100.2816,
+       556.9474
+      ],
+      [
+       -33.1959,
+       -100.2816,
+       550.1053
+      ],
+      [
+       -38.3969,
+       -100.2816,
+       543.2632
+      ],
+      [
+       -43.7788,
+       -100.2816,
+       536.4211
+      ],
+      [
+       -49.2212,
+       -100.2816,
+       529.5789
+      ],
+      [
+       -54.6031,
+       -100.2816,
+       522.7368
+      ],
+      [
+       -59.8041,
+       -100.2816,
+       515.8947
+      ],
+      [
+       -64.7032,
+       -100.2816,
+       509.0526
+      ],
+      [
+       -69.1798,
+       -100.2816,
+       502.2105
+      ],
+      [
+       -73.1131,
+       -100.2816,
+       495.3684
+      ],
+      [
+       -76.3826,
+       -100.2816,
+       488.5263
+      ],
+      [
+       -78.8673,
+       -100.2816,
+       481.6842
+      ],
+      [
+       -80.4467,
+       -100.2816,
+       474.8421
+      ],
+      [
+       -81,
+       -100.2816,
+       468
+      ]
+     ]
+    },
+    {
+     "id": "launch_step_1",
+     "type": "launch",
+     "from": {
+      "joint": "n1"
+     },
+     "to": {
+      "joint": "t1"
+     },
+     "launch": {
+      "how": "catapult",
+      "time": 3.1
+     },
+     "checkpoints": [
+      0,
+      1
+     ]
+    },
+    {
+     "id": "step_1",
+     "type": "slide",
+     "from": {
+      "joint": "t1"
+     },
+     "to": {
+      "joint": "n2"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       8
+      ],
+      [
+       1,
+       6
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.4,
+      0.6
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       -81,
+       -51.9235,
+       408
+      ],
+      [
+       -81,
+       -53.4952,
+       401.125
+      ],
+      [
+       -81,
+       -54.7819,
+       394.25
+      ],
+      [
+       -81,
+       -55.7849,
+       387.375
+      ],
+      [
+       -81,
+       -56.6701,
+       380.5
+      ],
+      [
+       -81,
+       -57.5554,
+       373.625
+      ],
+      [
+       -81,
+       -58.3149,
+       366.75
+      ],
+      [
+       -81,
+       -58.7714,
+       359.875
+      ],
+      [
+       -81,
+       -58.9235,
+       353
+      ]
+     ]
+    },
+    {
+     "id": "launch_step_2",
+     "type": "launch",
+     "from": {
+      "joint": "n2"
+     },
+     "to": {
+      "joint": "t2"
+     },
+     "launch": {
+      "how": "catapult",
+      "time": 3.1
+     },
+     "checkpoints": [
+      0,
+      1
+     ]
+    },
+    {
+     "id": "step_2",
+     "type": "slide",
+     "from": {
+      "joint": "t2"
+     },
+     "to": {
+      "joint": "n3"
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       8
+      ],
+      [
+       1,
+       6
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.4,
+      0.6
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       -81,
+       -10.5654,
+       293
+      ],
+      [
+       -81,
+       -12.1371,
+       286.125
+      ],
+      [
+       -81,
+       -13.4238,
+       279.25
+      ],
+      [
+       -81,
+       -14.4268,
+       272.375
+      ],
+      [
+       -81,
+       -15.312,
+       265.5
+      ],
+      [
+       -81,
+       -16.1973,
+       258.625
+      ],
+      [
+       -81,
+       -16.9568,
+       251.75
+      ],
+      [
+       -81,
+       -17.4133,
+       244.875
+      ],
+      [
+       -81,
+       -17.5654,
+       238
+      ]
+     ]
+    },
+    {
+     "id": "launch_step_3",
+     "type": "launch",
+     "from": {
+      "joint": "n3"
+     },
+     "to": {
+      "joint": "t3"
+     },
+     "launch": {
+      "how": "catapult",
+      "time": 3.1
+     },
+     "checkpoints": [
+      0,
+      1
+     ]
+    },
+    {
+     "id": "normal_out",
+     "type": "slide",
+     "from": {
+      "joint": "t3"
+     },
+     "to": {
+      "joint": "R",
+      "offset": -6
+     },
+     "surface": "slide",
+     "half_width": [
+      [
+       0,
+       8
+      ],
+      [
+       0.5,
+       6
+      ],
+      [
+       1,
+       6
+      ]
+     ],
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.4,
+      0.6
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       -81,
+       30.7927,
+       178
+      ],
+      [
+       -80.3986,
+       29.2086,
+       171.1579
+      ],
+      [
+       -78.6819,
+       27.8683,
+       164.3158
+      ],
+      [
+       -75.981,
+       26.7711,
+       157.4737
+      ],
+      [
+       -72.4273,
+       25.7777,
+       150.6316
+      ],
+      [
+       -68.1519,
+       24.7842,
+       143.7895
+      ],
+      [
+       -63.286,
+       23.7908,
+       136.9474
+      ],
+      [
+       -57.9609,
+       22.7974,
+       130.1053
+      ],
+      [
+       -52.3078,
+       21.804,
+       123.2632
+      ],
+      [
+       -46.4578,
+       20.8106,
+       116.4211
+      ],
+      [
+       -40.5422,
+       19.8171,
+       109.5789
+      ],
+      [
+       -34.6922,
+       18.8237,
+       102.7368
+      ],
+      [
+       -29.0391,
+       17.8303,
+       95.8947
+      ],
+      [
+       -23.714,
+       16.8369,
+       89.0526
+      ],
+      [
+       -18.8481,
+       15.8435,
+       82.2105
+      ],
+      [
+       -14.5727,
+       14.85,
+       75.3684
+      ],
+      [
+       -11.019,
+       13.8566,
+       68.5263
+      ],
+      [
+       -8.3181,
+       12.796,
+       61.6842
+      ],
+      [
+       -6.6014,
+       11.5782,
+       54.8421
+      ],
+      [
+       -6,
+       10.2027,
+       48
+      ]
+     ]
+    },
+    {
+     "id": "home",
+     "type": "slide",
+     "from": {
+      "joint": "R"
+     },
+     "to": {
+      "joint": "M"
+     },
+     "surface": "slide",
+     "half_width": 12,
+     "bank": {
+      "gain": 0,
+      "max_deg": 0
+     },
+     "edge_left": {
+      "type": "wall"
+     },
+     "edge_right": {
+      "type": "wall"
+     },
+     "checkpoints": [
+      0.4,
+      0.6
+     ],
+     "profile": "flat",
+     "profile_numbers": {
+      "start": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "middle": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      },
+      "end": {
+       "cross_deg": 0,
+       "side_height": 0,
+       "curve": 2
+      }
+     },
+     "points": [
+      [
+       0,
+       10.2027,
+       48
+      ],
+      [
+       0,
+       8.7452,
+       41.1429
+      ],
+      [
+       0,
+       7.2877,
+       34.2857
+      ],
+      [
+       0,
+       5.8301,
+       27.4286
+      ],
+      [
+       0,
+       4.3726,
+       20.5714
+      ],
+      [
+       0,
+       2.9151,
+       13.7143
+      ],
+      [
+       0,
+       1.4575,
+       6.8571
+      ],
+      [
+       0,
+       0,
+       0
+      ]
+     ]
+    }
+   ],
+   "splits": [
+    {
+     "id": "small",
+     "from": "j64",
+     "to": "h3",
+     "ways": [
+      {
+       "id": "round",
+       "pieces": [
+        "round"
+       ],
+       "risk": "safe"
+      },
+      {
+       "id": "hop",
+       "pieces": [
+        "hop_in",
+        "launch_small",
+        "hop_out"
+       ],
+       "risk": "risky"
+      }
+     ]
+    },
+    {
+     "id": "wedge",
+     "from": "j72",
+     "to": "wedge_R",
+     "ways": [
+      {
+       "id": "left",
+       "pieces": [
+        "wedge_left"
+       ],
+       "risk": "safe"
+      },
+      {
+       "id": "right",
+       "pieces": [
+        "wedge_right"
+       ],
+       "risk": "safe"
+      }
+     ]
+    },
+    {
+     "id": "outcrop",
+     "from": "j73",
+     "to": "outcrop_R",
+     "ways": [
+      {
+       "id": "left",
+       "pieces": [
+        "outcrop_left"
+       ],
+       "risk": "safe"
+      },
+      {
+       "id": "right",
+       "pieces": [
+        "outcrop_right"
+       ],
+       "risk": "safe"
+      }
+     ],
+     "outcrop": {
+      "from": 0.45,
+      "to": 0.55
+     }
+    },
+    {
+     "id": "top",
+     "from": "j81",
+     "to": "R",
+     "ways": [
+      {
+       "id": "normal",
+       "pieces": [
+        "normal_in",
+        "launch_step_1",
+        "step_1",
+        "launch_step_2",
+        "step_2",
+        "launch_step_3",
+        "normal_out"
+       ],
+       "risk": "safe"
+      },
+      {
+       "id": "huge",
+       "pieces": [
+        "huge_in",
+        "launch_huge",
+        "land_huge"
+       ],
+       "risk": "risky"
+      }
+     ]
+    }
+   ],
+   "lap": [
+    "run_up",
+    "pad_2",
+    "trough",
+    "slope",
+    "level",
+    "ridge",
+    "bank_left",
+    "sheet",
+    "tunnel",
+    "pad_3",
+    "surfaces",
+    "edge_wall_soft",
+    "edge_rail_drop",
+    "grip_in",
+    "grip",
+    "bank_right",
+    "pad_4",
+    "hills_gentle_in",
+    "hills_gentle",
+    "hills_gentle_out",
+    "hills_normal_in",
+    "hills_normal",
+    "hills_normal_out",
+    "hills_tall_in",
+    "hills_tall",
+    "hills_tall_out",
+    "hills_curved_in",
+    "hills_curved",
+    "hills_curved_out",
+    "pad_5",
+    "turn_gentle",
+    "turn_between",
+    "turn_tight",
+    "fast_in",
+    "fast",
+    "fast_out",
+    "bank_gentle_r",
+    "bank_gentle_l",
+    "bank_tight_r",
+    "bank_between",
+    "bank_tight_l",
+    "pad_6",
+    "walk",
+    "climbs",
+    "rolling",
+    "pad_7",
+    "field",
+    "to_lift_1",
+    "lift_1",
+    "land_lift_1",
+    "u_turn_1",
+    "pad_10",
+    "items",
+    "pad_11",
+    "long_slope_in",
+    "long_slope",
+    "long_out",
+    "pad_12",
+    "gentle_slope_in",
+    "gentle_slope",
+    "gentle_out",
+    "to_lift_2",
+    "lift_2",
+    "land_lift_2",
+    "u_turn_2",
+    "pad_8",
+    {
+     "split": "small"
+    },
+    "to_normal",
+    "launch_normal",
+    "land_normal",
+    "to_lift_5",
+    "lift_5",
+    "land_lift_5",
+    "to_lift_6",
+    "lift_6",
+    "land_lift_6",
+    "pad_9",
+    "split_in",
+    {
+     "split": "wedge"
+    },
+    "joined",
+    {
+     "split": "outcrop"
+    },
+    "upper",
+    "under_turn",
+    "under",
+    "to_lift_3",
+    "lift_3",
+    "land_lift_3",
+    "back",
+    "last_turn",
+    "choose",
+    {
+     "split": "top"
+    },
+    "home"
+   ],
+   "start": [
+    "platform",
+    "drop_in"
+   ],
+   "lap_line": {
+    "joint": "M"
+   },
+   "sections": [
+    {
+     "number": 1,
+     "name": "Start and run-up",
+     "piece": "platform",
+     "at": 0.333,
+     "lat": 0,
+     "speed": 0,
+     "steady": 13.9,
+     "features": [
+      "start platform",
+      "slip road",
+      "lap line"
+     ]
+    },
+    {
+     "number": 2,
+     "name": "Cross-sections",
+     "piece": "pad_2",
+     "at": 0.7,
+     "lat": 0,
+     "speed": 15,
+     "steady": 21.5,
+     "features": [
+      "trough",
+      "wide slope",
+      "flat",
+      "ridge",
+      "left bank",
+      "sheet",
+      "tunnel floor",
+      "roof"
+     ]
+    },
+    {
+     "number": 3,
+     "name": "Surfaces and edges",
+     "piece": "pad_3",
+     "at": 0.7,
+     "lat": 0,
+     "speed": 12,
+     "steady": 13.9,
+     "features": [
+      "every surface in strips",
+      "wall",
+      "soft",
+      "rail",
+      "drop",
+      "back to track"
+     ]
+    },
+    {
+     "number": 3,
+     "name": "Stopping on foot surfaces",
+     "piece": "grip_in",
+     "at": 0.1,
+     "lat": 0,
+     "speed": 20,
+     "steady": 22.9,
+     "features": [
+      "friction 0.8 (left), 1.0 (middle) and 1.6 (right)",
+      "sliding in fast, then standing up"
+     ]
+    },
+    {
+     "number": 4,
+     "name": "Hills",
+     "piece": "pad_4",
+     "at": 0.7,
+     "lat": 0,
+     "speed": 20,
+     "steady": 21.5,
+     "features": [
+      "gentle, normal and tall hills",
+      "curved hills",
+      "run-outs"
+     ]
+    },
+    {
+     "number": 5,
+     "name": "Turns",
+     "piece": "pad_5",
+     "at": 0.7,
+     "lat": 0,
+     "speed": 20,
+     "steady": 21.5,
+     "features": [
+      "gentle and tight turns, flat and banked"
+     ]
+    },
+    {
+     "number": 5,
+     "name": "Top speed",
+     "piece": "fast_in",
+     "at": 0.1,
+     "lat": 0,
+     "speed": 30,
+     "steady": 30.1,
+     "features": [
+      "top speed",
+      "tuck",
+      "slipstream"
+     ]
+    },
+    {
+     "number": 6,
+     "name": "On foot",
+     "piece": "pad_6",
+     "at": 0.7,
+     "lat": 0,
+     "speed": 8,
+     "steady": 13.9,
+     "features": [
+      "a gap and the bridge beside it",
+      "a step and its ramp",
+      "climbs of 9, 13 and 18 degrees",
+      "room to walk"
+     ]
+    },
+    {
+     "number": 7,
+     "name": "Rocks, trees and posts",
+     "piece": "pad_7",
+     "at": 0.7,
+     "lat": 0,
+     "speed": 15,
+     "steady": 21.5,
+     "features": [
+      "gaps of 2, 3, 4.5 and 6 m"
+     ]
+    },
+    {
+     "number": 8,
+     "name": "Launches",
+     "piece": "pad_8",
+     "at": 0.7,
+     "lat": 0,
+     "speed": 12,
+     "steady": 13.9,
+     "features": [
+      "small (or slide round)",
+      "normal (the huge one is at the top split)"
+     ]
+    },
+    {
+     "number": 8,
+     "name": "Huge launch",
+     "piece": "choose",
+     "at": 0.3,
+     "lat": 4,
+     "speed": 12,
+     "steady": 0,
+     "features": [
+      "right: the huge launch",
+      "left: three normal ones"
+     ]
+    },
+    {
+     "number": 9,
+     "name": "Splits and crossing",
+     "piece": "pad_9",
+     "at": 0.7,
+     "lat": 0,
+     "speed": 15,
+     "steady": 21.5,
+     "features": [
+      "a split with a wedge",
+      "a split round an outcrop",
+      "a crossing"
+     ]
+    },
+    {
+     "number": 10,
+     "name": "Items",
+     "piece": "pad_10",
+     "at": 0.7,
+     "lat": 0,
+     "speed": 15,
+     "steady": 21.5,
+     "features": [
+      "rows of bubbles",
+      "a bubble of each item",
+      "boost pads",
+      "a long straight"
+     ]
+    },
+    {
+     "number": 11,
+     "name": "Long slope",
+     "piece": "pad_11",
+     "at": 0.7,
+     "lat": 0,
+     "speed": 5,
+     "steady": 20.1,
+     "features": [
+      "12 degrees for 260 m",
+      "comparing damping"
+     ]
+    },
+    {
+     "number": 12,
+     "name": "Gentle slope",
+     "piece": "pad_12",
+     "at": 0.7,
+     "lat": 0,
+     "speed": 5,
+     "steady": 7.9,
+     "features": [
+      "5 degrees for 100 m",
+      "comparing damping"
+     ]
+    }
+   ],
+   "chick": {
+    "none": "not on the test track"
+   }
+  }
+ ]
+}

@@ -4,8 +4,9 @@ extends SceneTree
 ##     godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/track_test.gd -- small
 ##
 ## After the `--`: `small`, `all`, or a course id (as many as you like). `map` leaves out the
-## rolling bodies, and `penguin` adds one real penguin round the small course. `shots=<dir>`
-## (without --headless) only takes pictures.
+## rolling bodies, and `penguin` adds one real penguin. `record` adds each playable course that
+## passes everything (with the bodies) to data/courses/checked.json, which lets the game list
+## it. `shots=<dir>` (without --headless) only takes pictures.
 
 const Track := preload("res://scripts/track/track.gd")
 const TrackData := preload("res://scripts/track/track_data.gd")
@@ -44,14 +45,30 @@ func _run() -> void:
 		elif a == "all":
 			for c: Dictionary in TrackData.list():
 				which.append([c["id"], TrackData.PATH])
-		elif a != "map" and a != "penguin":
+		elif not a in ["map", "penguin", "record"]:
 			which.append([a, TrackData.PATH])
 	if which.is_empty():
 		which.append(["small", SMALL])
 	for one: Array in which:
+		var before := failed
 		await _course(one[0], one[1], shots, not args.has("map"), args.has("penguin"))
+		if args.has("record") and not args.has("map") and shots == "" and one[1] == TrackData.PATH:
+			_record(one[0], failed == before)
 	print("TRACK: ", "ALL PASS" if failed == 0 else "%d FAILED" % failed)
 	quit(1 if failed > 0 else 0)
+
+
+func _record(id: String, passed: bool) -> void:
+	var checked := {}
+	if FileAccess.file_exists(TrackData.CHECKED):
+		checked = JSON.parse_string(FileAccess.get_file_as_string(TrackData.CHECKED))
+	checked.erase(id)
+	if passed and data != null and data.id == id and data.playable and data.problems.is_empty():
+		checked[id] = data.fingerprint
+	var file := FileAccess.open(TrackData.CHECKED, FileAccess.WRITE)
+	file.store_string(JSON.stringify(checked, "\t") + "\n")
+	file.close()
+	print("checked.json: %s" % str(checked))
 
 
 func _course(id: String, path: String, shots: String, bodies: bool, penguin: bool) -> void:
@@ -66,7 +83,8 @@ func _course(id: String, path: String, shots: String, bodies: bool, penguin: boo
 		return
 	map = track.map
 	data = track.data
-	print("---- %s: built in %d ms, %d gates; missing: %s" % [id, Time.get_ticks_msec() - began, map.gates.size(), ", ".join(data.missing)])
+	print("---- %s (%s): built in %d ms, %d gates, %d triangles drawn and %d solid; missing: %s" % [id, data.fingerprint, Time.get_ticks_msec() - began, map.gates.size(), track.triangles().x, track.triangles().y, ", ".join(data.missing)])
+	check("no problems in the data", data.problems.is_empty())
 	for problem in data.problems:
 		print("  data problem: ", problem)
 	for i in 3:
@@ -84,6 +102,7 @@ func _course(id: String, path: String, shots: String, bodies: bool, penguin: boo
 	_timing()
 	_rays()
 	_winding()
+	_objects()
 	if bodies:
 		await _roll_all()
 	if penguin:
@@ -100,7 +119,7 @@ func _in_share(p: TrackData.Piece, s: float, more := 1.0) -> bool:
 	for share in p.shares:
 		if (s if share.at_start else p.length - s) <= share.reach + more:
 			return true
-	return p.follows >= 0 and s > p.follow_from
+	return p.follows >= 0
 
 
 func _is_host(p: TrackData.Piece) -> bool:
@@ -149,24 +168,67 @@ func _places() -> void:
 						wrong_at = "%s %.0f m, side %.1f gave %s %.0f m" % [p.id, s, lat, data.pieces[got.piece].id, got.s]
 	check("places come back the same", worst < 0.05 and lost == 0, "worst %.3f m at %s; %d lost %s" % [worst, worst_at, lost, lost_at])
 	check("places found with no hint", wrong == 0, "%d of %d wrong %s" % [wrong, searched, wrong_at])
-	# above and below whatever crosses, with a hint
+	# all along and across whatever passes over or under something else, at several heights,
+	# going both ways, with a hint and without
 	var crossings := 0
 	var stolen := 0
+	var blind := 0
+	var pairs := {}
 	for p: TrackData.Piece in _track_pieces():
-		for k in range(1, int(p.length / 3.0)):
-			var at := map.surface_point(p.index, k * 3.0, 0.0, 0.72)
-			for q: TrackData.Piece in _track_pieces():
-				if q == p or q.next.has(p.index) or p.next.has(q.index) or (p.split >= 0 and p.split == q.split) or not q.lap or not p.lap:
-					continue
-				if map.fits(q.index, _nearest(q, at), at, got) or absf(got.lat) > 4.0 or got.s < 0.0 or got.s > q.length:
-					continue
-				crossings += 1
-				hint.piece = p.index
-				hint.s = k * 3.0
-				hint.index = map._index_at(p, hint.s)
-				if map.where(at, hint).piece != p.index or map.where(at).piece != p.index:
-					stolen += 1
-	check("places above and below crossings", stolen == 0, "%d spots over or under another piece, %d wrong" % [crossings, stolen])
+		for q: TrackData.Piece in _track_pieces():
+			if q == p or q.next.has(p.index) or p.next.has(q.index) or (p.split >= 0 and p.split == q.split) or not _box(p).intersects(_box(q)):
+				continue
+			var over_box := _box(q)
+			var s := 0.5
+			while s < p.length:
+				for share: float in [-0.9, -0.45, 0.0, 0.45, 0.9]:
+					var lat := share * map._read(p, p.floor_right if share > 0.0 else p.floor_left, s)
+					var ground := map.surface_point(p.index, s, lat)
+					if not over_box.has_point(ground):
+						continue
+					map._project(q, ground, map._index_at(q, _nearest(q, ground)))
+					var there := map._s
+					if there < 0.0 or there > q.length or absf(map._lat) > map._read(q, q.floor_right, there):
+						continue
+					var over := map.surface_height(q.index, there, map._lat) - ground.y
+					if absf(over) < 3.0:
+						continue
+					pairs["%s/%s" % [p.id, q.id]] = minf(absf(over), pairs.get("%s/%s" % [p.id, q.id], INF))
+					for lift: float in [0.72, 2.5, 5.0]:
+						if over > 0.0 and lift > over - 2.0:
+							continue
+						for way: float in [-12.0, 0.0, 12.0]:
+							var f := map._heading(p, s) * way
+							crossings += 1
+							hint.piece = p.index
+							hint.s = s
+							hint.index = map._index_at(p, s)
+							var at := ground + Vector3.UP * lift
+							if map.where(at, hint, Vector3(f.x, 0, f.y), got).piece != p.index:
+								stolen += 1
+							if map.where(at, null, Vector3(f.x, 0, f.y), got).piece == q.index:
+								blind += 1
+				s += 1.0
+	var apart := ""
+	for pair: String in pairs:
+		apart += "%s %.1f m  " % [pair, pairs[pair]]
+	check("places above and below crossings", stolen == 0 and blind == 0, "%d places, %d wrong with a hint and %d without; nearest: %s" % [crossings, stolen, blind, apart])
+
+
+var _boxes := {}
+
+## Everywhere that is over or under a piece.
+func _box(p: TrackData.Piece) -> AABB:
+	var key := p.get_instance_id()
+	if not _boxes.has(key):
+		var box := AABB(p.pos[0], Vector3.ZERO)
+		for at in p.pos:
+			box = box.expand(at)
+		box = box.grow(20.0)
+		box.position.y -= 1000.0
+		box.size.y += 2000.0
+		_boxes[key] = box
+	return _boxes[key]
 
 
 func _nearest(p: TrackData.Piece, at: Vector3) -> float:
@@ -191,6 +253,27 @@ func _routes() -> Array:
 	return out
 
 
+func _lap_length() -> float:
+	var total := 0.0
+	for p in data.pieces:
+		total += p.length
+	return total
+
+
+## Enough routes for every way of every split to be taken once.
+func _each_way() -> Array:
+	var most := 1
+	for split: Dictionary in data.splits:
+		most = maxi(most, (split["ways"] as Array).size())
+	var out: Array = []
+	for w in most:
+		var route := PackedInt32Array()
+		for split: Dictionary in data.splits:
+			route.append(w % (split["ways"] as Array).size())
+		out.append(route)
+	return out
+
+
 class Walker:
 	var st: TrackMap.State
 	var piece := 0
@@ -205,7 +288,7 @@ class Walker:
 
 
 ## Moves a pretend racer `metres` along a route in small steps (backward below 0).
-func _walk(w: Walker, route: PackedInt32Array, metres: float, side := 0.0, skip := -1.0) -> int:
+func _walk(w: Walker, route: PackedInt32Array, metres: float, side := 0.0, skip := 0.0) -> int:
 	var all := 0
 	var place := TrackMap.State.new()
 	var going := signf(metres)
@@ -229,7 +312,7 @@ func _walk(w: Walker, route: PackedInt32Array, metres: float, side := 0.0, skip 
 		w.s = place.s
 		var p := data.pieces[w.piece]
 		var lat := side * minf(map._read(p, p.floor_right, w.s), map._read(p, p.floor_left, w.s))
-		if skip > 0.0:
+		if skip != 0.0:
 			lat = skip
 		var f := map._heading(p, w.s) * 15.0 * going
 		all |= _note(w, map.advance(w.st, map.surface_point(w.piece, w.s, lat, 0.72), Vector3(f.x, 0, f.y), 1.0 / 60.0))
@@ -267,7 +350,7 @@ func _laps() -> void:
 	for route: PackedInt32Array in _routes():
 		count += 1
 		var w := _begin()
-		_walk(w, route, 20000.0)
+		_walk(w, route, _lap_length() * (data.laps + 1.0))
 		if not w.st.finished or w.laps != data.laps or w.launches != w.landings or w.lowest_step < -0.002 or absf(map.progress(w.st) - data.laps) > 0.001 or w.st.missed:
 			bad += "%s: finished %s, %d laps, %d launches and %d landings, progress %.3f, biggest drop %.4f; " % [
 					str(route), w.st.finished, w.laps, w.launches, w.landings, map.progress(w.st), -w.lowest_step]
@@ -299,7 +382,7 @@ func _wrong_ways() -> void:
 			"progress %.3f, %.3f, back on %s %.3f, then %.3f; %s" % [before, ahead_of_line, back_on, behind, map.progress(w.st), slip.id])
 	# a whole lap, then back over the line and on again: one lap only
 	w = _begin()
-	for hop in 4000:
+	for hop in int(_lap_length() * 2.0):
 		_walk(w, route, 1.0)
 		if w.laps == 2:
 			break
@@ -313,14 +396,17 @@ func _wrong_ways() -> void:
 	_walk(w, route, first + 2.0)
 	var gates_then := w.gates
 	var held := 0
+	# (on the outside of the bend, where distances don't fold back on themselves)
+	var lap_first := data.pieces[data.lap[0]]
+	var outside := -24.0 if lap_first.bend[lap_first.n - 3] >= 0.0 else 24.0
 	for k in 60:
-		held |= _walk(w, route, 2.0, 0.0, 60.0)
+		held |= _walk(w, route, 2.0, 0.0, outside)
 		if held & TrackMap.MISSED:
 			break
 	var capped := map.progress(w.st)
 	var spot := map.safe_place(w.st)
 	check("a missed gate holds progress and puts them back", held & TrackMap.MISSED != 0 and w.gates <= gates_then + 1 and capped < 0.2 and not w.st.missed and not w.st.off
-			and spot.transform.origin.is_finite(), "progress held at %.3f; put back on %s at %.1f m" % [capped, data.pieces[w.st.piece].id, w.st.s])
+			and spot.transform.origin.is_finite(), "events %d, %d gates then %d, off %s; progress held at %.3f; put back on %s at %.1f m" % [held, gates_then, w.gates, w.st.off, capped, data.pieces[w.st.piece].id, w.st.s])
 	# both sides of every wedge, and changing your mind before it
 	var wedges := ""
 	for apron in data.aprons:
@@ -365,9 +451,10 @@ func _wrong_ways() -> void:
 func _resets() -> void:
 	var bad := ""
 	var count := 0
+	var hops := int(_lap_length() / 3.0)
 	for route: PackedInt32Array in _routes():
 		var w := _begin()
-		for hop in 5000:
+		for hop in hops:
 			_walk(w, route, 7.0)
 			if w.st.lap > 1 or w.st.finished:
 				break
@@ -389,12 +476,25 @@ func _flights() -> void:
 	var f := Launch.Flight.new()
 	for L in data.launches:
 		var bad := ""
+		var close := {}
 		for k in 8:
 			var side := clampf((k - 3.5) * 1.6, -Launch.KEEP_SIDE, Launch.KEEP_SIDE)
 			for more: float in [-2.0, 0.0, 2.0]:
 				var at_side := clampf(side + more, -Launch.MOST_SIDE, Launch.MOST_SIDE)
 				map.flight(k * 0 + data.pieces[L.piece].launch, at_side, 0.0, f)
 				var from := f.position
+				var round_it := SphereShape3D.new()
+				round_it.radius = 1.5
+				var near := PhysicsShapeQueryParameters3D.new()
+				near.shape = round_it
+				near.collision_mask = 1 | 4
+				for step in range(1, 61):
+					var seconds: float = L.time * step / 60.0
+					if seconds > 0.6 and seconds < L.time - 0.35:
+						map.flight(data.pieces[L.piece].launch, at_side, seconds, f)
+						near.transform = Transform3D(Basis.IDENTITY, f.position)
+						for found: Dictionary in space.intersect_shape(near, 2):
+							close[(found["collider"] as Node).name] = "%.1f m aside, %.1f s in" % [at_side, seconds]
 				for step in range(1, 61):
 					map.flight(data.pieces[L.piece].launch, at_side, L.time * step / 60.0, f)
 					var query := PhysicsRayQueryParameters3D.create(from, f.position, 1 | 4)
@@ -404,7 +504,7 @@ func _flights() -> void:
 					from = f.position
 				if absf(f.position.y - map.surface_height(L.onto, 0.0, at_side) - Launch.BODY) > 0.02 or not f.landed or absf(f.velocity.length() - L.land_speed) > 0.01:
 					bad += " lands %.3f m off the ground at %.1f m/s;" % [f.position.y - map.surface_height(L.onto, 0.0, at_side) - Launch.BODY, f.velocity.length()]
-		check("flight %s" % data.pieces[L.piece].id, bad == "", "%.2f s, %.0f m; %s" % [L.time, L.distance, bad])
+		check("flight %s" % data.pieces[L.piece].id, bad == "" and close.is_empty(), "%.2f s, %.0f m; within 1.5 m: %s; %s" % [L.time, L.distance, close, bad])
 
 
 func _looking_ahead() -> void:
@@ -430,8 +530,8 @@ func _looking_ahead() -> void:
 	var st := map.start(0)
 	st.piece = data.lap[0]
 	st.s = 0.0
-	var split := map.next_split(st, 2000.0)
-	var launch := map.next_launch(st, 5000.0)
+	var split := map.next_split(st, _lap_length())
+	var launch := map.next_launch(st, _lap_length())
 	check("next split and launch", (split.x >= 0.0) == (data.splits.size() > 0) and (launch.x >= 0.0) == (data.launches.size() > 0), "split %s, launch %s" % [split, launch])
 
 
@@ -503,7 +603,7 @@ func _rays() -> void:
 			var right := map._read(p, p.floor_right, s) + map._read(p, p.soft_right, s)
 			for k in 24:
 				var lat := lerpf(-left + 0.02, right - 0.02, (k + 0.37 * fmod(s, 1.0)) / 23.5)
-				if lat > right - 0.02 or _near_block(p, s, lat) or _near_step(p, s, lat):
+				if lat > right - 0.02 or _near_tip(p, s, lat) or _near_block(p, s, lat) or _near_step(p, s, lat):
 					continue
 				count += 1
 				var want := map.surface_point(p.index, s, lat)
@@ -522,10 +622,11 @@ func _rays() -> void:
 	check("no holes in the floor", gaps == 0, "%d rays, %d missed: %s" % [count, gaps, gap_at])
 	var rough := ""
 	for id: String in by_piece:
-		if float(by_piece[id][0]) > 0.06:
+		if float(by_piece[id][0]) > 0.03:
 			rough += "%s %.2f (%.1f m, side %.1f, %s)  " % [id, by_piece[id][0], by_piece[id][1], by_piece[id][2], by_piece[id][3]]
-	check("the collision matches the map", worst < 0.06, "worst %.3f m at %s; over 0.06: %s" % [worst, worst_at, rough])
+	check("the collision matches the map", worst <= 0.03, "worst %.3f m at %s; over 0.03: %s" % [worst, worst_at, rough])
 	_joins()
+	_kinks()
 
 
 func _near_step(p: TrackData.Piece, s: float, lat: float) -> bool:
@@ -534,6 +635,17 @@ func _near_step(p: TrackData.Piece, s: float, lat: float) -> bool:
 			if absf(s - edge) < 0.08:
 				return true
 		if s > box[0] and s < box[1] and (absf(lat - box[2]) < 0.08 or absf(lat - box[3]) < 0.08):
+			return true
+	return false
+
+
+## On the edge of the floor in the first metre past a wedge's tip, where the two ways' lips
+## start from one point (a fence stands there, so nobody gets to it).
+func _near_tip(p: TrackData.Piece, s: float, lat: float) -> bool:
+	for share in p.shares:
+		var past := (s if share.at_start else p.length - s) - share.reach
+		var edge := map._read(p, p.floor_right if share.side > 0 else p.floor_left, s)
+		if not share.apron.whole and past > -0.3 and past < 1.0 and lat * share.side > edge - 0.3:
 			return true
 	return false
 
@@ -562,7 +674,7 @@ func _joins() -> void:
 				continue
 			joins += 1
 			for j in 25:
-				var share := -0.97 + 1.94 * j / 24.0
+				var share := -0.963 + 1.94 * j / 24.0
 				var lat := share * minf(map._read(q, q.floor_right, 0.0), map._read(q, q.floor_left, 0.0))
 				var line := PackedVector3Array()
 				for step in range(-20, 21):
@@ -614,7 +726,7 @@ func _joins() -> void:
 			var p := data.pieces[apron.b]
 			for j in 15:
 				var line := PackedVector3Array()
-				var s := p.follow_from
+				var s := 0.3
 				while s < p.length - 0.05:
 					var share := -0.95 + 1.9 * j / 14.0
 					line.append(map.surface_point(p.index, s, share * map._read(p, p.floor_right, s)))
@@ -627,6 +739,93 @@ func _joins() -> void:
 					holes += int(got.y)
 					hole_at = "along %s" % p.id
 	check("shared floors are one smooth floor", worst < 0.03 and holes == 0, "%d of them; worst %.3f m at %s; %d holes %s" % [data.aprons.size(), worst, worst_at, holes, hole_at])
+
+
+## How sharply the ground turns along the way racers go, on every piece and over every join
+## (but for steps): the angle between one half metre and the next, and how much more that
+## is than the map says its curve is there (which is what flat triangles add).
+func _kinks() -> void:
+	var worst := {"added by flat triangles": [0.0, ""], "in the middle": [0.0, ""], "near the sides": [0.0, ""]}
+	for p: TrackData.Piece in _track_pieces():
+		for k in p.next:
+			var q := data.pieces[k]
+			var joined := q.launch < 0 and q.from == p.to
+			for share: float in [-0.95, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 0.95]:
+				var widest := 0.0
+				for i in p.n:
+					widest = maxf(widest, p.floor_right[i] if share > 0.0 else p.floor_left[i])
+				var fixed := share * widest
+				var last := p.length + (2.0 if joined else 0.0)
+				var heights: Array[float] = []
+				var spots: Array[Vector3] = []
+				var s := 1.0
+				while s < last:
+					var lat := fixed
+					var at: Vector3
+					var on := p
+					if s <= p.length:
+						at = map.surface_point(p.index, s, lat)
+					else:
+						lat += p.to_offset - q.from_offset
+						at = map.surface_point(q.index, s - p.length, lat)
+						on = q
+					var hit := _ray(at)
+					heights.append(NAN if hit.is_empty() or lat > map._read(on, on.floor_right, s if on == p else 0.0) - 0.4 or -lat > map._read(on, on.floor_left, s if on == p else 0.0) - 0.4 or _near_block(p, minf(s, p.length), lat) else (hit["position"] as Vector3).y)
+					spots.append(at)
+					s += 0.5
+				for j in range(1, heights.size() - 1):
+					var here := 1.0 + j * 0.5
+					if is_nan(heights[j - 1] + heights[j] + heights[j + 1]) or _stepped(p, here) or _near_tip(p, minf(here, p.length), fixed):
+						continue
+					var a := atan2(heights[j] - heights[j - 1], Vector2(spots[j].x - spots[j - 1].x, spots[j].z - spots[j - 1].z).length())
+					var b := atan2(heights[j + 1] - heights[j], Vector2(spots[j + 1].x - spots[j].x, spots[j + 1].z - spots[j].z).length())
+					var c := atan2(spots[j].y - spots[j - 1].y, Vector2(spots[j].x - spots[j - 1].x, spots[j].z - spots[j - 1].z).length())
+					var d := atan2(spots[j + 1].y - spots[j].y, Vector2(spots[j + 1].x - spots[j].x, spots[j + 1].z - spots[j].z).length())
+					var kind := "near the sides" if absf(fixed) > 0.65 * map._read(p, p.floor_right if fixed > 0.0 else p.floor_left, minf(here, p.length)) else "in the middle"
+					var at := "%s to %s, %.1f of %.1f m, side %.1f" % [p.id, q.id, here, p.length, fixed]
+					var turn := absf(rad_to_deg(b - a))
+					var added := absf(rad_to_deg((b - a) - (d - c)))
+					if added > float(worst["added by flat triangles"][0]):
+						worst["added by flat triangles"] = [added, at]
+					if turn > float(worst[kind][0]) and (p.wave_count == 0 or here > p.length - 0.6):
+						worst[kind] = [turn, at]
+	check("flat triangles don't add bumps", float(worst["added by flat triangles"][0]) < 2.0, "at most %.1f degrees in half a metre, %s" % worst["added by flat triangles"])
+	# how sharply the layout itself curves: for whoever designs it, not a pass or fail
+	for kind: String in ["in the middle", "near the sides"]:
+		print("NOTE  %s: the layout's own sharpest curve %s is %.1f degrees in half a metre, %s" % ([now_testing, kind] + worst[kind]))
+	# a corner right at a join is different: there the slope itself jumps
+	var jump := 0.0
+	var jump_at := ""
+	var aside := 0.0
+	var aside_at := ""
+	for p: TrackData.Piece in _track_pieces():
+		for k in p.next:
+			var q := data.pieces[k]
+			if q.launch >= 0 or q.from != p.to or absf(q.grade[0] - p.grade[p.n - 1]) > 0.02:
+				continue
+			for share: float in [-0.8, -0.4, 0.0, 0.4, 0.8]:
+				var lat := share * map._read(q, q.floor_right if share > 0.0 else q.floor_left, 0.0)
+				var other := lat + q.from_offset - p.to_offset
+				var a := map.surface_point(p.index, p.length - 0.06, other) - map.surface_point(p.index, p.length - 0.01, other)
+				var b := map.surface_point(q.index, 0.01, lat) - map.surface_point(q.index, 0.06, lat)
+				var turn := absf(rad_to_deg(atan2(a.y, Vector2(a.x, a.z).length()) - atan2(b.y, Vector2(b.x, b.z).length())))
+				if share != 0.0:
+					# (to the side it does where a bend starts all at once, as its inside is steeper)
+					if turn > aside:
+						aside = turn
+						aside_at = "%s to %s, side %.1f, where the bend goes from %.3f to %.3f" % [p.id, q.id, lat, p.bend[p.n - 1], q.bend[0]]
+				elif turn > jump:
+					jump = turn
+					jump_at = "%s to %s, side %.1f" % [p.id, q.id, lat]
+	print("NOTE  %s: the biggest jump in slope at a join, away from the middle, is %.1f degrees, %s" % [now_testing, aside, aside_at])
+	check("the slope doesn't jump at a join, down the middle", jump < 1.5, "at most %.2f degrees, %s" % [jump, jump_at])
+
+
+func _stepped(p: TrackData.Piece, s: float) -> bool:
+	for box in p.steps:
+		if s > box[0] - 1.0 and s < box[1] + 1.0:
+			return true
+	return false
 
 
 func _bumps(line: PackedVector3Array) -> Vector2:
@@ -651,10 +850,10 @@ func _bumps(line: PackedVector3Array) -> Vector2:
 func _winding() -> void:
 	var wrong := 0
 	var where_wrong := ""
+	var biggest_wrong := 0.0
 	var count := 0
-	for title: String in ["Drawn", "Roofs"]:
-		var node: MeshInstance3D = track.get_node_or_null(title)
-		if node == null:
+	for node: MeshInstance3D in track.find_children("*", "MeshInstance3D", false, false):
+		if not node.is_in_group(&"track_drawn"):
 			continue
 		var arrays := node.mesh.surface_get_arrays(0)
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -665,9 +864,42 @@ func _winding() -> void:
 				count += 1
 				if face.dot(normals[k]) < 0.0:
 					wrong += 1
+					biggest_wrong = maxf(biggest_wrong, face.length() * 0.5)
 					var at := map.where(points[k])
 					where_wrong = "%s %.1f m, side %.1f, %.4f m2" % [data.pieces[at.piece].id, at.s, at.lat, face.length() * 0.5]
-	check("no inside-out faces", wrong == 0, "%d of %d %s" % [wrong, count, where_wrong])
+	check("no inside-out faces", wrong == 0, "%d of %d, the biggest %.4f m2; %s" % [wrong, count, biggest_wrong, where_wrong])
+
+
+## Bubbles, boost pads, and where each section starts.
+func _objects() -> void:
+	var bad := ""
+	for group: Array in [track.bubbles, track.pads]:
+		for k in group.size():
+			var one: Dictionary = group[k]
+			var p := data.pieces[one["piece"]]
+			if one["id"] != k or not map._clear(p, one["s"], one["lat"]) or map.is_off(one["piece"], one["s"], one["lat"], 0.5):
+				bad += "%s %.0f m, side %.1f; " % [p.id, one["s"], one["lat"]]
+			if one.has("order") and (one["order"] as Array).is_empty() == (one["set"] == ""):
+				bad += "an order for %s; " % one["set"]
+	var again := TrackMap.new(data)
+	var same := str(track.TrackObjects.bubbles(again)) == str(track.bubbles)
+	check("bubbles and boost pads", bad == "" and same, "%d bubbles, %d pads, the same twice: %s; not clear: %s" % [track.bubbles.size(), track.pads.size(), same, bad])
+	if track.sections().is_empty():
+		return
+	bad = ""
+	for section: Dictionary in track.sections():
+		var at: Transform3D = section["transform"]
+		var p := data.pieces[section["piece"]]
+		var hit := _ray(at.origin, 0.2, 2.0)
+		var got := map.where(at.origin)
+		var f := map._heading(p, section["s"])
+		if hit.is_empty() or absf((at.origin.y - (hit["position"] as Vector3).y) - Launch.BODY) > 0.05 or got.piece != p.index or got.off \
+				or Vector2(-at.basis.z.x, -at.basis.z.z).normalized().dot(f) < 0.999 or not map._clear(p, section["s"], section["lat"]):
+			bad += "%d %s on %s; " % [section["number"], section["name"], p.id]
+	var kinds := ""
+	for kind: String in ["centre", "best", "gates", "edges", "flights"]:
+		kinds += "%d %s  " % [track.lines(kind).size(), kind]
+	check("where each section starts", bad == "", "%d; lines: %s; wrong: %s" % [track.sections().size(), kinds, bad])
 
 
 # ---------------------------------------------------------------- rolling
@@ -733,7 +965,8 @@ func _drive(ball: Ball) -> int:
 	ball.stuck = ball.stuck + 1 if ball.linear_velocity.length() < 0.8 else 0
 	if (ball.off > 30 or ball.stuck > 120 or st.missed) and ball.trouble == "":
 		ball.trouble = "%s on %s at %.1f m, side %.1f, height %.1f" % ["off" if ball.off > 30 else "stuck" if ball.stuck > 120 else "missed a gate", data.pieces[st.piece].id, st.s, st.lat, st.height]
-	map.ahead(st.piece, st.s, ball.route, 2.0 + ball.want * 0.35, ball.aim)
+	var want: float = ball.want if ball.want > 0.0 else float(_fastest().get(st.piece, 12.0))
+	map.ahead(st.piece, st.s, ball.route, 2.0 + want * 0.35, ball.aim)
 	var target := map.surface_point(ball.aim.piece, ball.aim.s, 0.0)
 	if data.pieces[ball.aim.piece].launch < 0:
 		var p := data.pieces[ball.aim.piece]
@@ -747,7 +980,7 @@ func _drive(ball: Ball) -> int:
 		var up := map.normal(st.piece, st.s, st.lat)
 		var to := (target - ball.global_position).slide(up).normalized()
 		var v := ball.linear_velocity
-		var speed := move_toward(v.dot(to), ball.want, 0.5)
+		var speed := move_toward(v.dot(to), want, 0.5)
 		# (jumps the step, as a racer on foot would)
 		var step := map.next_step_up(st, 1.0)
 		ball.linear_velocity = to * speed + up * v.dot(up)
@@ -756,16 +989,48 @@ func _drive(ball: Ball) -> int:
 	return did
 
 
+var _speeds := {}
+
+## The fastest a tucked slide can be at the end of each piece with no damping, going round
+## until it settles (friction and drag as in the planner's numbers).
+func _fastest() -> Dictionary:
+	if _speeds.get("for", "") == now_testing:
+		return _speeds["at"]
+	var leaving := {}
+	for again in 4:
+		for k in data.pieces.size():
+			var p := data.pieces[k]
+			if p.launch >= 0:
+				leaving[k] = data.launches[p.launch].land_speed
+				continue
+			var v := 0.0
+			for b in p.prev:
+				v = maxf(v, float(leaving.get(b, 0.0)))
+			for i in p.n - 1:
+				var slope := atan(-p.grade[i])
+				var friction := float(data.surfaces[map.surface_name(k, i * p.step)]["friction"])
+				var a := 19.0 * (sin(slope) - friction * cos(slope)) - 0.0048 * 0.66 * v * v
+				v = sqrt(maxf(1.0, v * v + 2.0 * a * p.step))
+			leaving[k] = minf(v, 52.0)
+	var at := {}
+	for k: int in leaving:
+		if data.pieces[k].launch < 0:
+			at[k] = maxf(8.0, leaving[k])
+	_speeds = {"for": now_testing, "at": at}
+	return at
+
+
 func _roll_all() -> void:
 	var lines := ""
-	for speed: float in [8.0, 24.0]:
+	# (0: as fast as anyone could be there with no damping, see _fastest)
+	for speed: float in [8.0, 24.0, 0.0]:
 		var balls: Array[Ball] = []
 		var slot := 0
-		for route: PackedInt32Array in _routes():
-			for lane: float in ([-0.5, 0.0, 0.5] if _routes().size() < 5 else [0.0]):
+		for route: PackedInt32Array in _each_way():
+			for lane: float in [-0.5, 0.0, 0.5]:
 				balls.append(_ball(slot % 8, route, speed, lane))
 				slot += 1
-		var limit := int(60.0 * (data.bounds.size.length() * 12.0 / speed + 60.0))
+		var limit := int(60.0 * (data.bounds.size.length() * 12.0 / maxf(speed, 12.0) + 60.0))
 		for frame in limit:
 			await physics_frame
 			var going := false
@@ -782,9 +1047,10 @@ func _roll_all() -> void:
 			if ball.trouble != "" or ball.laps < 2:
 				bad += "route %s lane %.1f: %s; " % [str(ball.route), ball.lane, ball.trouble if ball.trouble != "" else "only %d laps, on %s" % [ball.laps, data.pieces[ball.st.piece].id]]
 			ball.queue_free()
-		check("%d bodies once round at %.0f m/s" % [balls.size(), speed], bad == "", bad)
+		check("%d bodies once round at %s" % [balls.size(), "%.0f m/s" % speed if speed > 0.0 else "each piece's fastest with no damping (up to %.0f m/s)" % _fastest().values().max()], bad == "", bad)
 		lines += bad
 	await _land_eight()
+	await _gate()
 	if now_testing == "small":
 		await _slopes()
 
@@ -826,6 +1092,47 @@ func _land_eight() -> void:
 				bad += "one on %s, side %.1f, height %.1f; " % [data.pieces[ball.st.piece].id, ball.st.lat, ball.st.height]
 			ball.queue_free()
 		check("eight land side by side from %s" % data.pieces[L.piece].id, landed == 8 and again == 0 and bad == "", "%d landed, %d set off again, up to %.1f m to the side; %s" % [landed, again, worst, bad])
+
+
+## The slip road's fence: open, closed, and closed with someone still behind it.
+func _gate() -> void:
+	if map.slip_piece < 0:
+		return
+	var p := data.pieces[map.slip_piece]
+	var route := PackedInt32Array()
+	for split in data.splits:
+		route.append(0)
+	var said := ""
+	var ok := true
+	for test: String in ["open", "closed from behind", "closed, then put back", "closed from the loop"]:
+		track.set_slip_open(test == "open")
+		await physics_frame
+		await physics_frame
+		var ball := _ball(3, route, 12.0, 0.0)
+		ball.st.piece = p.index
+		ball.st.s = map.slip_gate_s - 5.0
+		ball.st.index = map._index_at(p, ball.st.s)
+		if test == "closed from the loop":
+			# already past the fence: it mustn't hold anyone
+			ball.st.s = map.slip_gate_s + 1.6
+		ball.global_position = map.surface_point(p.index, ball.st.s, 0.0, 0.5)
+		if test == "closed, then put back":
+			ok = ok and map.behind_gate(ball.st)
+			var place := map.safe_place(ball.st)
+			ball.global_position = place.transform.origin
+			ok = ok and data.pieces[ball.st.piece].lap and ball.st.lap == 0 and map.progress(ball.st) < 0.0
+		var crossed := false
+		for frame in 360:
+			await physics_frame
+			if _drive(ball) & TrackMap.LAP:
+				crossed = true
+				break
+		ok = ok and crossed == (test != "closed from behind")
+		said += "%s: %s; " % [test, "crosses the line" if crossed else "stopped at %.1f m (the fence is at %.1f), behind_gate %s" % [ball.st.s, map.slip_gate_s, map.behind_gate(ball.st)]]
+		ball.queue_free()
+	track.set_slip_open(true)
+	await physics_frame
+	check("the slip road's fence", ok, said)
 
 
 ## On the wide slope: rolling with no steering, going from side to side, and riding the bank.
@@ -913,6 +1220,7 @@ func _penguin() -> void:
 	var resets := ""
 	var laps := PackedFloat32Array()
 	var seconds := 0.0
+	var spent := {}
 	var tap := 0
 	var number := -1
 	for step in 60 * 260:
@@ -921,6 +1229,12 @@ func _penguin() -> void:
 		if st.launch >= 0:
 			number = st.launch
 		var did := map.advance(st, node.global_position, node.linear_velocity, 1.0 / 60.0)
+		if laps.size() == 2:
+			var p := data.pieces[st.piece]
+			var row: Array = spent.get(p.id, [0.0, p.seconds, node.get_speed(), 0.0])
+			row[0] = float(row[0]) + 1.0 / 60.0
+			row[3] = node.get_speed()
+			spent[p.id] = row
 		if did & TrackMap.LAP:
 			laps.append(seconds)
 			if laps.size() == 3:
@@ -935,7 +1249,6 @@ func _penguin() -> void:
 		node.track_up = frame.up
 		node.track_s = st.s
 		node.track_lat = st.lat
-		node.track_side = st.lat / (frame.right_width if st.lat > 0.0 else frame.left_width)
 		node.track_bend = frame.bend
 		node.track_walk = frame.walkable
 		node.ground_clear = st.height - Launch.BODY
@@ -969,8 +1282,99 @@ func _penguin() -> void:
 			tap = 5
 		hands.held = tap > 0
 	check("one real penguin, two laps", laps.size() == 3 and resets.count(";") <= 1, "over the lap line at %s s; put back: %s; on %s %.0f m, side %.1f, height %.1f" % [str(laps), resets if resets != "" else "never", data.pieces[st.piece].id, st.s, st.lat, st.height])
+	for id: String in spent:
+		print("  %-12s %5.1f s, the sums say %5.1f; %4.1f m/s in, %4.1f out" % ([id] + spent[id]))
 	node.queue_free()
 
 
-func _shots(_dir: String) -> void:
-	pass
+func _shots(dir: String) -> void:
+	dir = dir.path_join(now_testing)
+	DirAccess.make_dir_recursive_absolute(dir)
+	root.borderless = true
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-52, 35, 0)
+	light.shadow_enabled = true
+	light.directional_shadow_max_distance = 250.0
+	track.add_child(light)
+	var around := WorldEnvironment.new()
+	around.environment = Environment.new()
+	around.environment.background_mode = Environment.BG_COLOR
+	around.environment.background_color = Color(0.9, 0.75, 0.85)
+	around.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	around.environment.ambient_light_color = Color(0.8, 0.85, 0.95)
+	around.environment.ambient_light_energy = 0.55
+	track.add_child(around)
+	var cam := Camera3D.new()
+	cam.far = 4000.0
+	track.add_child(cam)
+	cam.make_current()
+	var box := data.bounds
+	DisplayServer.window_set_size(Vector2i(1400, 850))
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = maxf(box.size.z, box.size.x / 1.6) * 1.12
+	cam.global_transform = Transform3D(Basis.looking_at(Vector3(0, -1, -0.0001), Vector3(0, 0, -1)), box.get_center() + Vector3.UP * 600.0)
+	if box.size.x < box.size.z * 0.8:
+		cam.size = maxf(box.size.x, box.size.z / 1.6) * 1.12
+		cam.global_transform = Transform3D(Basis.looking_at(Vector3(0, -1, 0), Vector3(1, 0, 0)), box.get_center() + Vector3.UP * 600.0)
+	await _snap(dir, "above")
+	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+	cam.fov = 70.0
+	DisplayServer.window_set_size(Vector2i(390, 844))
+	# [name, piece, distance]: one of each kind of join, or each section
+	var spots: Array = []
+	if not track.sections().is_empty():
+		for section: Dictionary in track.sections():
+			spots.append(["section_%02d_%s" % [section["number"], data.pieces[section["piece"]].id], section["piece"], section["s"]])
+	var kinds := {}
+	for p: TrackData.Piece in _track_pieces():
+		for share in p.shares:
+			_spot_once(kinds, "outcrop" if share.apron.whole else ("split" if share.at_start else "rejoin"), p.index, (p.length * 0.3 if share.apron.whole else 0.0) if share.at_start else p.length - share.reach - 12.0)
+		if p.follows >= 0:
+			_spot_once(kinds, "slip_road", p.follows, 2.0)
+			_spot_once(kinds, "start", p.prev[0] if not p.prev.is_empty() else p.index, 4.0)
+		if not p.roofs.is_empty():
+			_spot_once(kinds, "cave", p.index, p.roofs[0].x - 4.0)
+			_spot_once(kinds, "in_cave", p.index, p.roofs[0].x + 14.0)
+		if p.wave_count > 0:
+			_spot_once(kinds, "hills", p.index, 1.0)
+		if not p.steps.is_empty():
+			_spot_once(kinds, "step", p.index, maxf(0.0, p.steps[0][0] - 9.0))
+		if not p.blocks.is_empty():
+			_spot_once(kinds, "obstacles", p.index, maxf(0.0, p.blocks[0].s - 18.0))
+		if p.rise_left[p.n / 2] != p.rise_right[p.n / 2]:
+			_spot_once(kinds, "bank", p.index, p.length * 0.3)
+	for L in data.launches:
+		_spot_once(kinds, "launch", L.before, data.pieces[L.before].length - 14.0)
+	if not data.launches.is_empty():
+		var flying := Launch.Flight.new()
+		var last := data.launches[data.launches.size() - 1]
+		map.flight(data.launches.size() - 1, 0.0, last.time - 0.35, flying)
+		cam.look_at_from_position(flying.position - flying.velocity.normalized() * 7.0 + Vector3.UP * 2.0, flying.position + flying.velocity.normalized() * 8.0)
+		await _snap(dir, "landing_from_the_air")
+		_spot_once(kinds, "landing", last.onto, 1.0)
+	for kind: String in kinds:
+		spots.append([kind, kinds[kind].x, kinds[kind].y])
+	var back := TrackMap.State.new()
+	for spot: Array in spots:
+		var p := data.pieces[spot[1]]
+		var s := clampf(spot[2], 0.0, p.length)
+		# about where the race camera is: 6.5 m back and 3.2 m up, looking down the track
+		var f := map._heading(p, s)
+		var at := map.surface_point(p.index, s, 0.0)
+		map.ahead(p.index, s, PackedInt32Array(), 14.0, back)
+		var to := map.surface_point(back.piece, back.s, 0.0) if data.pieces[back.piece].launch < 0 else at + Vector3(f.x, 0, f.y) * 14.0
+		cam.look_at_from_position(at - Vector3(f.x, 0, f.y) * 6.5 + Vector3.UP * (3.2 + maxf(0.0, map._read(p, p.grade, s) * -6.5)), to)
+		await _snap(dir, spot[0])
+	print("pictures in ", dir)
+
+
+func _spot_once(kinds: Dictionary, kind: String, piece: int, s: float) -> void:
+	if not kinds.has(kind):
+		kinds[kind] = Vector2(piece, s)
+
+
+func _snap(dir: String, file: String) -> void:
+	for k in 4:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(dir.path_join(file + ".png"))
