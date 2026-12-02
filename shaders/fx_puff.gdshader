@@ -20,7 +20,8 @@ uniform float first_size = 0.6;
 uniform float shade = 1.0;
 uniform vec3 under : source_color = vec3(0.6, 0.73, 0.92);
 uniform float near_gone = 0.8;		// gone this near the camera, whole from twice as far
-instance uniform float now = 0.0;
+// Plain material uniform (not instance uniform): WebGL 2 clamps the shared instance buffer to 16 KB.
+uniform float now = 0.0;
 
 varying float v_top;
 

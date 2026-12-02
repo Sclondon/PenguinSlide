@@ -90,6 +90,7 @@ func _ready() -> void:
 		draw.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		draw.multimesh = many
 		draw.material_override = material
+		draw.layers = 3
 		draw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		draw.visible = false
 		add_child(draw)
@@ -273,6 +274,8 @@ func _process(delta: float) -> void:
 	for k in _held:
 		_write(_top + k, _held_at[k], Vector3.ZERO, Vector3.ZERO, Vector3.UP, _clock, _held_size[k], _held_colour[k], -1.0, 0)
 	var last := _top + _held
+	if last > 0 and material is ShaderMaterial:
+		(material as ShaderMaterial).set_shader_parameter(&"now", _clock)
 	for c in CLUSTERS:
 		var count := (last - c + CLUSTERS - 1) / CLUSTERS
 		_draws[c].visible = count > 0
@@ -282,7 +285,6 @@ func _process(delta: float) -> void:
 			_draws[c].multimesh.buffer = _buffers[c]
 			_dirty[c] = false
 		_draws[c].multimesh.visible_instance_count = count
-		_draws[c].set_instance_shader_parameter(&"now", _clock)
 	# a new puff may take a held one's place, and writes over it; any other is left beyond the end
 	_held = 0
 

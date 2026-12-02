@@ -41,7 +41,8 @@ uniform vec4 limits = vec4(2.1, 4.3, 3.1, 6.5);
 uniform float fine = 0.42;
 uniform float near_gone = 0.7;		// metres from the camera: gone nearer than this...
 uniform float near_whole = 2.2;		// ...and whole from here on
-instance uniform float now = 0.0;
+// Plain material uniform (not instance uniform): WebGL 2 clamps the shared instance buffer to 16 KB.
+uniform float now = 0.0;
 
 varying flat vec4 v_paint;
 varying flat float v_tilt;
@@ -138,7 +139,7 @@ void vertex() {
 
 	// how much of the screen's shorter side 1 m covers here
 	float short_side = min(VIEWPORT_SIZE.x, VIEWPORT_SIZE.y);
-	float scale = PROJECTION_MATRIX[1][1] * 0.5 * VIEWPORT_SIZE.y / short_side / close;
+	float scale = abs(PROJECTION_MATRIX[1][1]) * 0.5 * VIEWPORT_SIZE.y / short_side / close;
 	float by = shape.x * abs(INSTANCE_CUSTOM.y);
 	float size = (bold ? mix(0.034, 0.07, big) : mix(0.018, 0.028, b.x)) * by;
 	vec2 ends = (bold ? limits.zw : limits.xy) / 390.0;

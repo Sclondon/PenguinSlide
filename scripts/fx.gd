@@ -715,7 +715,7 @@ func _process(delta: float) -> void:
 			_dust.multimesh.buffer = _buffer
 			_dirty = false
 		_dust.multimesh.visible_instance_count = last
-		_dust.set_instance_shader_parameter(&"now", _clock)
+		dust_material.set_shader_parameter(&"now", _clock)
 	if _warming:
 		return
 	for k in _spikes.size():
