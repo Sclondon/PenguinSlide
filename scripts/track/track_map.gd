@@ -714,15 +714,17 @@ func _measure(st: State, position: Vector3) -> void:
 
 # ---------------------------------------------------------------- racing
 
-## The state of the racer in grid place `slot` (0 to 7). grid_place() says where to stand.
+## The state of the racer in grid place `slot` (up to 16, arranged in staggered rows of 6).
 func start(slot: int) -> State:
 	var st := State.new()
 	st.route.resize(data.splits.size())
 	st.route.fill(-1)
 	var p := data.pieces[data.start[0] if not data.start.is_empty() else data.lap[0]]
+	var row := slot / 6
+	var col := slot % 6
 	st.piece = p.index
-	st.s = maxf(0.5, p.length - GRID_BACK)
-	st.lat = (float(slot) - 3.5) * GRID_SPACING
+	st.s = maxf(0.5, p.length - GRID_BACK - float(row) * 2.0)
+	st.lat = (float(col) - 2.5) * GRID_SPACING + (0.55 if (row % 2 == 1) else 0.0)
 	st.index = _index_at(p, st.s)
 	_make_safe(st)
 	return st

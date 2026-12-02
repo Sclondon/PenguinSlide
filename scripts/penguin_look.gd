@@ -495,8 +495,8 @@ func update(delta: float) -> void:
 	var speed_3d := v.length()
 	var speed_h := Vector2(v.x, v.z).length()
 	_face_dir = _face_dir.lerp(body.face_dir, clampf(delta * turn_smooth, 0.0, 1.0)).normalized()
-	# Up on its feet on the grid and after the finish; belly/butt down to race.
-	var standing: bool = body.locked or body.on_foot or (body.finished and speed_3d < 2.0)
+	# Up on its feet on the grid, grinding rails, and after the finish; belly/butt down to race.
+	var standing: bool = body.locked or body.on_foot or body.grinding or (body.finished and speed_3d < 2.0)
 	_wobble_clock += delta
 	_lean = lerpf(_lean, 0.0 if standing else 1.0, clampf(delta * 7.0, 0.0, 1.0))
 	_turn = lerpf(_turn, body.steer, clampf(delta * lean_smooth, 0.0, 1.0))
@@ -627,9 +627,9 @@ func _update_juice(_v: Vector3, speed_3d: float, speed_h: float, standing: bool,
 
 
 func _pose() -> void:
-	# Blend "up" from world-up (standing) toward the ground normal (prone) so the belly lies
-	# flat along the slope, then pitch forward onto it.
-	var up := Vector3.UP.lerp(body.ground_normal, _lean)
+	# Blend "up" from world-up (standing) toward the ground normal (prone), or follow tunnel/rail up.
+	var g_up: Vector3 = body.tunnel_up if body.in_tunnel else body.ground_normal
+	var up := (g_up if (body.in_tunnel or body.grinding) else Vector3.UP.lerp(g_up, _lean))
 	up = up.normalized() if up.length() > 0.01 else Vector3.UP
 	_up = up
 	var forward := _face_dir - up * _face_dir.dot(up)
@@ -892,6 +892,9 @@ func _update_dust(v: Vector3, delta: float) -> void:
 	if body.tumbling and body.grounded and _tumble_puff <= 0.0:
 		_tumble_puff = 0.25
 		fx.burst("bump", feet, up, mine, kind, flat, size, up)
+	if body.grinding:
+		fx.spray(body.racer_id, "boost", feet + back * 0.2 * size, back * 0.8 + up * 0.4, flat, 1.0, mine, "light", right * 0.18 * size, up)
+		return
 	if boosting:
 		if boost_started:
 			fx.burst("boost_on", feet + back * 0.6 * size, up, mine, kind, flat, size, up)
@@ -905,7 +908,7 @@ func _update_dust(v: Vector3, delta: float) -> void:
 		return
 	if not boosting:
 		var style := "slide" if body.on_butt else "tuck"
-		var width := 0.36 if body.on_butt else 0.44
+		var width := 0.24 if body.on_butt else 0.48
 		fx.spray(body.racer_id, style, feet + back * 0.25 * size, back * 0.6 + up * 0.35, flat, speed / spray_full_speed, mine, kind,
 				right * width * size, up)
 	if body.braking > 0.1:
@@ -918,10 +921,15 @@ func _update_dust(v: Vector3, delta: float) -> void:
 				absf(body.steer), mine, kind, Vector3.ZERO, up)
 
 
-## What the cloth needs, every physics step (see cloth.gd's feed).
+## What the cloth needs, every physics step (see cloth.gd's feed). Distant rivals skip cloth
+## simulation so 12-player races stay smooth on phones.
 func _move_cloth(v: Vector3) -> void:
 	if cloth == null:
 		return
+	if body.controls == null:
+		var cam := body.get_viewport().get_camera_3d()
+		if cam != null and body.global_position.distance_squared_to(cam.global_position) > 784.0:
+			return
 	_wind_in -= 1
 	if _wind_in <= 0:
 		_wind_in = 3

@@ -1,0 +1,491 @@
+extends Node3D
+## Extra track set-pieces layered cleanly onto the new looping stages:
+## - Grind rails (elevated golden/cyan bars you snap onto, grind with sparks, and hop off)
+## - Full 360-degree loop tunnels (cylindrical translucent tubes you can steer all the way around)
+## - Elevated skinny risky shortcut paths (narrow guardrailless catwalks above the track with item bubbles)
+## - Boosted jumps (glowing chevron launch ramps that give big air + speed burst for tricks)
+
+const Items := preload("res://scripts/items.gd")
+const LAYER_WORLD := 1
+
+## [{piece, from_s, to_s, lat, lift, points: PackedVector3Array, tangents: PackedVector3Array, ups: PackedVector3Array, length}]
+var rails: Array[Dictionary] = []
+## [{piece, from_s, to_s, radius}]
+var tunnels: Array[Dictionary] = []
+## [{piece, from_s, to_s, lat, lift, half_width}]
+var shortcuts: Array[Dictionary] = []
+## [{piece, s, lat, pos, forward, up, radius, boost, launch}]
+var boost_jumps: Array[Dictionary] = []
+## Bonus item bubble dicts (same schema as track_objects.gd) to append to track.bubbles.
+var extra_bubbles: Array = []
+
+var _map: RefCounted
+
+
+func build(map: RefCounted, next_bubble_id: int) -> void:
+	_map = map
+	var data = map.data
+	var used_pieces := {}
+	var candidates: Array = []
+	for pi: int in data.lap:
+		var p = data.pieces[pi]
+		if p.launch >= 0 or p.wave_count > 0 or p.n < 6 or p.length < 28.0:
+			continue
+		candidates.append(p)
+	if candidates.is_empty():
+		return
+
+	# 1. Full 360-degree loop tunnel (1 per stage on a wide, clean straight/gentle piece with no roof).
+	for p in candidates:
+		if not p.roofs.is_empty() or p.split >= 0 or p.length < 40.0 or used_pieces.has(p.index):
+			continue
+		var min_w := _min_half_width(p)
+		if min_w < 8.5:
+			continue
+		var from_s: float = float(p.length) * 0.14
+		var to_s: float = float(p.length) * 0.86
+		if to_s - from_s < 28.0:
+			continue
+		var radius := clampf(min_w * 0.72, 6.2, 8.0)
+		var tunnel := {"piece": p.index, "from_s": from_s, "to_s": to_s, "radius": radius}
+		tunnels.append(tunnel)
+		used_pieces[p.index] = "tunnel"
+		_build_tunnel_mesh(p, from_s, to_s, radius)
+		# Ceiling bonus item bubble right at the top of the 360 loop!
+		var mid_s: float = (from_s + to_s) * 0.5
+		var c_pos := _tunnel_point(p.index, mid_s, PI, radius, 1.05)
+		extra_bubbles.append(_make_bubble(data.id, next_bubble_id + extra_bubbles.size(), p.index, mid_s, 0.0, c_pos, true))
+		break
+
+	# 2. Elevated skinny risky shortcut path with bonus item bubbles (1-2 per stage).
+	var shortcut_count := 0
+	for p in candidates:
+		if shortcut_count >= 2:
+			break
+		if used_pieces.has(p.index) or not p.roofs.is_empty() or p.length < 42.0:
+			continue
+		var min_w := _min_half_width(p)
+		if min_w < 7.5:
+			continue
+		var side := 1.0 if (shortcut_count % 2 == 0) else -1.0
+		var lat := side * minf(min_w * 0.52, 5.2)
+		var from_s: float = float(p.length) * 0.14
+		var to_s: float = float(p.length) * 0.84
+		var lift := 3.3
+		var half_w := 1.55
+		shortcuts.append({"piece": p.index, "from_s": from_s, "to_s": to_s, "lat": lat, "lift": lift, "half_width": half_w})
+		used_pieces[p.index] = "shortcut"
+		_build_shortcut_mesh(p, from_s, to_s, lat, lift, half_w)
+		# Tempting line of 2 bonus item bubbles right down the skinny elevated bridge!
+		for frac: float in [0.42, 0.68]:
+			var bs := lerpf(from_s, to_s, frac)
+			var bpos: Vector3 = _map.surface_point(p.index, bs, lat, lift + 1.15)
+			extra_bubbles.append(_make_bubble(data.id, next_bubble_id + extra_bubbles.size(), p.index, bs, lat, bpos, true))
+		# Mini boosted jump at the exit lip of the elevated shortcut!
+		var end_pos: Vector3 = _map.surface_point(p.index, to_s - 2.0, lat, lift)
+		var end_up: Vector3 = _map.normal(p.index, to_s - 2.0, lat)
+		var h2: Vector2 = _map._heading(p, to_s - 2.0)
+		var end_fwd := Vector3(h2.x, 0.0, h2.y).slide(end_up).normalized()
+		boost_jumps.append({"piece": p.index, "s": to_s - 2.0, "lat": lat, "pos": end_pos, "forward": end_fwd,
+				"up": end_up, "radius": 2.1, "boost": 1.0, "launch": 9.5, "kick": 8.0})
+		_build_boost_jump_mesh(end_pos, end_fwd, end_up, half_w * 1.8)
+		shortcut_count += 1
+
+	# 3. Grind rails (2-3 per stage along exciting straightaways and turns).
+	var rail_count := 0
+	for p in candidates:
+		if rail_count >= 3:
+			break
+		if used_pieces.has(p.index) or p.length < 30.0:
+			continue
+		var min_w := _min_half_width(p)
+		if min_w < 6.0:
+			continue
+		var side := -1.0 if (rail_count % 2 == 0) else 1.0
+		var lat := side * minf(min_w * 0.48, 4.6)
+		var from_s: float = float(p.length) * 0.16
+		var to_s: float = float(p.length) * 0.82
+		var lift := 0.92
+		var rail := _build_rail(p, from_s, to_s, lat, lift)
+		rails.append(rail)
+		used_pieces[p.index] = "rail"
+		rail_count += 1
+
+	# 4. Boosted jumps (2-4 scattered on remaining pieces or opposite side of rail pieces).
+	var jump_count := 0
+	for p in candidates:
+		if jump_count >= 4:
+			break
+		if used_pieces.get(p.index, "") == "tunnel" or not p.roofs.is_empty():
+			continue
+		var min_w := _min_half_width(p)
+		if min_w < 6.5:
+			continue
+		var js: float = float(p.length) * 0.5
+		var jlat := 0.0
+		if used_pieces.get(p.index, "") == "rail":
+			jlat = -float(rails.back()["lat"]) * 0.7
+		elif used_pieces.get(p.index, "") == "shortcut":
+			jlat = -float(shortcuts.back()["lat"]) * 0.6
+		var pos: Vector3 = _map.surface_point(p.index, js, jlat, 0.0)
+		var up: Vector3 = _map.normal(p.index, js, jlat)
+		var h2: Vector2 = _map._heading(p, js)
+		var fwd := Vector3(h2.x, 0.0, h2.y).slide(up).normalized()
+		boost_jumps.append({"piece": p.index, "s": js, "lat": jlat, "pos": pos, "forward": fwd,
+				"up": up, "radius": 2.9, "boost": 1.15, "launch": 12.0, "kick": 10.0})
+		_build_boost_jump_mesh(pos, fwd, up, 4.6)
+		jump_count += 1
+
+
+## Finds a grind rail close enough to snap onto (returns {rail, index, dist} or {}).
+func find_rail(piece: int, pos: Vector3, reach := 1.45) -> Dictionary:
+	var best := {}
+	var best_d2 := reach * reach
+	for r: Dictionary in rails:
+		if int(r["piece"]) != piece:
+			continue
+		var pts: PackedVector3Array = r["points"]
+		# Don't grab onto the very last 2 points (exit end).
+		for i in range(0, maxi(1, pts.size() - 2)):
+			var d2 := pos.distance_squared_to(pts[i])
+			if d2 < best_d2:
+				best_d2 = d2
+				best = {"rail": r, "index": i, "s": float(i) * float(r["step"])}
+	return best
+
+
+## Samples a rail at distance `along` metres from its start -> {pos, forward, up, done}.
+func sample_rail(rail: Dictionary, along: float) -> Dictionary:
+	var pts: PackedVector3Array = rail["points"]
+	var tangs: PackedVector3Array = rail["tangents"]
+	var ups: PackedVector3Array = rail["ups"]
+	var length := float(rail["length"])
+	if along >= length:
+		var last := pts.size() - 1
+		return {"pos": pts[last], "forward": tangs[last], "up": ups[last], "done": true}
+	var step := float(rail["step"])
+	var f := clampf(along / maxf(step, 0.01), 0.0, float(pts.size() - 1))
+	var i := mini(int(f), pts.size() - 2)
+	var t := f - float(i)
+	return {
+		"pos": pts[i].lerp(pts[i + 1], t),
+		"forward": tangs[i].lerp(tangs[i + 1], t).normalized(),
+		"up": ups[i].lerp(ups[i + 1], t).normalized(),
+		"done": false,
+	}
+
+
+## Returns the 360-degree tunnel dictionary if (piece, s) is inside one, or {}.
+func tunnel_at(piece: int, s: float) -> Dictionary:
+	for tun: Dictionary in tunnels:
+		if int(tun["piece"]) == piece and s >= float(tun["from_s"]) and s <= float(tun["to_s"]):
+			return tun
+	return {}
+
+
+## World point and inward normal on a 360-degree tunnel cylinder at angle `ang` (0 = floor, PI = ceiling).
+func tunnel_frame(tunnel: Dictionary, s: float, ang: float, body_lift := 0.72) -> Dictionary:
+	var piece := int(tunnel["piece"])
+	var radius := float(tunnel["radius"])
+	var p = _map.data.pieces[piece]
+	var floor_mid: Vector3 = _map.surface_point(piece, s, 0.0, 0.0)
+	var floor_up: Vector3 = _map.normal(piece, s, 0.0)
+	var h2: Vector2 = _map._heading(p, s)
+	var fwd := Vector3(h2.x, 0.0, h2.y).slide(floor_up).normalized()
+	var right := fwd.cross(floor_up).normalized()
+	var center := floor_mid + floor_up * radius
+	var radial_out := right * sin(ang) - floor_up * cos(ang)
+	var inward := -radial_out
+	return {
+		"pos": center + radial_out * (radius - body_lift),
+		"up": inward,
+		"forward": fwd,
+		"right": fwd.cross(inward).normalized(),
+		"center": center,
+	}
+
+
+## Checks whether a racer hit a boosted jump pad (returns the jump dict or {}).
+func find_boost_jump(piece: int, pos: Vector3) -> Dictionary:
+	for j: Dictionary in boost_jumps:
+		if int(j["piece"]) != piece:
+			continue
+		var r := float(j["radius"])
+		var d := pos - (j["pos"] as Vector3)
+		if Vector2(d.x, d.z).length_squared() <= r * r and absf(d.y) < 1.8:
+			return j
+	return {}
+
+
+# ---------------------------------------------------------------- mesh builders
+
+func _min_half_width(p) -> float:
+	var best := INF
+	for i in p.n:
+		best = minf(best, minf(p.floor_left[i], p.floor_right[i]))
+	return best
+
+
+func _make_bubble(course_id: String, id: int, piece: int, s: float, lat: float, pos: Vector3, strong: bool) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("%s extra_bubble %d" % [course_id, id]).hash()
+	var order := Items.order(rng, strong)
+	var whole := Items.round_time(order)
+	return {
+		"id": id, "piece": piece, "s": s, "lat": lat, "pos": pos,
+		"set": "", "wait": 0.0, "order": order, "round": whole, "phase": rng.randf() * whole,
+	}
+
+
+func _tunnel_point(piece: int, s: float, ang: float, radius: float, inset: float) -> Vector3:
+	var floor_mid: Vector3 = _map.surface_point(piece, s, 0.0, 0.0)
+	var floor_up: Vector3 = _map.normal(piece, s, 0.0)
+	var h2: Vector2 = _map._heading(_map.data.pieces[piece], s)
+	var fwd := Vector3(h2.x, 0.0, h2.y).slide(floor_up).normalized()
+	var right := fwd.cross(floor_up).normalized()
+	var center := floor_mid + floor_up * radius
+	var radial_out := right * sin(ang) - floor_up * cos(ang)
+	return center + radial_out * (radius - inset)
+
+
+func _build_rail(p, from_s: float, to_s: float, lat: float, lift: float) -> Dictionary:
+	var length := to_s - from_s
+	var segs := maxi(8, int(round(length / 1.8)))
+	var step := length / float(segs)
+	var pts := PackedVector3Array()
+	var ups := PackedVector3Array()
+	var tangs := PackedVector3Array()
+	for i in segs + 1:
+		var s := from_s + step * float(i)
+		var up: Vector3 = _map.normal(p.index, s, lat)
+		# Gentle entry & exit arch so rails look inviting and clean.
+		var u := float(i) / float(segs)
+		var arch := lift * (0.45 + 0.55 * smoothstep(0.0, 0.12, u) * (1.0 - 0.35 * smoothstep(0.9, 1.0, u)))
+		pts.append(_map.surface_point(p.index, s, lat, arch))
+		ups.append(up)
+	for i in segs + 1:
+		var prev := pts[maxi(0, i - 1)]
+		var next := pts[mini(segs, i + 1)]
+		tangs.append((next - prev).normalized())
+
+	# Cylindrical gleaming gold/cyan rail tube + support posts.
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const SIDES := 8
+	const RAD := 0.22
+	var rail_col := Color(1.0, 0.82, 0.24)
+	var stripe_col := Color(0.32, 0.94, 1.0)
+	var post_col := Color(0.28, 0.34, 0.44)
+	for i in segs:
+		var c := rail_col if (i % 3 != 0) else stripe_col
+		var r0 := tangs[i].cross(ups[i]).normalized()
+		var r1 := tangs[i + 1].cross(ups[i + 1]).normalized()
+		for k in SIDES:
+			var a0 := TAU * float(k) / float(SIDES)
+			var a1 := TAU * float(k + 1) / float(SIDES)
+			var p00 := pts[i] + (r0 * cos(a0) + ups[i] * sin(a0)) * RAD
+			var p01 := pts[i] + (r0 * cos(a1) + ups[i] * sin(a1)) * RAD
+			var p10 := pts[i + 1] + (r1 * cos(a0) + ups[i + 1] * sin(a0)) * RAD
+			var p11 := pts[i + 1] + (r1 * cos(a1) + ups[i + 1] * sin(a1)) * RAD
+			_add_quad(tool, p00, p01, p10, p11, c)
+		if i % 4 == 0 or i == segs - 1:
+			var s_here := from_s + step * float(i)
+			var base: Vector3 = _map.surface_point(p.index, s_here, lat, -0.2)
+			_add_post(tool, base, pts[i], 0.14, post_col)
+	tool.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = "GrindRail_%d" % p.index
+	mi.mesh = tool.commit()
+	mi.material_override = _vertex_mat(0.35, false)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return {"piece": p.index, "from_s": from_s, "to_s": to_s, "lat": lat, "lift": lift,
+			"points": pts, "tangents": tangs, "ups": ups, "length": length, "step": step}
+
+
+func _build_tunnel_mesh(p, from_s: float, to_s: float, radius: float) -> void:
+	var segs := maxi(10, int(round((to_s - from_s) / 2.6)))
+	var step := (to_s - from_s) / float(segs)
+	const RING := 20
+	var shell := SurfaceTool.new()
+	shell.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ribs := SurfaceTool.new()
+	ribs.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in segs:
+		var s0 := from_s + step * float(i)
+		var s1 := from_s + step * float(i + 1)
+		var is_ring := (i % 3 == 0)
+		for k in RING:
+			var a0 := TAU * float(k) / float(RING)
+			var a1 := TAU * float(k + 1) / float(RING)
+			# Leave a shallow open strip at the very bottom where the real floor sits flush.
+			var p00 := _tunnel_point(p.index, s0, a0, radius, 0.0)
+			var p01 := _tunnel_point(p.index, s0, a1, radius, 0.0)
+			var p10 := _tunnel_point(p.index, s1, a0, radius, 0.0)
+			var p11 := _tunnel_point(p.index, s1, a1, radius, 0.0)
+			var top_share := 0.5 - 0.5 * cos((a0 + a1) * 0.5)
+			var c := Color(0.45, 0.84, 1.0, 0.34).lerp(Color(0.28, 0.58, 0.96, 0.48), top_share)
+			if is_ring:
+				var rc := Color(0.75, 0.97, 1.0, 0.85) if (k % 2 == 0) else Color(1.0, 0.86, 0.35, 0.85)
+				_add_quad(ribs, p00, p01, p10, p11, rc)
+			else:
+				_add_quad(shell, p00, p01, p10, p11, c)
+	shell.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = "LoopTunnel_%d" % p.index
+	mi.mesh = shell.commit()
+	mi.material_override = _vertex_mat(0.25, true)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	ribs.generate_normals()
+	var ri := MeshInstance3D.new()
+	ri.name = "LoopTunnelRibs_%d" % p.index
+	ri.mesh = ribs.commit()
+	ri.material_override = _vertex_mat(0.2, true)
+	ri.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ri)
+
+
+func _build_shortcut_mesh(p, from_s: float, to_s: float, lat: float, lift: float, half_w: float) -> void:
+	var length := to_s - from_s
+	var segs := maxi(14, int(round(length / 2.0)))
+	var step := length / float(segs)
+	var ramp_len := minf(11.0, length * 0.28)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var col_faces := PackedVector3Array()
+
+	var deck_col := Color(0.55, 0.92, 1.0)
+	var edge_col := Color(1.0, 0.76, 0.22)
+	var under_col := Color(0.32, 0.42, 0.56)
+	var post_col := Color(0.38, 0.46, 0.58)
+	const THICK := 0.42
+
+	var prev_l := Vector3.ZERO
+	var prev_r := Vector3.ZERO
+	var prev_lb := Vector3.ZERO
+	var prev_rb := Vector3.ZERO
+	for i in segs + 1:
+		var ds := step * float(i)
+		var s := from_s + ds
+		var h_frac := smoothstep(0.0, ramp_len, ds)
+		var cur_lift := lift * h_frac
+		var up: Vector3 = _map.normal(p.index, s, lat)
+		var h2: Vector2 = _map._heading(p, s)
+		var fwd := Vector3(h2.x, 0.0, h2.y).slide(up).normalized()
+		var right := fwd.cross(up).normalized()
+		var mid: Vector3 = _map.surface_point(p.index, s, lat, cur_lift)
+		# Slightly wider entrance funnel on the entry ramp so it's fun and inviting to hit!
+		var hw := lerpf(half_w * 1.45, half_w, h_frac)
+		var l := mid - right * hw
+		var r := mid + right * hw
+		var lb := l - up * THICK
+		var rb := r - up * THICK
+		if i > 0:
+			var band := deck_col if (i % 2 == 0) else deck_col.lightened(0.12)
+			# Top drivable surface (no side walls / guardrails so you can slip off!)
+			_add_quad(tool, prev_l, prev_r, l, r, band)
+			col_faces.append_array([prev_l, prev_r, l, prev_r, r, l])
+			# Bright gold trim sides + underside
+			_add_quad(tool, prev_lb, prev_l, lb, l, edge_col)
+			_add_quad(tool, prev_r, prev_rb, r, rb, edge_col)
+			_add_quad(tool, prev_rb, prev_lb, rb, lb, under_col)
+			if i % 5 == 0 and h_frac > 0.7:
+				var ground_at: Vector3 = _map.surface_point(p.index, s, lat, -0.2)
+				_add_post(tool, ground_at, (lb + rb) * 0.5, 0.24, post_col)
+		prev_l = l
+		prev_r = r
+		prev_lb = lb
+		prev_rb = rb
+
+	tool.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = "Shortcut_%d" % p.index
+	mi.mesh = tool.commit()
+	mi.material_override = _vertex_mat(0.55, false)
+	add_child(mi)
+
+	var body := StaticBody3D.new()
+	body.name = "ShortcutBody_%d" % p.index
+	body.collision_layer = LAYER_WORLD
+	body.collision_mask = 0
+	body.set_meta(&"surface", {"walk": false, "friction": 0.028, "brake": 0.25, "foot_grip": 0.5, "look": "track_ice"})
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(col_faces)
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	body.add_child(col)
+	add_child(body)
+
+
+func _build_boost_jump_mesh(pos: Vector3, fwd: Vector3, up: Vector3, width: float) -> void:
+	var right := fwd.cross(up).normalized()
+	var hw := width * 0.5
+	var length := 5.4
+	var rise := 0.95
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var p0l := pos - fwd * (length * 0.5) - right * hw + up * 0.05
+	var p0r := pos - fwd * (length * 0.5) + right * hw + up * 0.05
+	var p1l := pos + fwd * (length * 0.5) - right * hw + up * rise
+	var p1r := pos + fwd * (length * 0.5) + right * hw + up * rise
+	var b1l := pos + fwd * (length * 0.5) - right * hw - up * 0.1
+	var b1r := pos + fwd * (length * 0.5) + right * hw - up * 0.1
+	# Striped bright orange-gold boost ramp surface + glowing cyan tip!
+	var ml := p0l.lerp(p1l, 0.55)
+	var mr := p0r.lerp(p1r, 0.55)
+	_add_quad(tool, p0l, p0r, ml, mr, Color(1.0, 0.56, 0.12))
+	_add_quad(tool, ml, mr, p1l, p1r, Color(1.0, 0.92, 0.22))
+	_add_quad(tool, p1l, p1r, b1l, b1r, Color(0.25, 0.92, 1.0))
+	_add_tri(tool, p0l, ml, b1l, Color(0.95, 0.42, 0.1))
+	_add_tri(tool, ml, p1l, b1l, Color(0.95, 0.42, 0.1))
+	_add_tri(tool, p0r, b1r, mr, Color(0.95, 0.42, 0.1))
+	_add_tri(tool, mr, b1r, p1r, Color(0.95, 0.42, 0.1))
+	tool.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = tool.commit()
+	mi.material_override = _vertex_mat(0.35, false, true)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func _add_post(tool: SurfaceTool, bot: Vector3, top: Vector3, r: float, col: Color) -> void:
+	for k in 4:
+		var a0 := TAU * float(k) / 4.0
+		var a1 := TAU * float(k + 1) / 4.0
+		var o0 := Vector3(cos(a0) * r, 0.0, sin(a0) * r)
+		var o1 := Vector3(cos(a1) * r, 0.0, sin(a1) * r)
+		_add_quad(tool, bot + o0, bot + o1, top + o0, top + o1, col)
+
+
+func _add_quad(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
+	_add_tri(tool, a, b, c, col)
+	_add_tri(tool, b, d, c, col)
+
+
+func _add_tri(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
+	tool.set_color(col)
+	tool.add_vertex(a)
+	tool.set_color(col)
+	tool.add_vertex(b)
+	tool.set_color(col)
+	tool.add_vertex(c)
+
+
+static var _mats := {}
+
+static func _vertex_mat(rough: float, alpha: bool, bright := false) -> StandardMaterial3D:
+	var key := "%s_%s_%s" % [str(rough), str(alpha), str(bright)]
+	if not _mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.roughness = rough
+		if alpha:
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		elif bright:
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mats[key] = m
+	return _mats[key]

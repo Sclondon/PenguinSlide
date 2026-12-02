@@ -19,9 +19,8 @@ static var LEVELS := {
 	"normal": {"pace": [1.2, 0.98], "grip": 7.5, "wobble": 0.3, "items": 0.7, "aim": 0.5, "wave": 0.12, "flips": 0.5, "start": [0.4, 0.12], "catch_up": 0.8},
 	"hard": {"pace": [1.02, 0.86], "grip": 10.0, "wobble": 0.15, "items": 1.0, "aim": 0.9, "wave": 0.04, "flips": 0.8, "start": [0.65, 0.06], "catch_up": 0.4},
 }
-## A trick is let go after this long, and only started with this long to spare after the
-## time it takes (seconds).
-const FLIP_HOLD := 0.36
+## A trick is tapped briefly, and only started with this long to spare after the time it takes (seconds).
+const FLIP_HOLD := 0.12
 const FLIP_SPARE := 0.25
 ## On foot: aim this far ahead, jump a step when this near, tap for this long, and wait
 ## this long before another jump.

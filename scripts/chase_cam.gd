@@ -85,7 +85,29 @@ var _wave_in := 0.0
 var _last_speed := 0.0
 var _accel_kick := 0.0
 var _boost_reach := 0.0
+var _cam_up := Vector3.UP
+var _intro_pts: Array[Vector3] = []
+var _intro_look: Array[Vector3] = []
+var _intro_time := 0.0
+var _intro_dur := 0.0
 var _fresh := true
+
+
+func start_intro(points: Array[Vector3], looks: Array[Vector3], duration := 3.2) -> void:
+	_intro_pts = points
+	_intro_look = looks
+	_intro_time = 0.0
+	_intro_dur = duration if points.size() >= 2 else 0.0
+
+
+func skip_intro() -> void:
+	_intro_dur = 0.0
+	_intro_pts.clear()
+	_intro_look.clear()
+
+
+func intro_active() -> bool:
+	return _intro_dur > 0.0 and _intro_time < _intro_dur
 
 
 func follow(node: Node3D, circle := false) -> void:
@@ -95,6 +117,24 @@ func follow(node: Node3D, circle := false) -> void:
 
 
 func _process(delta: float) -> void:
+	if _intro_dur > 0.0 and _intro_pts.size() >= 2 and not demo:
+		_intro_time += delta
+		var u := clampf(_intro_time / _intro_dur, 0.0, 1.0)
+		var eased_u := smoothstep(0.0, 1.0, u)
+		var segs := _intro_pts.size() - 1
+		var f := eased_u * float(segs)
+		var i := mini(int(f), segs - 1)
+		var lt := f - float(i)
+		var p_pos := _intro_pts[i].lerp(_intro_pts[i + 1], lt)
+		var p_look := _intro_look[i].lerp(_intro_look[i + 1], lt)
+		global_position = p_pos
+		if p_pos.distance_squared_to(p_look) > 0.01:
+			look_at(p_look, Vector3.UP)
+		fov = lerpf(base_fov + 8.0, base_fov, eased_u)
+		if u >= 1.0:
+			skip_intro()
+			_fresh = true
+		return
 	if target == null or not is_instance_valid(target):
 		return
 	var at: Vector3 = target.get_global_transform_interpolated().origin
@@ -165,15 +205,21 @@ func _process(delta: float) -> void:
 			turned = _dir.slerp(turned, most / by).normalized()
 	_dir = turned
 
+	var want_up: Vector3 = target.tunnel_up if (not demo and target.in_tunnel) else Vector3.UP
+	_cam_up = want_up if _fresh else _cam_up.lerp(want_up, 1.0 - exp(-8.0 * delta)).normalized()
+	if _cam_up.length_squared() < 0.01:
+		_cam_up = Vector3.UP
 	var flat := Vector3(_dir.x, 0.0, _dir.z)
 	flat = flat.normalized() if flat.length() > 0.01 else Vector3.FORWARD
 	var pitch := asin(clampf(_dir.y, -1.0, 1.0)) * 0.9
 	var forward := flat * cos(pitch) + Vector3.UP * sin(pitch)
-	var up := Vector3.UP.slide(forward).normalized()
+	var up := _cam_up.slide(forward).normalized()
+	if up.length_squared() < 0.01:
+		up = Vector3.UP.slide(forward).normalized()
 	pivot += lifted
 	var spot := _clear(pivot, pivot - forward * reach + up * (demo_height if demo else lerpf(height, foot_height, eased)), delta)
-	global_position = _off_the_ice(spot, delta)
-	look_at(pivot + forward * look, Vector3.UP)
+	global_position = spot if (not demo and target.in_tunnel) else _off_the_ice(spot, delta)
+	look_at(pivot + forward * look, up)
 	var view := get_viewport().get_visible_rect().size
 	var upright := view.y > view.x
 	if not demo:

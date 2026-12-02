@@ -23,6 +23,7 @@ const Mats := preload("res://scripts/mats.gd")
 const RaceItems := preload("res://scripts/race_items.gd")
 const Fx := preload("res://scripts/fx.gd")
 const TrackMap := preload("res://scripts/track/track_map.gd")
+const Ghost := preload("res://scripts/ghost.gd")
 const Launch := preload("res://scripts/track/launch.gd")
 const OldMap := preload("res://scripts/old_map.gd")
 const RacerGround := preload("res://scripts/racer_ground.gd")
@@ -94,6 +95,8 @@ var map: RefCounted
 var fx: Node3D
 ## Everything to do with items (race_items.gd).
 var items: Node3D
+## Time Trial ghost recorder & translucent playback penguin (null in normal races).
+var ghost: Node3D
 var controls: Node
 var racers: Array = []
 var phase: int = Phase.GRID
@@ -252,6 +255,14 @@ func start_countdown(seconds := 3.0) -> void:
 	_count_shown = 99
 
 
+func start_ghost(course_id: String) -> void:
+	if ghost != null:
+		ghost.queue_free()
+	ghost = Ghost.new()
+	add_child(ghost)
+	ghost.setup(course_id)
+
+
 func _process(delta: float) -> void:
 	if phase == Phase.COUNTDOWN:
 		countdown -= delta
@@ -268,6 +279,9 @@ func _process(delta: float) -> void:
 			event.emit("go", {})
 	elif phase == Phase.RACING:
 		clock += delta
+		if ghost != null:
+			var m := mine()
+			ghost.step(clock, null if m.is_empty() else m["node"], delta)
 		_check_end()
 
 
@@ -391,6 +405,7 @@ func _track_racers(delta: float) -> void:
 			_old_features(r, delta)
 		else:
 			_touch_pads(r, delta)
+			_touch_features(r, delta)
 		node.slipstream = _slipstream(r)
 		if int(r["id"]) == my_id and did & (TrackMap.GATE if course != null else TrackMap.LAP) and at.lap + (1 if course != null else 0) > 1:
 			event.emit("checkpoint", {"index": at.gate if course != null else at.lap, "time": clock})
@@ -464,6 +479,26 @@ func _touch_pads(r: Dictionary, delta: float) -> void:
 		if int(pad["piece"]) == at.piece and absf(float(pad["s"]) - at.s) < 5.0 and absf(float(pad["lat"]) - at.lat) < 2.5:
 			node.start_boost(node.pad_time)
 			r["pad"] = 1.5
+
+
+## Checks grind rails, 360-degree loop tunnels, and boosted jump ramps on the new tracks.
+func _touch_features(r: Dictionary, delta: float) -> void:
+	if track == null or track.features == null:
+		return
+	var features: Node3D = track.features
+	var node: RigidBody3D = r["node"]
+	var at: TrackMap.State = r["at"]
+	var tunnel: Dictionary = features.tunnel_at(at.piece, at.s)
+	node.update_tunnel(features, tunnel, at.s, delta)
+	if not node.grinding and not node.in_tunnel and not node.arc and not node.riding:
+		var found_rail: Dictionary = features.find_rail(at.piece, node.global_position, 1.45)
+		if not found_rail.is_empty():
+			node.start_grind(features, found_rail["rail"], float(found_rail["s"]))
+			return
+	if not node.grinding and not node.arc and not node.riding:
+		var bjump: Dictionary = features.find_boost_jump(at.piece, node.global_position)
+		if not bjump.is_empty():
+			node.boost_jump(bjump["forward"], bjump["up"], float(bjump["launch"]), float(bjump["kick"]), float(bjump["boost"]))
 
 
 ## The old courses' snowmen and boost pads.
@@ -553,6 +588,8 @@ func _finish(r: Dictionary, time: float) -> void:
 	if first_finish < 0.0:
 		first_finish = clock
 	_rank()
+	if ghost != null and int(r["id"]) == my_id:
+		ghost.finish(time, str(r["skin"]))
 	event.emit("finish", {"id": int(r["id"]), "time": time, "place": int(r["place"]), "local": true})
 
 

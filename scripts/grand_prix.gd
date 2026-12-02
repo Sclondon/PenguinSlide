@@ -5,7 +5,9 @@ extends RefCounted
 const Courses := preload("res://scripts/courses.gd")
 
 const RACES := 4
-const POINTS: Array[int] = [10, 8, 6, 5, 4, 3, 2, 1]
+const POINTS: Array[int] = [15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+## Plays a King of the Hill halftime break after race 2!
+var koth_done := false
 
 var courses: Array = []
 ## Everyone racing, as main.gd's grids are: the same in every race.
@@ -29,8 +31,31 @@ func next_course() -> String:
 	return str(courses[done])
 
 
+func needs_koth() -> bool:
+	return done == 2 and not koth_done
+
+
 func over() -> bool:
 	return done >= courses.size()
+
+
+## Halftime King of the Hill minigame results: awards bonus GP points without advancing race count.
+func add_koth(results: Array) -> void:
+	koth_done = true
+	var before := {}
+	for k in rows.size():
+		before[int(rows[k]["id"])] = k
+	const KOTH_PTS: Array[int] = [8, 6, 5, 4, 3, 2, 1, 1, 0, 0, 0, 0]
+	var now: Array = []
+	for k in results.size():
+		var id := int(results[k]["id"])
+		var points := KOTH_PTS[k] if k < KOTH_PTS.size() else 0
+		totals[id] = int(totals.get(id, 0)) + points
+		now.append({"id": id, "name": results[k]["name"], "skin": results[k]["skin"], "points": points,
+				"total": totals[id], "place": k, "was": int(before.get(id, k))})
+	now.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["place"]) < int(b["place"]) if int(a["total"]) == int(b["total"]) else int(a["total"]) > int(b["total"]))
+	rows = now
 
 
 ## A race's results, in order. A tie goes to the better place in this race, so in the end
@@ -65,7 +90,7 @@ func to_dict() -> Dictionary:
 	var out_totals := {}
 	for k in totals:
 		out_totals[str(k)] = int(totals[k])
-	return {"courses": courses.duplicate(), "done": done, "totals": out_totals, "rows": rows.duplicate(true)}
+	return {"courses": courses.duplicate(), "done": done, "koth_done": koth_done, "totals": out_totals, "rows": rows.duplicate(true)}
 
 
 static func from_dict(data: Dictionary, field: Array) -> RefCounted:
@@ -75,6 +100,7 @@ static func from_dict(data: Dictionary, field: Array) -> RefCounted:
 	for c in data.get("courses", []):
 		cup.courses.append(str(c))
 	cup.done = int(data.get("done", 0))
+	cup.koth_done = bool(data.get("koth_done", false))
 	cup.totals = {}
 	var raw_totals: Variant = data.get("totals", {})
 	if raw_totals is Dictionary:

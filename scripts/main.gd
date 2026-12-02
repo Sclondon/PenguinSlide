@@ -29,6 +29,8 @@ const Account := preload("res://scripts/account.gd")
 
 const GrandPrix := preload("res://scripts/grand_prix.gd")
 const Track := preload("res://scripts/track/track.gd")
+const Koth := preload("res://scripts/koth.gd")
+const Ghost := preload("res://scripts/ghost.gd")
 ## With `track` after a `--` on the command line, only the track core's small test course.
 const TEST_TRACK := ["small", "res://tests/small_course_data.json"]
 const SETTINGS := "user://penguin_slide.cfg"
@@ -37,7 +39,7 @@ const GUEST := "Guest"
 ## As much of a name as the rooms server keeps.
 const NAME_MOST := 12
 const LEVELS: Array[String] = ["easy", "normal", "hard"]
-const SOLO_FIELD := 8
+const SOLO_FIELD := 12
 const LANDSCAPE := Vector2i(1152, 648)
 const PORTRAIT := Vector2i(648, 1152)
 
@@ -69,6 +71,7 @@ var track: Node3D
 var grand_prix: GrandPrix
 var settings_path := SETTINGS
 var race: Node3D
+var koth: Node3D
 var cam: Camera3D
 var controls: Node
 var net: Node
@@ -79,6 +82,8 @@ var sfx: Node
 
 var _results_in := -1.0
 var _demo_again := -1.0
+var _intro_waiting := false
+var _time_trial := false
 ## The frame it was last paused or carried on in, so one key press can't do both.
 var _paused_at := -1
 
@@ -145,6 +150,14 @@ func _fit_window() -> void:
 
 
 func _process(delta: float) -> void:
+	if _intro_waiting:
+		if controls != null and (controls.touch_tap or Input.is_action_just_pressed("action")):
+			controls.touch_tap = false
+			cam.skip_intro()
+		if not cam.intro_active():
+			_intro_waiting = false
+			if race != null and race.phase == race.Phase.GRID:
+				race.start_countdown(3.3)
 	if _results_in >= 0.0:
 		_results_in -= delta
 		if _results_in < 0.0 and race != null and race.phase == race.Phase.OVER and state == "race":
@@ -322,6 +335,12 @@ func _ensure_course(id: String) -> void:
 
 ## Takes away the race and whatever it was on, old course or new track.
 func _clear_ground() -> void:
+	_intro_waiting = false
+	if cam != null:
+		cam.skip_intro()
+	if koth != null:
+		koth.free()
+		koth = null
 	if race != null:
 		race.free()
 		race = null
@@ -415,7 +434,7 @@ func start_grand_prix() -> void:
 	_start_alone(grand_prix.next_course(), grand_prix.grid.duplicate(true))
 
 
-## The standings' one button: the next race, then the podium, then the title (or lobby online).
+## The standings' one button: the next race, halftime King of the Hill after race 2, then podium.
 func next_in_grand_prix() -> void:
 	if net.active():
 		if net.is_host:
@@ -423,6 +442,8 @@ func next_in_grand_prix() -> void:
 		return
 	if grand_prix == null:
 		show_title()
+	elif grand_prix.needs_koth():
+		start_koth(grand_prix.grid.duplicate(true))
 	elif not grand_prix.over():
 		_start_alone(grand_prix.next_course(), grand_prix.grid.duplicate(true))
 	elif menus.podium_shown():
@@ -443,12 +464,59 @@ func start_solo() -> void:
 	if dev != null:
 		dev.begin()
 		return
+	_time_trial = false
 	_start_alone(course_id, _solo_field())
 
 
-## (A Grand Prix's courses aren't the one chosen on the course screen.)
-func _start_alone(id: String, grid: Array) -> void:
+## Solo Time Trial run against your saved personal-best ghost penguin.
+func start_time_trial() -> void:
+	if dev != null:
+		dev.begin()
+		return
+	grand_prix = null
+	_time_trial = true
+	var grid := [{"id": 0, "seat": 0, "name": player_name, "skin": skin, "bot": false}]
+	_start_alone(course_id, grid, true)
+
+
+## King of the Hill: Last One Standing on a slippery mountain top (standalone or GP halftime).
+func start_koth(gp_field: Array = []) -> void:
 	online = false
+	_time_trial = false
+	_clear_ground()
+	world.hide_far()
+	world.set_sky("shiverstone_peak")
+	var field: Array = gp_field if not gp_field.is_empty() else _solo_field()
+	var me := 0
+	for entry: Dictionary in field:
+		if int(entry.get("seat", -1)) == 0:
+			me = int(entry["id"])
+	state = "race"
+	hud.visible = false
+	menus.show_screen("")
+	koth = Koth.new()
+	koth.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(koth)
+	koth.finished.connect(_on_koth_finished.bind(me))
+	koth.begin(field, me, controls, sfx, cam)
+
+
+func _on_koth_finished(rows: Array, me: int) -> void:
+	state = "results"
+	hud.visible = false
+	if grand_prix != null:
+		grand_prix.add_koth(rows)
+		menus.show_standings(grand_prix, me)
+		return
+	menus.show_results(rows, me)
+
+
+## (A Grand Prix's courses aren't the one chosen on the course screen.)
+func _start_alone(id: String, grid: Array, with_ghost := false) -> void:
+	online = false
+	if koth != null:
+		koth.free()
+		koth = null
 	_ensure_course(id)
 	var me := 0
 	for entry: Dictionary in grid:
@@ -456,10 +524,37 @@ func _start_alone(id: String, grid: Array) -> void:
 			me = int(entry["id"])
 	state = "race"
 	_new_race(grid, me, true, true, level)
-	race.start_countdown(3.9)
+	if with_ghost:
+		race.start_ghost(id)
 	hud.visible = true
 	cam.demo = false
 	menus.show_screen("")
+	_play_intro(me)
+
+
+## Cinematic camera fly-around before countdown (tap Slide to skip).
+func _play_intro(me: int) -> void:
+	var mine: Dictionary = race.racer(me)
+	if mine.is_empty() or dev != null:
+		race.start_countdown(3.5)
+		return
+	var node: Node3D = mine["node"]
+	var gpos := node.global_position
+	var gfwd: Vector3 = node.face_dir
+	if track != null:
+		var shots: Dictionary = track.intro_shots(gpos, gfwd)
+		cam.start_intro(shots["points"], shots["looks"], 3.2)
+		_intro_waiting = true
+	elif course != null:
+		var f := gfwd.normalized() if gfwd.length_squared() > 0.01 else Vector3.FORWARD
+		var r := f.cross(Vector3.UP).normalized()
+		var down: Vector3 = course.surface_point(minf(course.start_s + 55.0, course.finish_s), 0.0, 2.0)
+		var pts: Array[Vector3] = [down + Vector3(0.0, 14.0, 0.0) + r * 12.0, gpos + f * 14.0 - r * 10.0 + Vector3.UP * 8.0, gpos - f * 4.4 + Vector3.UP * 2.1]
+		var lks: Array[Vector3] = [down, gpos + Vector3.UP * 0.8, gpos + f * 7.0 + Vector3.UP * 0.8]
+		cam.start_intro(pts, lks, 3.0)
+		_intro_waiting = true
+	else:
+		race.start_countdown(3.5)
 
 
 ## Called by netsync when the host's "start" arrives (and on the host itself).
@@ -552,7 +647,11 @@ func reset_racer() -> void:
 
 func restart_race() -> void:
 	set_paused(false)
-	if grand_prix != null:
+	if koth != null:
+		start_koth(grand_prix.grid.duplicate(true) if grand_prix != null else [])
+	elif _time_trial:
+		start_time_trial()
+	elif grand_prix != null:
 		_start_alone(grand_prix.next_course(), grand_prix.grid.duplicate(true))
 	else:
 		start_solo()
@@ -592,7 +691,7 @@ func _on_race_event(kind: String, data: Dictionary) -> void:
 
 
 func _record_best(time: float) -> void:
-	if on_new_track() or grand_prix != null:
+	if grand_prix != null:
 		return  # (a Grand Prix only keeps points)
 	var key := course_id
 	if not best_times.has(key) or time < float(best_times[key]):

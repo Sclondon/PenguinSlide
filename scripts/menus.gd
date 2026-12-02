@@ -284,6 +284,7 @@ func _open_wardrobe() -> void:
 func _connect_title(on: Control) -> void:
 	on.show_grand_prix(Features.GRAND_PRIX)
 	on.grand_prix_pressed.connect(main.start_grand_prix)
+	on.koth_pressed.connect(main.start_koth)
 	on.play_pressed.connect(show_screen.bind("course"))
 	on.friends_pressed.connect(main.open_online)
 	on.wardrobe_pressed.connect(_open_wardrobe)
@@ -295,6 +296,7 @@ func _connect_course(on: Control) -> void:
 		refresh())
 	on.level_picked.connect(_pick_level)
 	on.play_pressed.connect(main.start_solo)
+	on.trial_pressed.connect(main.start_time_trial)
 	on.back.connect(show_screen.bind("title"))
 
 

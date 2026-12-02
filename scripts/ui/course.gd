@@ -11,6 +11,7 @@ const Levels := preload("res://scripts/ui/levels.gd")
 signal stepped(by: int)
 signal level_picked(level: int)
 signal play_pressed
+signal trial_pressed
 
 var leave: UiButton
 var name_sign: Sign
@@ -20,6 +21,7 @@ var levels: Levels
 var before: UiButton
 var after: UiButton
 var play: UiButton
+var trial: UiButton
 
 var _picture: Texture2D
 var _frame := Rect2()
@@ -52,6 +54,8 @@ func build() -> void:
 	play = button("play", "i_play", func() -> void: play_pressed.emit())
 	play.icon_size = 0.56
 	play.icon_move = Vector2(12, 0)
+	trial = button("block_d", "i_clock", func() -> void: trial_pressed.emit())
+	trial.icon_size = 0.68
 	leave = back_button()
 	first = play
 
@@ -145,10 +149,12 @@ func _arrange_map(x: float, y: float) -> void:
 
 
 func _play_row(x: float, y: float, across: float) -> void:
-	var side := minf(72.0, across * 0.21)
-	var fish := across - side * 2.0 - 8.0
+	var side := minf(66.0, across * 0.18)
+	var clock_w := minf(68.0, across * 0.19)
+	var fish := across - side * 2.0 - clock_w - 14.0
 	place(before, x, y + 16, side, 72)
 	place(play, x + side + 4, y, fish, 104)
+	place(trial, x + side + fish + 8, y + 16, clock_w, 72)
 	place(after, x + across - side, y + 16, side, 72)
 
 

@@ -434,12 +434,16 @@ func forward_at(s: float) -> Vector3:
 	return tangents[index_at(s)]
 
 
-## Where racer number `slot` (0-7) lines up: side by side, all as far from the edge.
+## Where racer number `slot` lines up: staggered rows of 6 so up to 12-16 penguins fit cleanly.
 func grid_transform(slot: int) -> Transform3D:
-	var lat := (float(slot) - 3.5) * float(platform["spacing"])
-	var forward := forward_at(grid_s)
+	var row := slot / 6
+	var col := slot % 6
+	var spacing := float(platform["spacing"])
+	var lat := (float(col) - 2.5) * spacing + (0.55 if (row % 2 == 1) else 0.0)
+	var s_at := maxf(1.0, grid_s - float(row) * 2.0)
+	var forward := forward_at(s_at)
 	forward.y = 0.0
-	return Transform3D(Basis.looking_at(forward.normalized(), Vector3.UP), surface_point(grid_s, lat, 0.72))
+	return Transform3D(Basis.looking_at(forward.normalized(), Vector3.UP), surface_point(s_at, lat, 0.72))
 
 
 func terrain_height(x: float, z: float) -> float:

@@ -11,6 +11,7 @@ signal play_pressed
 signal friends_pressed
 signal wardrobe_pressed
 signal grand_prix_pressed
+signal koth_pressed
 
 var sign: Sign
 var stage: Stage
@@ -20,6 +21,7 @@ var play: UiButton
 var friends: UiButton
 var wardrobe: UiButton
 var cup: UiButton
+var koth: UiButton
 
 
 func build() -> void:
@@ -43,6 +45,8 @@ func build() -> void:
 	friends = button("wide_a", "i_friends", func() -> void: friends_pressed.emit())
 	cup = button("block_d", "i_cup", func() -> void: grand_prix_pressed.emit())
 	cup.visible = false
+	koth = button("block_c", "", func() -> void: koth_pressed.emit())
+	koth.paint = _paint_crown
 	wardrobe = button("wide_b", "i_jumper", func() -> void: wardrobe_pressed.emit())
 	for small: UiButton in [friends, wardrobe]:
 		small.icon_size = 0.86
@@ -109,15 +113,31 @@ func _put_ledge() -> void:
 	place(name_sign, feet.x - across * 0.5, feet.y + 40.0 * k, across, 34)
 
 
-## Friends, the Grand Prix if it's there, and the wardrobe.
+## Draws a chunky golden crown above an icy mountain peak for the King of the Hill button.
+func _paint_crown(on: UiButton) -> void:
+	var s := minf(on.size.x, on.size.y) * 0.34
+	var peak := PackedVector2Array([Vector2(-s * 1.1, s * 0.9), Vector2(0.0, -s * 0.25), Vector2(s * 1.1, s * 0.9)])
+	on.draw_colored_polygon(peak, Color(0.84, 0.94, 1.0))
+	var crown := PackedVector2Array([
+		Vector2(-s * 0.72, -s * 0.15), Vector2(-s * 0.85, -s * 0.92), Vector2(-s * 0.32, -s * 0.50),
+		Vector2(0.0, -s * 1.02), Vector2(s * 0.32, -s * 0.50), Vector2(s * 0.85, -s * 0.92),
+		Vector2(s * 0.72, -s * 0.15),
+	])
+	on.draw_colored_polygon(crown, Color(1.0, 0.82, 0.22))
+
+
+## Friends, Grand Prix, King of the Hill, and Wardrobe.
 func _row(x: float, y: float, across: float) -> void:
 	if cup.visible:
-		var each := (across - 80.0) * 0.5
+		var small := clampf(across * 0.22, 46.0, 62.0)
+		var each := (across - small * 2.0 - 12.0) * 0.5
 		place(friends, x, y, each, 74)
-		place(cup, x + each + 4, y, 72, 74)
-		place(wardrobe, x + each + 80, y, each, 74)
+		place(cup, x + each + 4, y, small, 74)
+		place(koth, x + each + small + 8, y, small, 74)
+		place(wardrobe, x + each + small * 2.0 + 12, y, each, 74)
 	else:
-		var each := (across - 16.0) * 0.5
-		var tall := minf(84.0, each * 0.7)
-		place(friends, x, y, each, tall)
-		place(wardrobe, x + each + 16, y, each, tall)
+		var small := clampf(across * 0.24, 52.0, 68.0)
+		var each := (across - small - 12.0) * 0.5
+		place(friends, x, y, each, 76)
+		place(koth, x + each + 6, y, small, 76)
+		place(wardrobe, x + each + small + 12, y, each, 76)

@@ -6,6 +6,7 @@ const TrackData := preload("res://scripts/track/track_data.gd")
 const TrackMap := preload("res://scripts/track/track_map.gd")
 const TrackObjects := preload("res://scripts/track/track_objects.gd")
 const TrackMesh := preload("res://scripts/track/track_mesh.gd")
+const TrackFeatures := preload("res://scripts/track/track_features.gd")
 const ChickScene := preload("res://scenes/chick.tscn")
 
 ## How far below the lowest track the plain sea is.
@@ -17,6 +18,8 @@ var sea_level := 0.0
 ## The item bubbles and boost pads (see track_objects.gd for what each has).
 var bubbles: Array = []
 var pads: Array = []
+## Grind rails, 360-degree loop tunnels, elevated skinny shortcuts, and boosted jumps.
+var features: Node3D
 ## The baby penguin watching beside the track (null on dev/test tracks).
 var chick: Node3D
 
@@ -47,6 +50,12 @@ func build(course_id: String, path := TrackData.PATH) -> bool:
 	bubbles = TrackObjects.bubbles(map)
 	pads = TrackObjects.pads(map)
 	_mesh.add_pads(pads)
+	features = TrackFeatures.new()
+	features.name = "Features"
+	add_child(features)
+	features.build(map, bubbles.size())
+	for extra: Dictionary in features.extra_bubbles:
+		bubbles.append(extra)
 	sea_level = data.bounds.position.y - SEA_BELOW
 	_add_sea()
 	_add_chick()
@@ -165,6 +174,44 @@ func watch_chick(racers: Array, my_id: int) -> void:
 func forget_chick() -> void:
 	if chick != null and is_instance_valid(chick):
 		chick.call(&"forget")
+
+
+## Scenic fly-around camera path for the pre-race track intro, finishing right behind the player on the grid.
+func intro_shots(grid_pos: Vector3, grid_fwd: Vector3) -> Dictionary:
+	var pts: Array[Vector3] = []
+	var looks: Array[Vector3] = []
+	var f := grid_fwd.normalized() if grid_fwd.length_squared() > 0.01 else Vector3.FORWARD
+	var r := f.cross(Vector3.UP).normalized()
+	# Highlight 1: swoop past a loop tunnel, shortcut, or first dramatic bend.
+	if features != null and not features.tunnels.is_empty():
+		var tun: Dictionary = features.tunnels[0]
+		var tp := map.surface_point(int(tun["piece"]), (float(tun["from_s"]) + float(tun["to_s"])) * 0.5, 0.0, 4.0)
+		pts.append(tp + Vector3(16.0, 12.0, 16.0))
+		looks.append(tp)
+	elif not data.lap.is_empty():
+		var p0 := data.pieces[data.lap[mini(2, data.lap.size() - 1)]]
+		var sp := map.surface_point(p0.index, p0.length * 0.5, 0.0, 1.0)
+		pts.append(sp + Vector3(14.0, 14.0, 14.0))
+		looks.append(sp)
+	# Highlight 2: swing over a grind rail or elevated shortcut if present.
+	if features != null and not features.shortcuts.is_empty():
+		var sc: Dictionary = features.shortcuts[0]
+		var sp := map.surface_point(int(sc["piece"]), (float(sc["from_s"]) + float(sc["to_s"])) * 0.5, float(sc["lat"]), float(sc["lift"]))
+		pts.append(sp + Vector3(-12.0, 9.0, 12.0))
+		looks.append(sp)
+	elif features != null and not features.rails.is_empty():
+		var rl: Dictionary = features.rails[0]
+		var rpts: PackedVector3Array = rl["points"]
+		var rp := rpts[rpts.size() / 2]
+		pts.append(rp + Vector3(10.0, 8.0, -10.0))
+		looks.append(rp)
+	# Highlight 3: high hero overview gliding down onto the start platform.
+	pts.append(grid_pos + f * 14.0 + r * 9.0 + Vector3.UP * 8.5)
+	looks.append(grid_pos + Vector3.UP * 0.8)
+	# Final spot: right behind the player on the starting grid!
+	pts.append(grid_pos - f * 4.4 + Vector3.UP * 2.1)
+	looks.append(grid_pos + f * 7.0 + Vector3.UP * 0.8)
+	return {"points": pts, "looks": looks}
 
 
 func _add_chick() -> void:

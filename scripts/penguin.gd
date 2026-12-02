@@ -62,7 +62,7 @@ const LAYER_FENCE := 4
 ## Air drag: deceleration = drag * speed^2. Sets the top speed a slope can give.
 @export var drag: float = 0.0048
 ## How fast the heading turns at full stick on your butt (radians/sec).
-@export var turn_rate: float = 2.2
+@export var turn_rate: float = 1.72
 ## Steering reaches full authority at this speed and fades toward zero below it.
 @export var steer_ramp_speed: float = 6.0
 ## The furthest the stick can swing the heading off the way the track runs (degrees).
@@ -326,6 +326,20 @@ var zapped_ago := -1.0
 var riding := false
 var ride_age := 0.0
 var ride_held := false
+## Grinding on a track rail (scripts/track/track_features.gd).
+var grinding := false
+var _rail := {}
+var _rail_s := 0.0
+var _rail_speed := 0.0
+var _rail_cool := 0.0
+var _rail_features: Node3D
+## Inside a 360-degree loop tunnel (can steer all the way around walls & ceiling).
+var in_tunnel := false
+var tunnel_up := Vector3.UP
+var _tunnel := {}
+var _tunnel_ang := 0.0
+var _tunnel_ang_v := 0.0
+var _boost_jump_cool := 0.0
 ## The stick was up at the last step: a thrown jelly goes ahead.
 var aim_ahead := false
 ## How big it is drawn, 1 being the usual.
@@ -372,8 +386,9 @@ var dashing := false
 var air_time := 0.0
 var tucked := false
 var flip_angle := 0.0
-## Level flips so far in this jump.
+## Level flips so far in this jump, and target angle for tap-to-trick spins.
 var flips := 0
+var _trick_target := 0.0
 ## 0..1: gaining speed just now (a bank, a slipstream, a landing, a fish).
 var surge := 0.0
 var steer := 0.0
@@ -473,7 +488,7 @@ func set_locked(on: bool) -> void:
 
 
 func _refresh_body() -> void:
-	var ghost := remote or arc or riding
+	var ghost := remote or arc or riding or grinding
 	freeze = remote or locked or _slip_left > 0.0
 	collision_layer = 0 if ghost else LAYER_PENGUIN
 	collision_mask = 0 if ghost else (LAYER_WORLD | LAYER_PENGUIN | LAYER_FENCE)
@@ -520,7 +535,17 @@ func _end_move() -> void:
 	tucked = false
 	flip_angle = 0.0
 	flips = 0
+	_trick_target = 0.0
 	tumbling = false
+	if grinding:
+		grinding = false
+		_rail = {}
+		_rail_cool = 0.5
+	in_tunnel = false
+	tunnel_up = Vector3.UP
+	_tunnel = {}
+	_tunnel_ang = 0.0
+	_tunnel_ang_v = 0.0
 	smooth_run = 0
 	_flying = false
 	_on_waves = false
@@ -832,6 +857,128 @@ func cheer() -> void:
 		did.emit("cheer")
 
 
+## Snap onto a grind rail (called by race.gd when passing near one).
+func start_grind(features: Node3D, rail: Dictionary, along: float) -> void:
+	if grinding or _rail_cool > 0.0 or locked or finished or arc or riding or tumbling or stunned > 0.0 or is_zapped():
+		return
+	_end_move()
+	grinding = true
+	on_foot = false
+	on_butt = false
+	_rail_features = features
+	_rail = rail
+	_rail_s = along
+	_rail_speed = clampf(maxf(linear_velocity.length() + 4.0, 28.0), 26.0, 48.0)
+	_refresh_body()
+	did.emit("edge")
+
+
+func _ride_rail(delta: float) -> void:
+	if _rail_features == null or _rail.is_empty():
+		_leave_rail(false)
+		return
+	var cmd := _poll(delta)
+	var held := bool(cmd.get("action", false))
+	var pressed := held and not _was_held
+	_was_held = held
+	var stick := _read_stick(cmd)
+	steer = clampf(stick.x, -1.0, 1.0)
+	braking = 0.0
+	_rail_speed = minf(_rail_speed + 9.5 * delta, 48.0)
+	_rail_s += _rail_speed * delta
+	var sample: Dictionary = _rail_features.sample_rail(_rail, _rail_s)
+	var rpos: Vector3 = sample["pos"]
+	var rfwd: Vector3 = sample["forward"]
+	var rup: Vector3 = sample["up"]
+	global_position = rpos + rup * 0.72
+	linear_velocity = rfwd * _rail_speed
+	_prev_intended_h = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	_last_v = linear_velocity
+	grounded = true
+	ground_normal = rup
+	face_dir = rfwd
+	surge = move_toward(surge, 1.0, delta * 5.0)
+	if pressed or bool(sample["done"]):
+		_leave_rail(true)
+
+
+func _leave_rail(with_hop: bool) -> void:
+	var rfwd := face_dir
+	var rup := ground_normal
+	var spd := maxf(_rail_speed, 24.0)
+	grinding = false
+	_rail = {}
+	_rail_cool = 0.55
+	on_butt = true
+	_refresh_body()
+	if with_hop:
+		linear_velocity = rfwd * (spd + 4.0) + rup * 8.2
+		_prev_intended_h = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+		_jumped = true
+		_jump_lock = 0.22
+		grounded = false
+		_add_speed(3.5)
+		did.emit("jump")
+		cheer()
+
+
+## Driven by race.gd each physics step inside a 360-degree loop tunnel.
+func update_tunnel(features: Node3D, tunnel: Dictionary, s: float, delta: float) -> void:
+	if tunnel.is_empty() or grinding or arc or riding or locked or on_foot:
+		if in_tunnel:
+			in_tunnel = false
+			tunnel_up = Vector3.UP
+			_tunnel = {}
+			_tunnel_ang = 0.0
+			_tunnel_ang_v = 0.0
+		return
+	var speed := linear_velocity.length()
+	if not in_tunnel:
+		in_tunnel = true
+		_tunnel = tunnel
+		var radius := float(tunnel["radius"])
+		_tunnel_ang = clampf(asin(clampf(track_lat / maxf(radius, 1.0), -0.92, 0.92)), -1.1, 1.1)
+		_tunnel_ang_v = 0.0
+	var want_v := steer * (2.6 if on_butt else 1.7) * clampf(speed / 12.0, 0.0, 1.25)
+	# If too slow near the ceiling, gently slide back toward the bottom so you never get stuck!
+	if speed < 14.0 and absf(_tunnel_ang) > 0.7:
+		want_v -= sin(_tunnel_ang) * 2.2
+	_tunnel_ang_v = lerpf(_tunnel_ang_v, want_v, clampf(delta * 7.0, 0.0, 1.0))
+	_tunnel_ang = wrapf(_tunnel_ang + _tunnel_ang_v * delta, -PI, PI)
+	var frame: Dictionary = features.tunnel_frame(tunnel, s, _tunnel_ang, 0.72)
+	var t_up: Vector3 = frame["up"]
+	var t_pos: Vector3 = frame["pos"]
+	var t_fwd: Vector3 = frame["forward"]
+	tunnel_up = t_up
+	if absf(_tunnel_ang) > 0.16 and not _jumped and _jump_lock <= 0.0:
+		# Smoothly hug the cylindrical tunnel wall/ceiling all the way 360 degrees around!
+		global_position = global_position.lerp(t_pos, clampf(delta * 18.0, 0.0, 1.0))
+		ground_normal = t_up
+		grounded = true
+		var fwd_spd := maxf(linear_velocity.dot(t_fwd), 16.0)
+		if not on_butt:
+			fwd_spd = minf(fwd_spd + (belly_accel + 2.0) * delta, max_speed)
+		linear_velocity = t_fwd * fwd_spd + (frame["right"] as Vector3) * (_tunnel_ang_v * float(tunnel["radius"]) * 0.45)
+		_prev_intended_h = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+		_last_v = linear_velocity
+
+
+## Big boosted jump ramp launch (for chaining air tricks!).
+func boost_jump(fwd: Vector3, up: Vector3, launch_v: float, kick_v: float, boost_secs: float) -> void:
+	if _boost_jump_cool > 0.0 or locked or arc or riding or grinding:
+		return
+	_boost_jump_cool = 0.55
+	var spd := maxf(linear_velocity.length() + kick_v, 30.0)
+	linear_velocity = fwd.normalized() * minf(spd, boost_max_speed) + up.normalized() * launch_v
+	_prev_intended_h = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	_last_v = linear_velocity
+	grounded = false
+	_jumped = true
+	_jump_lock = 0.24
+	start_boost(boost_secs)
+	did.emit("launched")
+
+
 ## Bonked sideways out of the way by a much faster racer passing close by.
 func bonk(push: Vector3, power := 1.0) -> void:
 	if locked or finished or arc or riding or is_zapped():
@@ -895,6 +1042,11 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_jump_lock = maxf(0.0, _jump_lock - delta)
+	_rail_cool = maxf(0.0, _rail_cool - delta)
+	_boost_jump_cool = maxf(0.0, _boost_jump_cool - delta)
+	if grinding:
+		_ride_rail(delta)
+		return
 	_belly_left = maxf(0.0, _belly_left - delta)
 	_dash_left = maxf(0.0, _dash_left - delta)
 	dashing = _dash_left > 0.0 and on_foot
@@ -1331,9 +1483,13 @@ func _use_button(held: bool, cancelled: bool, riding: bool, able: bool, delta: f
 				on_butt = false
 		# a bump underfoot isn't a jump: pressing there is still a belly slide
 		elif not riding and (_jumped or air_time > coyote_time):
-			_hold = "flip"
-			if absf(flip_angle) < 0.05:
+			# Tap-to-trick: each tap commits one full 360-degree trick; tapping again queues another.
+			if _trick_target <= flip_angle + 0.35:
 				trick = (trick + 1) % TRICKS
+				_trick_target = (floorf(flip_angle / TAU) + 1.0) * TAU
+			elif _trick_target - flip_angle < TAU * 1.15:
+				_trick_target += TAU
+			_hold = "flip"
 		elif on_foot:
 			_hold = "foot"
 		else:
@@ -1355,11 +1511,11 @@ func _use_button(held: bool, cancelled: bool, riding: bool, able: bool, delta: f
 	return ""
 
 
-## Held, a flip keeps turning; let go, it carries on (or falls back) to the nearest level.
-func _turn_flip(turning: bool, delta: float) -> void:
-	if turning:
+## Tap-to-trick: each tap commits a full 360-degree spin; once complete it levels cleanly.
+func _turn_flip(_turning: bool, delta: float) -> void:
+	if _trick_target > flip_angle + 0.001:
 		var before := int(flip_angle / TAU)
-		flip_angle += flip_rate * delta
+		flip_angle = move_toward(flip_angle, _trick_target, flip_rate * delta)
 		if int(flip_angle / TAU) > before:
 			trick = (trick + 1) % TRICKS
 	else:
@@ -1369,20 +1525,22 @@ func _turn_flip(turning: bool, delta: float) -> void:
 
 func _land() -> void:
 	var off := absf(flip_angle - roundf(flip_angle / TAU) * TAU)
-	var turning := _hold == "flip"
+	var turning := _hold == "flip" or _trick_target > flip_angle + 0.05
 	var done := flips
 	if turning and flip_angle < flip_grace:
-		# pressed just before touching down: the same as pressing just after
-		_hold = "spent" if on_foot else "tuck"
-		on_butt = false
+		# tapped just before touching down: graceful press into belly slide instead of botch
+		_hold = "spent" if on_foot else ("tuck" if _was_held else "")
+		if _was_held and not on_foot:
+			on_butt = false
 		done = 0
-	elif turning or off > land_tolerance:
+	elif off > land_tolerance:
 		_tumble(botch_keep)
 		_protect(tumble_time)
 		did.emit("botch")
 		return
 	flip_angle = 0.0
 	flips = 0
+	_trick_target = 0.0
 	var edge := _edge_share
 	_edge_share = 0.0
 	if stunned > 0.0 or finished:
