@@ -202,10 +202,22 @@ var _last_flip := 0.0
 var _hidden := false
 var _wobble_clock := 0.0
 const FLASH := preload("res://shaders/flash.gdshader")
+const CEL := preload("res://shaders/penguin_cel.gdshader")
+const GOGGLES_CEL := preload("res://shaders/goggles_cel.gdshader")
+
+## 1.0 = crisp cel shading, 0.0 = upgraded smooth stylized shading.
+static var cel_shading := true
+static var _stage_shade := Color(0.54, 0.60, 0.78)
+static var _stage_rim := Color(0.95, 0.98, 1.0)
+## Every ShaderMaterial created with CEL, GOGGLES_CEL or FLASH, so stage lighting & cel toggle update them all.
+static var _cel_mats: Array[ShaderMaterial] = []
 
 ## By kind * 100 + colour.
 static var _colour_made := {}
 static var _clothes: Material
+## Recoloured clothes materials by clothes_colour index (0..5), and see-through goggles by index.
+static var _clothes_made := {}
+static var _goggles_made := {}
 ## The flashing version of each normal material (they share one program).
 static var _flash_made := {}
 var _label: Label3D
@@ -297,6 +309,63 @@ static func prepare(penguin_model: Node3D) -> void:
 		player.get_animation(clip).loop_mode = Animation.LOOP_NONE if Anim.ONCE.has(clip) else Animation.LOOP_LINEAR
 
 
+## Creates a stylized cel/smooth ShaderMaterial (shared shader program, no instance uniforms).
+static func make_cel_material(tex: Texture2D, is_clothes := false, clothes_col := 0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = CEL
+	if tex != null:
+		m.set_shader_parameter(&"albedo_tex", tex)
+	var cc: Dictionary = Looks.CLOTHES_COLOURS[clampi(clothes_col, 0, Looks.CLOTHES_COLOURS.size() - 1)]
+	m.set_shader_parameter(&"hue_shift", float(cc["hue"]) if is_clothes else 0.0)
+	m.set_shader_parameter(&"sat_mult", float(cc["sat"]) if is_clothes else 1.0)
+	m.set_shader_parameter(&"val_mult", float(cc["val"]) if is_clothes else 1.0)
+	m.set_shader_parameter(&"cel_mode", 1.0 if cel_shading else 0.0)
+	m.set_shader_parameter(&"shade", _stage_shade)
+	m.set_shader_parameter(&"rim_color", _stage_rim)
+	m.set_shader_parameter(&"highlight", 0.14 if is_clothes else 0.34)
+	m.set_shader_parameter(&"gloss", 24.0 if is_clothes else 38.0)
+	m.set_shader_parameter(&"rim_gain", 0.36 if is_clothes else 0.54)
+	m.set_shader_parameter(&"outline", 0.22 if is_clothes else 0.38)
+	_cel_mats.append(m)
+	return m
+
+
+## Creates a translucent-lens cel ShaderMaterial for the goggles so the penguin's eyes show through.
+static func _make_goggles_material(tex: Texture2D, clothes_col := 0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = GOGGLES_CEL
+	if tex != null:
+		m.set_shader_parameter(&"albedo_tex", tex)
+	var cc: Dictionary = Looks.CLOTHES_COLOURS[clampi(clothes_col, 0, Looks.CLOTHES_COLOURS.size() - 1)]
+	m.set_shader_parameter(&"hue_shift", float(cc["hue"]))
+	m.set_shader_parameter(&"sat_mult", float(cc["sat"]))
+	m.set_shader_parameter(&"val_mult", float(cc["val"]))
+	m.set_shader_parameter(&"cel_mode", 1.0 if cel_shading else 0.0)
+	m.set_shader_parameter(&"shade", _stage_shade)
+	m.set_shader_parameter(&"rim_color", _stage_rim)
+	_cel_mats.append(m)
+	return m
+
+
+## Switches between crisp cel shading (true) and upgraded smooth stylized shading (false).
+static func set_cel_shading(on: bool) -> void:
+	cel_shading = on
+	var v := 1.0 if on else 0.0
+	for m: ShaderMaterial in _cel_mats:
+		if is_instance_valid(m):
+			m.set_shader_parameter(&"cel_mode", v)
+
+
+## Harmonizes the cool painted shadow tint and rim colour with the current stage skybox.
+static func set_stage_light(shadow_col: Color, rim_col: Color) -> void:
+	_stage_shade = shadow_col
+	_stage_rim = rim_col
+	for m: ShaderMaterial in _cel_mats:
+		if is_instance_valid(m):
+			m.set_shader_parameter(&"shade", shadow_col)
+			m.set_shader_parameter(&"rim_color", rim_col)
+
+
 ## One copy of the body's material for each colour, shared by every penguin of it. Called
 ## while the game loads, so nothing is read during a race.
 static func load_colours() -> void:
@@ -306,18 +375,24 @@ static func load_colours() -> void:
 	var base: BaseMaterial3D = sample.get_node("penguin_rig/Skeleton3D/penguin").mesh.surface_get_material(0)
 	for k in Looks.COLOURS.size():
 		var path := COLOUR_PATH % Looks.COLOURS[k]
-		if Looks.COLOURS[k] == "" or not ResourceLoader.exists(path):
-			_colour_made[k] = base
-			continue
-		var material: BaseMaterial3D = base.duplicate()
-		material.albedo_texture = load(path)
-		_colour_made[k] = material
+		var tex: Texture2D = base.albedo_texture if (Looks.COLOURS[k] == "" or not ResourceLoader.exists(path)) else load(path)
+		_colour_made[k] = make_cel_material(tex, false)
 	for k: int in _colour_made:
 		_flash_for(_colour_made[k])
 	for mesh in meshes_of(sample):
-		_flash_for(mesh.mesh.surface_get_material(0))
+		var orig: Material = mesh.mesh.surface_get_material(0)
 		if mesh.name == &"hat":
-			_clothes = mesh.mesh.surface_get_material(0)
+			var ctex: Texture2D = (orig as BaseMaterial3D).albedo_texture if orig is BaseMaterial3D else null
+			for c in Looks.CLOTHES_COLOURS.size():
+				var cm := make_cel_material(ctex, true, c)
+				_clothes_made[c] = cm
+				_flash_for(cm)
+				var gm := _make_goggles_material(ctex, c)
+				_goggles_made[c] = gm
+				_flash_for(gm)
+			_clothes = _clothes_made[0]
+		else:
+			_flash_for(orig)
 	sample.free()
 
 
@@ -328,22 +403,36 @@ static func _load_kind(kind: int) -> void:
 		return
 	var file := "penguin_" + str(KINDS[kind]["file"])
 	for k in Looks.COLOURS.size():
-		var material: BaseMaterial3D = _colour_made[0].duplicate()
-		material.albedo_texture = load(COLOUR_PATH % (file + Looks.COLOURS[k].trim_prefix("penguin")))
+		var tex: Texture2D = load(COLOUR_PATH % (file + Looks.COLOURS[k].trim_prefix("penguin")))
+		var material := make_cel_material(tex, false)
 		_colour_made[kind * 100 + k] = material
 		_flash_for(material)
 	_flash_for(Items.ice(true, KINDS[kind]["file"]))
 
 
-## The flashing version of a normal material: the same picture and shine.
-static func _flash_for(material: BaseMaterial3D) -> ShaderMaterial:
+## The flashing version of a normal material: the same picture and cel lighting.
+static func _flash_for(material: Material) -> ShaderMaterial:
 	if not _flash_made.has(material):
 		var made := ShaderMaterial.new()
 		made.shader = FLASH
-		made.set_shader_parameter("albedo_tex", material.albedo_texture)
-		made.set_shader_parameter("roughness_amount", material.roughness)
-		made.set_shader_parameter("specular_amount", material.metallic_specular)
-		made.set_shader_parameter("two_sided", material.cull_mode == BaseMaterial3D.CULL_DISABLED)
+		if material is ShaderMaterial:
+			var sm := material as ShaderMaterial
+			made.set_shader_parameter(&"albedo_tex", sm.get_shader_parameter(&"albedo_tex"))
+			made.set_shader_parameter(&"hue_shift", sm.get_shader_parameter(&"hue_shift"))
+			made.set_shader_parameter(&"sat_mult", sm.get_shader_parameter(&"sat_mult"))
+			made.set_shader_parameter(&"val_mult", sm.get_shader_parameter(&"val_mult"))
+			made.set_shader_parameter(&"highlight", sm.get_shader_parameter(&"highlight"))
+			made.set_shader_parameter(&"gloss", sm.get_shader_parameter(&"gloss"))
+			made.set_shader_parameter(&"rim_gain", sm.get_shader_parameter(&"rim_gain"))
+			made.set_shader_parameter(&"two_sided", true)
+		elif material is BaseMaterial3D:
+			var bm := material as BaseMaterial3D
+			made.set_shader_parameter(&"albedo_tex", bm.albedo_texture)
+			made.set_shader_parameter(&"two_sided", bm.cull_mode == BaseMaterial3D.CULL_DISABLED)
+		made.set_shader_parameter(&"cel_mode", 1.0 if cel_shading else 0.0)
+		made.set_shader_parameter(&"shade", _stage_shade)
+		made.set_shader_parameter(&"rim_color", _stage_rim)
+		_cel_mats.append(made)
 		_flash_made[material] = made
 	return _flash_made[material]
 
@@ -408,13 +497,20 @@ static func dress_model(penguin_model: Node3D, id: String) -> void:
 	var look := Looks.read(id)
 	var skeleton := penguin_model.get_node("penguin_rig/Skeleton3D")
 	var kind := kind_of(penguin_model)
+	var cc := Looks.clothes_colour(id)
+	var clothes_mat: Material = _clothes_made.get(cc, _clothes)
+	var goggles_mat: Material = _goggles_made.get(cc, clothes_mat)
 	skeleton.get_node("skeleton").visible = false
-	if kind == 0:
-		skeleton.get_node("penguin").set_surface_override_material(0, _colour_made[look[0]])
-	else:
+	if kind > 0:
 		_load_kind(kind)
-		for mesh in meshes_of(penguin_model):
-			mesh.set_surface_override_material(0, _colour_made[kind * 100 + look[0]] if is_body(mesh) else _clothes)
+	var body_mat: Material = _colour_made[kind * 100 + look[0]] if kind > 0 else _colour_made[look[0]]
+	for mesh in meshes_of(penguin_model):
+		if is_body(mesh):
+			mesh.set_surface_override_material(0, body_mat)
+		elif mesh.name == &"goggles":
+			mesh.set_surface_override_material(0, goggles_mat)
+		else:
+			mesh.set_surface_override_material(0, clothes_mat)
 	if skeleton.has_node("crest"):
 		skeleton.get_node("crest").visible = look[1] == 0
 		skeleton.get_node("crest_tucked_hat").visible = Looks.HEADS[look[1]] == "hat"

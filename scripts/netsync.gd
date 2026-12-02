@@ -96,8 +96,8 @@ func _process(delta: float) -> void:
 
 # ---------------------------------------------------------------- host
 
-## Who races, and how everyone looks: the room's players, filled out with computer racers.
-func pick_field() -> Array:
+## Who races, and how everyone looks: the room's players, optionally filled out with bots.
+func pick_field(with_bots := true) -> Array:
 	var grid: Array = []
 	var looks: Array = []
 	var seats: Array = net.players.duplicate()
@@ -105,24 +105,25 @@ func pick_field() -> Array:
 	for p: Dictionary in seats:
 		grid.append({"seat": int(p["slot"]), "name": str(p["name"]), "skin": str(p["skin"]), "bot": false})
 		looks.append(str(p["skin"]))
-	var names := BotNames.pick(FIELD, grid.map(func(entry: Dictionary) -> String: return entry["name"]))
-	var bot_looks := Looks.for_bots(FIELD, looks)
-	while grid.size() < FIELD:
-		grid.append({"seat": -1, "name": names.pop_back(), "skin": bot_looks.pop_back(), "bot": true})
+	if with_bots:
+		var names := BotNames.pick(FIELD, grid.map(func(entry: Dictionary) -> String: return entry["name"]))
+		var bot_looks := Looks.for_bots(FIELD, looks)
+		while grid.size() < FIELD:
+			grid.append({"seat": -1, "name": names.pop_back(), "skin": bot_looks.pop_back(), "bot": true})
 	grid.shuffle()
 	for i in grid.size():
 		grid[i]["id"] = i
 	return grid
 
 
-## Host: start a race for everyone in the room, filled out with computer racers.
-func host_start(course_id: String, level: String) -> void:
+## Host: start a race for everyone in the room, optionally filled out with computer racers.
+func host_start(course_id: String, level: String, with_bots := true) -> void:
 	if not net.is_host:
 		return
 	if course_id == Courses.GRAND_PRIX:
-		host_start_grand_prix(level)
+		host_start_grand_prix(level, with_bots)
 		return
-	var grid := pick_field()
+	var grid := pick_field(with_bots)
 	race_no = (race_no + 1) % 250
 	var message := {"t": "start", "n": race_no, "course": course_id, "level": level, "grid": grid, "proto": PROTOCOL}
 	net.set_room({"racing": true, "course": course_id})
@@ -131,11 +132,11 @@ func host_start(course_id: String, level: String) -> void:
 
 
 ## Host: start a 4-race online Grand Prix for everyone in the room.
-func host_start_grand_prix(level: String) -> void:
+func host_start_grand_prix(level: String, with_bots := true) -> void:
 	if not net.is_host or Courses.new_tracks().is_empty():
 		return
 	var cup := GrandPrix.new()
-	cup.begin(pick_field())
+	cup.begin(pick_field(with_bots))
 	_host_send_gp_race(cup, level)
 
 

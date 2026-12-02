@@ -289,6 +289,8 @@ func _physics_process(delta: float) -> void:
 	if map == null:
 		return
 	_track_racers(delta)
+	if track != null and track.seals != null:
+		track.seals.step(delta, racers if phase == Phase.RACING else [], fx)
 	_check_bonks(delta)
 	items.step(delta)
 	_move_balls(delta)

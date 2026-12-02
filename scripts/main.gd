@@ -57,6 +57,10 @@ var skin := Looks.PLAIN
 var course_id := "bunny"
 ## Whether the online lobby is set to run a 4-race Grand Prix instead of a single course.
 var lobby_grand_prix := false
+## Whether the online room fills empty seats with bots.
+var lobby_bots := true
+## Penguin shading style: true = crisp cel shading, false = upgraded smooth stylized shading.
+var cel_shading := true
 var level := "normal"
 ## The race controls are the other way round, for left-handed players.
 var swapped := false
@@ -193,7 +197,9 @@ func _load_settings() -> void:
 		course_id = str(file.get_value("race", "course", course_id))
 		level = str(file.get_value("race", "level", level))
 		swapped = bool(file.get_value("controls", "swapped", false))
+		cel_shading = bool(file.get_value("visual", "cel_shading", true))
 		best_times = file.get_value("race", "best", {})
+	Look.set_cel_shading(cel_shading)
 	# someone new gets a random look, and a save from before colours gets a colour: once
 	skin = Looks.random() if saved == "" else Looks.from_save(saved)
 	if not Courses.has(course_id):
@@ -214,6 +220,7 @@ func save_settings() -> void:
 	file.set_value("race", "level", level)
 	file.set_value("race", "best", best_times)
 	file.set_value("controls", "swapped", swapped)
+	file.set_value("visual", "cel_shading", cel_shading)
 	file.save(settings_path)
 
 
@@ -248,6 +255,17 @@ func set_swapped(on: bool) -> void:
 	save_settings()
 
 
+func set_cel_shading(on: bool) -> void:
+	cel_shading = on
+	Look.set_cel_shading(on)
+	save_settings()
+
+
+func set_lobby_bots(on: bool) -> void:
+	lobby_bots = on
+	menus.refresh()
+
+
 func set_course(id: String) -> void:
 	course_id = id
 	save_settings()
@@ -277,9 +295,9 @@ func step_lobby_course(by: int) -> void:
 
 func start_lobby_race() -> void:
 	if lobby_grand_prix:
-		sync.host_start_grand_prix(level)
+		sync.host_start_grand_prix(level, lobby_bots)
 	else:
-		sync.host_start(course_id, level)
+		sync.host_start(course_id, level, lobby_bots)
 
 
 func set_level(value: String) -> void:
@@ -599,7 +617,7 @@ func to_lobby() -> void:
 
 func rematch() -> void:
 	if net.active():
-		sync.host_start(course_id, level)
+		sync.host_start(course_id, level, lobby_bots)
 	else:
 		start_solo()
 

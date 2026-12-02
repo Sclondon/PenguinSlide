@@ -27,13 +27,21 @@ func build() -> void:
 		add_child(row)
 		_rows.append(row)
 	again = button("wide_b", "i_again", func() -> void: again_pressed.emit())
-	again.icon_size = 0.7
+	again.icon_size = 0.62
+	again.label = "AGAIN"
+	again.label_size = 14.0
 	lobby = button("wide_a", "i_friends", func() -> void: lobby_pressed.emit())
-	lobby.icon_size = 0.74
+	lobby.icon_size = 0.64
+	lobby.label = "LOBBY"
+	lobby.label_size = 14.0
 	next = button("block_c", "i_next", func() -> void: next_pressed.emit())
-	next.icon_size = 0.62
+	next.icon_size = 0.58
+	next.label = "NEXT"
+	next.label_size = 13.0
 	leave = button("block_d", "i_home", func() -> void: back.emit())
-	leave.icon_size = 0.72
+	leave.icon_size = 0.62
+	leave.label = "HOME"
+	leave.label_size = 13.0
 	wait = Plate.new()
 	wait.board = "row_a"
 	wait.icon = "i_bubble"

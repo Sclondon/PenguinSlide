@@ -6,6 +6,7 @@ extends Node3D
 const JellyLook := preload("res://scripts/jelly_look.gd")
 const Mats := preload("res://scripts/mats.gd")
 const Bubble := preload("res://scripts/item_bubble.gd")
+const PenguinLook := preload("res://scripts/penguin_look.gd")
 const OceanScript := preload("res://scripts/ocean.gd")
 const CloudScript := preload("res://scripts/cloud_field.gd")
 const BergField := preload("res://scripts/iceberg_field.gd")
@@ -67,10 +68,11 @@ func _ready() -> void:
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(_sun)
 
-	# Follows behind the camera on painted skies, lighting only layer 2 (racers, chick and items).
+	# Hero 3/4 key light following the camera on layer 2 (racers, chick, seal, items) so
+	# characters always get crisp cel light/shadow contrast and specular/rim pop without blowing out the track.
 	_fill = DirectionalLight3D.new()
 	_fill.shadow_enabled = false
-	_fill.light_specular = 0.0
+	_fill.light_specular = 0.85
 	_fill.light_cull_mask = 2
 	_fill.visible = false
 	add_child(_fill)
@@ -108,8 +110,9 @@ func _process(_delta: float) -> void:
 	var fwd := -cam.global_basis.z
 	if fwd.x * fwd.x + fwd.z * fwd.z < 0.0001:
 		return
-	var az := atan2(fwd.x, -fwd.z) + PI
-	var el := deg_to_rad(_fill_elevation)
+	# 3/4 studio hero key angle (39 deg off to upper-side behind camera) for crisp cel & smooth form.
+	var az := atan2(fwd.x, -fwd.z) + PI - 0.68
+	var el := deg_to_rad(maxf(34.0, _fill_elevation + 16.0))
 	var to_fill := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
 	_fill.basis = Basis.looking_at(-to_fill, Vector3.UP)
 
@@ -145,6 +148,7 @@ func set_sky(course_id: String, track_node: Node3D = null) -> void:
 			Mats.ocean().set_shader_parameter("sun_direction", Mats.TO_SUN)
 			Bubble.set_light(Mats.TO_SUN, DEFAULT_SUN_COLOR, DEFAULT_SKY_TOP, Mats.HORIZON, DEFAULT_GROUND)
 			JellyLook.set_light(Mats.TO_SUN, DEFAULT_SUN_COLOR, DEFAULT_SKY_TOP, Mats.HORIZON, DEFAULT_GROUND)
+			PenguinLook.set_stage_light(Color(0.52, 0.58, 0.78), Color(1.0, 0.94, 0.88))
 		return
 	var entry: Dictionary = _skies[key]
 	if key != _current_sky:
@@ -191,13 +195,16 @@ func set_sky(course_id: String, track_node: Node3D = null) -> void:
 
 	_fill.visible = true
 	_fill.light_color = _color(fill_cfg["color"], Color.WHITE)
-	_fill.light_energy = float(fill_cfg["energy"])
+	_fill.light_energy = float(fill_cfg["energy"]) * 0.68
 	_fill_elevation = float(fill_cfg.get("elevation_deg", 18.0))
 
 	Mats.ocean().set_shader_parameter("horizon_color", fog_col)
 	Mats.ocean().set_shader_parameter("sun_direction", to_sun)
 	Bubble.set_light(to_sun, sun_col, amb_col, fog_col, sea_col)
 	JellyLook.set_light(to_sun, sun_col, amb_col, fog_col, sea_col)
+	var cool_shade := Color(amb_col.r * 0.60, amb_col.g * 0.66, minf(1.0, amb_col.b * 0.86))
+	var rim_tint := sun_col.lerp(Color.WHITE, 0.45)
+	PenguinLook.set_stage_light(cool_shade, rim_tint)
 	if track_node != null and track_node.has_method(&"set_sea_color") and entry.has("sea"):
 		track_node.call(&"set_sea_color", sea_col)
 

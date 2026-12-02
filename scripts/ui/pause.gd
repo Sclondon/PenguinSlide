@@ -23,15 +23,21 @@ var _state := {}
 
 func build() -> void:
 	play = button("play", "i_play", func() -> void: back.emit())
-	play.icon_size = 0.56
-	play.icon_move = Vector2(16, 0)
+	play.icon_size = 0.50
+	play.icon_move = Vector2(6, 0)
+	play.label = "RESUME"
+	play.label_size = 17.0
 	play.snowy = true
 	play.snow_at = Vector3(0.62, 0.09, 0.40)
 	to_track = button("block_a", "i_track", func() -> void: track_pressed.emit())
+	to_track.label = "RESET"
 	again = button("block_c", "i_again", func() -> void: restart_pressed.emit())
+	again.label = "RESTART"
 	leave = button("block_b", "i_leave", _leave)
+	leave.label = "LEAVE"
 	for part: UiButton in [to_track, again, leave]:
-		part.icon_size = 0.68
+		part.icon_size = 0.62
+		part.label_size = 12.0
 	swap = button("row_b", "", _swap)
 	swap.long = true
 	swap.paint = _paint_swap

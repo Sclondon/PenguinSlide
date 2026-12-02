@@ -23,6 +23,7 @@ const SCREENS := {
 	"results": preload("res://scripts/ui/results.gd"),
 	"pause": preload("res://scripts/ui/pause.gd"),
 	"grand_prix": preload("res://scripts/ui/grand_prix.gd"),
+	"leaderboard": preload("res://scripts/ui/leaderboard.gd"),
 }
 ## What notice() can show, as symbols.
 const NOTICES := {"lost": "i_lost", "closed": "i_leave", "version": "i_again"}
@@ -193,10 +194,20 @@ func refresh() -> void:
 	match screen:
 		"title":
 			on.set_player_name(main.player_name)
+			on.set_look(Link.look_of(main.skin))
 			_dress("title")
 		"wardrobe":
 			on.set_look(Link.look_of(main.skin))
+			on.set_cel_shading(main.cel_shading)
 			_dress("wardrobe")
+		"leaderboard":
+			var entries: Array = []
+			for cid: String in Courses.ORDER + Courses.new_tracks().keys():
+				entries.append({
+					"name": str(Courses.get_course(cid)["name"]),
+					"best": float(main.best_times.get(cid, -1.0)),
+				})
+			on.set_entries(entries)
 		"course":
 			on.set_course({"name": Courses.get_course(main.course_id)["name"],
 					"map": Link.course_map(main.track if main.track != null else main.course), "best": float(main.best_times.get(main.course_id, -1.0))})
@@ -234,7 +245,7 @@ func _fill_lobby(on: Control) -> void:
 				"me": int(p["slot"]) == net.slot, "away": bool(p.get("away", false))})
 	# the server doesn't keep who's ready, and only the host knows how fast the rivals are
 	on.set_room({"code": net.code, "players": players, "host": net.is_host, "open": net.is_public, "can_ready": false,
-			"racing": net.racing, "grand_prix": main.lobby_grand_prix,
+			"racing": net.racing, "grand_prix": main.lobby_grand_prix, "bots": main.lobby_bots,
 			"can_grand_prix": Features.GRAND_PRIX and not Courses.new_tracks().is_empty(),
 			"course": "Grand Prix" if main.lobby_grand_prix else Courses.get_course(main.course_id)["name"],
 			"level": main.LEVELS.find(main.level) + 1})
@@ -282,12 +293,13 @@ func _open_wardrobe() -> void:
 
 
 func _connect_title(on: Control) -> void:
-	on.show_grand_prix(Features.GRAND_PRIX)
-	on.grand_prix_pressed.connect(main.start_grand_prix)
-	on.koth_pressed.connect(main.start_koth)
-	on.play_pressed.connect(show_screen.bind("course"))
-	on.friends_pressed.connect(main.open_online)
+	on.play_pressed.connect(main.open_online)
+	on.leaderboard_pressed.connect(show_screen.bind("leaderboard"))
 	on.wardrobe_pressed.connect(_open_wardrobe)
+
+
+func _connect_leaderboard(on: Control) -> void:
+	on.back.connect(show_screen.bind("title"))
 
 
 func _connect_course(on: Control) -> void:
@@ -297,7 +309,8 @@ func _connect_course(on: Control) -> void:
 	on.level_picked.connect(_pick_level)
 	on.play_pressed.connect(main.start_solo)
 	on.trial_pressed.connect(main.start_time_trial)
-	on.back.connect(show_screen.bind("title"))
+	on.koth_pressed.connect(main.start_koth)
+	on.back.connect(main.open_online)
 
 
 func _pick_level(level: int) -> void:
@@ -309,16 +322,17 @@ func _connect_wardrobe(on: Control) -> void:
 	on.changed.connect(func(look: Dictionary) -> void:
 		main.set_skin(Link.id_of(look))
 		_dress("wardrobe"))
+	on.cel_toggled.connect(main.set_cel_shading)
 	on.back.connect(func() -> void: show_screen(_wardrobe_from))
 
 
 func _connect_online(on: Control) -> void:
-	on.quick_pressed.connect(func() -> void:
-		_error = ""
-		main.net.quick(main.player_name, main.skin))
+	on.quick_play_pressed.connect(main.start_solo)
+	on.grand_prix_pressed.connect(main.start_grand_prix)
+	on.tracks_pressed.connect(show_screen.bind("course"))
 	on.make_pressed.connect(func() -> void:
 		_error = ""
-		main.net.create(main.player_name, main.skin, main.course_id, false))
+		main.net.create(main.player_name, main.skin, main.course_id, true))
 	on.code_pressed.connect(show_screen.bind("keypad"))
 	on.refresh_pressed.connect(func() -> void:
 		_error = ""
@@ -343,6 +357,7 @@ func _connect_lobby(on: Control) -> void:
 	on.start_pressed.connect(main.start_lobby_race)
 	on.open_changed.connect(func(now: bool) -> void: main.net.set_room({"public": now}))
 	on.grand_prix_toggled.connect(main.set_lobby_grand_prix)
+	on.bots_toggled.connect(main.set_lobby_bots)
 	on.course_stepped.connect(main.step_lobby_course)
 	on.level_picked.connect(_pick_level)
 	on.wardrobe_pressed.connect(_open_wardrobe)

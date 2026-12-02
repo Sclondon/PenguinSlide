@@ -56,11 +56,15 @@ func _arrange() -> void:
 		_fish[n].size = Vector2(each, size.y)
 
 
+const NAMES: Array[String] = ["EASY", "NORMAL", "HARD"]
+
 func _paint(on: UiButton, n: int) -> void:
-	var side := minf(on.size.x, on.size.y) * 0.80
-	Kit.fit(on, "i_fish", Rect2(-side * 0.5, -side * 0.5 - 2.0 * u, side, side),
+	var side := minf(on.size.x, on.size.y) * 0.62
+	Kit.fit(on, "i_fish", Rect2(-side * 0.5, -side * 0.5 - 8.0 * u, side, side),
 			Color.WHITE if n <= level else Color(0.30, 0.42, 0.46, 0.75))
 
 
 func _draw() -> void:
 	Kit.board(self, "row_a", Rect2(Vector2.ZERO, size))
+	var tag := NAMES[clampi(level - 1, 0, 2)]
+	Kit.write(self, "BOTS: " + tag, Rect2(6.0 * u, size.y * 0.62, size.x - 12.0 * u, size.y * 0.34), 13.0 * u, Kit.PALE, 0, Kit.DARK)

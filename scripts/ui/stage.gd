@@ -59,14 +59,22 @@ func _ready() -> void:
 	_view.msaa_3d = Viewport.MSAA_4X
 	_holder.add_child(_view)
 	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(-0.75, -0.55, 0.0)
-	sun.light_energy = 0.95
-	sun.light_color = Color(1.0, 0.96, 0.88)
+	sun.rotation = Vector3(-0.62, -0.58, 0.0)
+	sun.light_energy = 1.08
+	sun.light_color = Color(1.0, 0.96, 0.90)
 	_view.add_child(sun)
+	var rim := DirectionalLight3D.new()
+	rim.rotation = Vector3(-0.35, 2.35, 0.0)
+	rim.light_energy = 0.52
+	rim.light_color = Color(0.76, 0.90, 1.0)
+	_view.add_child(rim)
 	if cosy:
 		# the same lights as the hut's picture (tools/build_ui.py)
 		sun.look_at_from_position(Vector3(-1.9, 5.0, 3.0), Vector3.ZERO)
-		sun.light_color = Color(1.0, 0.84, 0.68)
+		sun.light_color = Color(1.0, 0.86, 0.72)
+		sun.light_energy = 0.95
+		rim.light_color = Color(1.0, 0.78, 0.56)
+		rim.light_energy = 0.45
 		for spot: Array in [[Vector3(1.05, 1.05, 0.25), 1.5, Color(1.0, 0.62, 0.28)], [Vector3(1.5, 1.8, 1.9), 0.7, Color(1.0, 0.74, 0.48)]]:
 			var lamp := OmniLight3D.new()
 			lamp.position = spot[0]
@@ -77,10 +85,10 @@ func _ready() -> void:
 	var air := Environment.new()
 	air.background_mode = Environment.BG_CLEAR_COLOR
 	air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	air.ambient_light_color = Color(0.86, 0.92, 1.0)
-	air.ambient_light_energy = 0.5 if cosy else 0.62
+	air.ambient_light_color = Color(0.78, 0.86, 1.0)
+	air.ambient_light_energy = 0.36 if cosy else 0.42
 	if cosy:
-		air.ambient_light_color = Color(1.0, 0.92, 0.86)
+		air.ambient_light_color = Color(0.96, 0.84, 0.78)
 	var holder := WorldEnvironment.new()
 	holder.environment = air
 	_view.add_child(holder)

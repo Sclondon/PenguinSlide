@@ -10,17 +10,21 @@ extends "res://scripts/ui/screen.gd"
 ## in it whatever the screen's shape. It's only loaded while this screen shows.
 
 const Stage := preload("res://scripts/ui/stage.gd")
+const Looks := preload("res://scripts/looks.gd")
 
 const PICTURE := "res://textures/ui/wardrobe_%s.png"
 
 signal changed(look: Dictionary)
+signal cel_toggled(on: bool)
 
 const HEADS: Array[String] = ["hat", "goggles", "earmuffs"]
 const BODIES: Array[String] = ["scarf", "jumper", "cape"]
 
-var look := {"kind": "ours", "colour": 0, "head": "", "body": ""}
+var look := {"kind": "ours", "colour": 0, "head": "", "body": "", "clothes_colour": 0}
 var stage: Stage
 var leave: UiButton
+var style_btn: UiButton
+var _cel := true
 
 var _kinds: Array = ["ours"]
 ## [{part, boards: String, buttons: [{value, button}]}]
@@ -36,7 +40,27 @@ func build() -> void:
 	stage.cosy = true
 	add_child(stage)
 	leave = back_button()
+	leave.label = "BACK"
+	leave.label_size = 13.0
+	style_btn = button("block_d", "", func() -> void:
+		_cel = not _cel
+		_sync_style()
+		cel_toggled.emit(_cel))
+	style_btn.label_size = 13.0
+	_sync_style()
 	_make_rows()
+
+
+func set_cel_shading(on: bool) -> void:
+	_cel = on
+	_sync_style()
+
+
+func _sync_style() -> void:
+	if style_btn != null:
+		style_btn.label = "CEL: ON" if _cel else "SMOOTH"
+		style_btn.set_picked(_cel, true)
+		style_btn.queue_redraw()
 
 
 ## Which kinds of penguin can be picked. With only one, that row isn't there.
@@ -62,6 +86,7 @@ func _make_rows() -> void:
 	_add_row("colour", "row_b", [0, 1, 2, 3, 4])
 	_add_row("head", "rail_a", HEADS)
 	_add_row("body", "rail_b", BODIES)
+	_add_row("clothes_colour", "row_a", range(Looks.CLOTHES_COLOURS.size()))
 	first = _rows[0]["buttons"][0]["button"]
 	_mark(true)
 
@@ -98,12 +123,21 @@ func _paint(on: UiButton, part: String, value: Variant) -> void:
 		Kit.face(on, {"kind": value, "colour": look["colour"]}, Vector2(0.0, 5.0 * u), side * 0.60)
 	elif part == "colour":
 		Kit.fit(on, "coat_%d" % int(value), Rect2(-side * 0.6, -side * 0.6, side * 1.2, side * 1.2))
+	elif part == "clothes_colour":
+		var idx := clampi(int(value), 0, Looks.CLOTHES_COLOURS.size() - 1)
+		var col: Color = Looks.CLOTHES_COLOURS[idx]["swatch"]
+		var r := side * 0.34
+		on.draw_circle(Vector2.ZERO, r + 3.0 * u, Kit.DARK)
+		on.draw_circle(Vector2.ZERO, r, col)
+		on.draw_circle(Vector2(-r * 0.28, -r * 0.28), r * 0.26, Color(1, 1, 1, 0.45))
 	else:
 		Kit.fit(on, "wear_" + str(value), Rect2(-side * 0.5, -side * 0.5, side, side))
 
 
 func _tall(part: String, clothes: float) -> float:
-	return clothes if part in ["head", "body"] else 64.0
+	if part == "clothes_colour":
+		return 52.0
+	return clothes if part in ["head", "body"] else 58.0
 
 
 func arrange() -> void:
@@ -134,7 +168,8 @@ func arrange() -> void:
 		_turn_spot = Vector2(area.end.x - 30.0, feet.y - 18.0)
 	# always the hut's own frame (STAGE_HALF and STAGE_LOW in tools/build_ui.py)
 	place(stage, feet.x - metre, feet.y - metre * 2.42, metre * 2.0, metre * 2.52)
-	place(leave, area.position.x, area.position.y, 72, 60)
+	place(leave, area.position.x, area.position.y, 76, 62)
+	place(style_btn, area.position.x + 84.0 if wide else area.end.x - 94.0, area.position.y, 92, 54)
 	var y := box.position.y
 	for row: Dictionary in _rows:
 		var tall := _tall(row["part"], clothes)

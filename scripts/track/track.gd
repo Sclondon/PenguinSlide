@@ -7,6 +7,7 @@ const TrackMap := preload("res://scripts/track/track_map.gd")
 const TrackObjects := preload("res://scripts/track/track_objects.gd")
 const TrackMesh := preload("res://scripts/track/track_mesh.gd")
 const TrackFeatures := preload("res://scripts/track/track_features.gd")
+const SealHazard := preload("res://scripts/seal_hazard.gd")
 const ChickScene := preload("res://scenes/chick.tscn")
 
 ## How far below the lowest track the plain sea is.
@@ -20,6 +21,8 @@ var bubbles: Array = []
 var pads: Array = []
 ## Grind rails, 360-degree loop tunnels, elevated skinny shortcuts, and boosted jumps.
 var features: Node3D
+## Lounging and sliding spotted arctic seal stage hazards.
+var seals: Node3D
 ## The baby penguin watching beside the track (null on dev/test tracks).
 var chick: Node3D
 
@@ -56,6 +59,10 @@ func build(course_id: String, path := TrackData.PATH) -> bool:
 	features.build(map, bubbles.size())
 	for extra: Dictionary in features.extra_bubbles:
 		bubbles.append(extra)
+	seals = SealHazard.new()
+	seals.name = "Seals"
+	add_child(seals)
+	seals.build(map)
 	sea_level = data.bounds.position.y - SEA_BELOW
 	_add_sea()
 	_add_chick()

@@ -23,6 +23,11 @@ var text_color := Kit.DARK
 var text_side := 0
 ## Room left for something else, at the left and right of the text (points).
 var text_pad := Vector2(12.0, 12.0)
+## Crisp outlined label (bottom strip when paired with an icon/paint, or centred when alone).
+var label := ""
+var label_size := 15.0
+var label_color := Kit.PALE
+var label_edge := Kit.DARK
 var snowy := false
 ## Where the snow sits: its middle, its top and its width, as parts of the size.
 var snow_at := Vector3(0.5, 0.12, 0.8)
@@ -103,12 +108,18 @@ func _draw() -> void:
 	if snowy:
 		Kit.snow_on(self, box.position.x + size.x * snow_at.x, box.position.y + size.y * snow_at.y, size.x * snow_at.z, u)
 	if icon != "":
-		var room := size * icon_size
-		Kit.fit(self, icon, Rect2(icon_move * u - room * 0.5 - Vector2(0, 2.0 * u), room), tint)
+		var has_lbl := label != ""
+		var room := size * (icon_size * (0.74 if has_lbl else 1.0))
+		var lift := -9.0 * u if has_lbl else -2.0 * u
+		Kit.fit(self, icon, Rect2(icon_move * u - room * 0.5 + Vector2(0, lift), room), tint)
 	if text != "":
 		var inner := Rect2(box.position + Vector2(text_pad.x * u, -2.0 * u), size - Vector2((text_pad.x + text_pad.y) * u, 0.0))
 		Kit.write(self, text, inner, text_size * u, text_color, text_side)
 	if paint.is_valid():
 		paint.call(self)
+	if label != "":
+		var has_art := icon != "" or paint.is_valid()
+		var lbox := Rect2(box.position.x + 8.0 * u, box.position.y + size.y * 0.60, size.x - 16.0 * u, size.y * 0.36) if has_art else Rect2(box.position.x + 8.0 * u, box.position.y + 4.0 * u, size.x - 16.0 * u, size.y - 8.0 * u)
+		Kit.write(self, label, lbox, label_size * u, label_color, 0, label_edge)
 	_pick.draw(self, box.grow(loop_room * u), u)
 	_focus.draw(self, box.grow((loop_room - (7.0 if _pick.part > 0.0 else 0.0)) * u), u, "cord_focus", 8.0)

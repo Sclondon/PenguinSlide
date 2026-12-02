@@ -12,6 +12,7 @@ signal stepped(by: int)
 signal level_picked(level: int)
 signal play_pressed
 signal trial_pressed
+signal koth_pressed
 
 var leave: UiButton
 var name_sign: Sign
@@ -22,6 +23,7 @@ var before: UiButton
 var after: UiButton
 var play: UiButton
 var trial: UiButton
+var koth: UiButton
 
 var _picture: Texture2D
 var _frame := Rect2()
@@ -52,11 +54,21 @@ func build() -> void:
 	after = button("block_c", "", func() -> void: stepped.emit(1))
 	after.paint = _paint_arrow.bind(false)
 	play = button("play", "i_play", func() -> void: play_pressed.emit())
-	play.icon_size = 0.56
-	play.icon_move = Vector2(12, 0)
+	play.icon_size = 0.50
+	play.icon_move = Vector2(6, 0)
+	play.label = "RACE"
+	play.label_size = 17.0
 	trial = button("block_d", "i_clock", func() -> void: trial_pressed.emit())
-	trial.icon_size = 0.68
+	trial.icon_size = 0.60
+	trial.label = "TRIAL"
+	trial.label_size = 12.0
+	koth = button("block_a", "i_cup", func() -> void: koth_pressed.emit())
+	koth.icon_size = 0.60
+	koth.label = "HILL"
+	koth.label_size = 12.0
 	leave = back_button()
+	leave.label = "BACK"
+	leave.label_size = 13.0
 	first = play
 
 
@@ -149,12 +161,13 @@ func _arrange_map(x: float, y: float) -> void:
 
 
 func _play_row(x: float, y: float, across: float) -> void:
-	var side := minf(66.0, across * 0.18)
-	var clock_w := minf(68.0, across * 0.19)
-	var fish := across - side * 2.0 - clock_w - 14.0
+	var side := minf(56.0, across * 0.15)
+	var extra_w := minf(62.0, across * 0.17)
+	var fish := across - side * 2.0 - extra_w * 2.0 - 18.0
 	place(before, x, y + 16, side, 72)
-	place(play, x + side + 4, y, fish, 104)
-	place(trial, x + side + fish + 8, y + 16, clock_w, 72)
+	place(play, x + side + 4, y, fish, 102)
+	place(trial, x + side + fish + 8, y + 14, extra_w, 76)
+	place(koth, x + side + fish + extra_w + 12, y + 14, extra_w, 76)
 	place(after, x + across - side, y + 16, side, 72)
 
 

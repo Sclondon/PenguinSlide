@@ -162,6 +162,10 @@ func _dress() -> void:
 	down.layers = 3
 	body.lod_bias = 16.0		# he is small enough, and a thinned body wouldn't fit the fluff
 	var paint: BaseMaterial3D = body.mesh.surface_get_material(0)
+	if paint != null and paint.albedo_texture != null:
+		var look_script := load("res://scripts/penguin_look.gd")
+		if look_script != null:
+			body.set_surface_override_material(0, look_script.make_cel_material(paint.albedo_texture, false))
 	if shells <= 0 or down_material == null:
 		down.hide()
 		return
