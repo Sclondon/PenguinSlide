@@ -62,6 +62,9 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb * mix(mix(vec3(1.0), under, shade), vec3(1.0), smoothstep(-0.4, 0.65, v_top)) * bright;
+	float top_t = smoothstep(-0.38, 0.62, v_top);
+	float rim = pow(1.0 - clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 2.2) * 0.18;
+	vec3 shaded = COLOR.rgb * mix(mix(vec3(1.0), under, shade * 0.85), vec3(1.04), top_t) * bright;
+	ALBEDO = clamp(shaded + vec3(rim), vec3(0.0), vec3(1.0));
 	ROUGHNESS = 1.0;
 }

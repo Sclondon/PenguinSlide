@@ -63,11 +63,11 @@ func build(course_id: String, path := TrackData.PATH) -> bool:
 	seals = SealHazard.new()
 	seals.name = "Seals"
 	add_child(seals)
-	seals.build(map)
+	seals.build(map, features.used_pieces)
 	var scenery := TrackScenery.new()
 	scenery.name = "Scenery"
 	add_child(scenery)
-	scenery.build(map)
+	scenery.build(map, features.used_pieces)
 	sea_level = data.bounds.position.y - SEA_BELOW
 	_add_sea()
 	_add_chick()

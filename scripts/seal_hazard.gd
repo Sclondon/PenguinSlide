@@ -20,7 +20,7 @@ var _cooldowns := {}
 var _mat: ShaderMaterial
 
 
-func build(map: RefCounted) -> void:
+func build(map: RefCounted, busy_pieces: Dictionary = {}) -> void:
 	_map = map
 	var data = map.data
 	if data == null:
@@ -28,18 +28,23 @@ func build(map: RefCounted) -> void:
 	_mat = PenguinLook.make_cel_material(SealTex, false)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(str(data.id) + "_seals")
+	var first_lap: int = int(data.lap[0]) if not data.lap.is_empty() else -1
 	var count := 0
+	var last_pi := -10
 	for pi: int in data.lap:
-		if count >= 6:
+		if count >= 3:
 			break
-		var p = data.pieces[pi]
-		if p.launch >= 0 or p.wave_count > 0 or p.n < 6 or p.length < 34.0:
+		if pi == first_lap or busy_pieces.has(pi) or (pi - last_pi) < 2:
 			continue
-		var mid_s: float = float(p.length) * rng.randf_range(0.32, 0.68)
+		var p = data.pieces[pi]
+		if p.launch >= 0 or p.wave_count > 0 or p.n < 6 or p.length < 36.0:
+			continue
+		var mid_s: float = float(p.length) * rng.randf_range(0.38, 0.62)
 		var limits: Vector2 = map.limits(p.index, mid_s)
 		var min_w := minf(absf(limits.x), absf(limits.y))
-		if min_w < 5.5:
+		if min_w < 6.0:
 			continue
+		last_pi = pi
 		var sliding := (count % 2 == 0)
 		var base_lat := 0.0 if sliding else rng.randf_range(-min_w * 0.42, min_w * 0.42)
 		var span := minf(min_w * 0.58, 4.4) if sliding else 0.0

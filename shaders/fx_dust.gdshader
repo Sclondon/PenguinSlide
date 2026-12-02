@@ -46,6 +46,7 @@ uniform float now = 0.0;
 
 varying flat vec4 v_paint;
 varying flat float v_tilt;
+varying flat vec2 v_style;
 varying vec2 v_at;
 
 vec4 dice(vec4 p) {
@@ -170,6 +171,7 @@ void vertex() {
 	v_paint = vec4(mix(tone, flash, glint), fade * mix(solid, 1.0, glint));
 	// one side is bluer and darker, even in a glint, so it shows on snow
 	v_tilt = bold ? mix(0.2, 0.06, glint) : 0.1;
+	v_style = vec2(glint, shape.y);
 	v_at = UV;
 	if (!on || v_paint.a < 0.01) {
 		VERTEX = vec3(0.0, 0.0, 10.0);		// nothing to draw: every corner behind the camera
@@ -177,10 +179,23 @@ void vertex() {
 }
 
 void fragment() {
-	// soft right at its edge, as the game has no antialiasing, and two flat sides
-	vec2 edge = (1.0 - abs(v_at)) / max(fwidth(v_at), vec2(0.0001));
-	ALBEDO = v_paint.rgb * (1.0 - v_tilt * vec3(1.5, 0.7, 0.05) * step(v_at.x * 0.8 + 0.25, v_at.y));
-	// brightest in the middle, like light caught in ice, and clearer towards its edges
-	vec2 in_by = 1.0 - abs(v_at);
-	ALPHA = v_paint.a * clamp(min(edge.x, edge.y), 0.2, 1.0) * mix(0.5, 1.0, smoothstep(0.0, 0.55, min(in_by.x, in_by.y)));
+	vec2 p = v_at;
+	float r = length(p);
+	// Soft feathery round flake/droplet by default (zero blocky squares!)
+	float soft_disc = 1.0 - smoothstep(0.22, 0.98, r);
+	float core = 1.0 - smoothstep(0.0, 0.45, r);
+	// Crisp 4-point diamond star shape for glints, trick sparkles, and boost stars!
+	float star_h = exp(-abs(p.y) * 6.2) * (1.0 - smoothstep(0.15, 0.98, abs(p.x)));
+	float star_v = exp(-abs(p.x) * 6.2) * (1.0 - smoothstep(0.15, 0.98, abs(p.y)));
+	float star = clamp(star_h + star_v + core * 0.85, 0.0, 1.0);
+	// Sleek tapered streak for elongated rooster-tails and speed lines
+	float streak = 1.0 - smoothstep(0.18, 0.98, length(vec2(p.x * 1.25, p.y * 0.92)));
+	float is_streak = smoothstep(1.15, 1.45, v_style.y);
+	float is_star = smoothstep(0.20, 0.55, v_style.x);
+	float shape_a = mix(mix(soft_disc, streak, is_streak), star, is_star);
+	// Luminous bright core on sparkles & subtle cool facet depth on snow/ice flakes
+	vec3 col = v_paint.rgb * (1.0 - v_tilt * vec3(0.75, 0.35, 0.05) * smoothstep(-0.2, 0.6, p.y));
+	col = mix(col, mix(col, vec3(1.0), 0.72), core * (0.28 + 0.65 * is_star));
+	ALBEDO = col;
+	ALPHA = v_paint.a * shape_a;
 }

@@ -6,6 +6,7 @@ extends RefCounted
 const Atlas := preload("res://scripts/ui/atlas.gd")
 const PAGES: Array[Texture2D] = [
 	preload("res://textures/ui/atlas_0.png"), preload("res://textures/ui/atlas_1.png")]
+const GENTOO_HEAD := preload("res://textures/ui/head_gentoo.png")
 const FONT_FILE := preload("res://fonts/ui/PatrickHand-Regular.ttf")
 
 const DARK := Color("41261a")
@@ -203,22 +204,20 @@ static func face(on: CanvasItem, look: Dictionary, middle: Vector2, wide: float,
 	if rim.a > 0.0:
 		piece(on, "dot", middle + Vector2(0.0, 0.5 * scale), (wide + 9.0 * scale) / 20.3, rim)
 	var ci := clampi(int(look.get("colour", 0)), 0, 5)
-	var tint := Color(0.86, 0.68, 1.0) if ci == 5 else Color.WHITE
-	piece(on, "head_%s_%d" % [kind, mini(ci, 4)], at, scale, tint)
 	if kind == "ours":
-		# Updated Gentoo icon overlay: crisp white crown headband reaching down toward the eyes!
-		var band_y := middle.y - 8.2 * scale
-		var band := PackedVector2Array([
-			Vector2(middle.x - 10.5 * scale, band_y + 3.8 * scale),
-			Vector2(middle.x - 6.8 * scale, band_y - 2.6 * scale),
-			Vector2(middle.x, band_y - 4.0 * scale),
-			Vector2(middle.x + 6.8 * scale, band_y - 2.6 * scale),
-			Vector2(middle.x + 10.5 * scale, band_y + 3.8 * scale),
-			Vector2(middle.x + 6.5 * scale, band_y + 1.2 * scale),
-			Vector2(middle.x, band_y - 0.5 * scale),
-			Vector2(middle.x - 6.5 * scale, band_y + 1.2 * scale),
-		])
-		on.draw_colored_polygon(band, Color(0.98, 0.98, 0.96))
+		const GENTOO_TINTS: Array[Color] = [
+			Color.WHITE,
+			Color(0.82, 0.90, 1.0),
+			Color(0.76, 0.88, 1.0),
+			Color(0.80, 0.96, 0.86),
+			Color(0.76, 0.95, 0.96),
+			Color(0.90, 0.76, 1.0),
+		]
+		var icon_sz := Vector2(wide, wide * 1.04)
+		on.draw_texture_rect(GENTOO_HEAD, Rect2(middle - icon_sz * 0.5 + Vector2(0.0, 0.6 * scale), icon_sz), false, GENTOO_TINTS[ci])
+	else:
+		var tint := Color(0.86, 0.68, 1.0) if ci == 5 else Color.WHITE
+		piece(on, "head_%s_%d" % [kind, mini(ci, 4)], at, scale, tint)
 	if plain:
 		if Atlas.PIECES.has("on_%s_bare" % kind):
 			piece(on, "on_%s_bare" % kind, at, scale)

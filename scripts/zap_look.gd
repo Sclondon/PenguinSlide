@@ -124,17 +124,25 @@ static func puff(t: float, up: Vector3) -> Vector3:
 
 ## What a mesh wears while it's zapped: what it normally wears, and the X-ray.
 func material_for(mesh: MeshInstance3D) -> ShaderMaterial:
-	var own: BaseMaterial3D = mesh.get_surface_override_material(0)
+	var own: Material = mesh.get_surface_override_material(0)
 	if own == null:
 		own = mesh.mesh.surface_get_material(0)
 	var body := mesh.name == &"penguin"
 	var key := [own, body]
 	if not _made.has(key):
 		var made := _new(0 if body else 1)
-		made.set_shader_parameter("albedo_tex", own.albedo_texture)
-		made.set_shader_parameter("roughness_amount", own.roughness)
-		made.set_shader_parameter("specular_amount", own.metallic_specular)
-		made.set_shader_parameter("two_sided", own.cull_mode == BaseMaterial3D.CULL_DISABLED)
+		if own is ShaderMaterial:
+			var sm := own as ShaderMaterial
+			made.set_shader_parameter("albedo_tex", sm.get_shader_parameter(&"albedo_tex"))
+			made.set_shader_parameter("roughness_amount", 1.0)
+			made.set_shader_parameter("specular_amount", 0.0)
+			made.set_shader_parameter("two_sided", true)
+		elif own is BaseMaterial3D:
+			var bm := own as BaseMaterial3D
+			made.set_shader_parameter("albedo_tex", bm.albedo_texture)
+			made.set_shader_parameter("roughness_amount", bm.roughness)
+			made.set_shader_parameter("specular_amount", bm.metallic_specular)
+			made.set_shader_parameter("two_sided", bm.cull_mode == BaseMaterial3D.CULL_DISABLED)
 		made.set_shader_parameter("zap", amount)
 		made.next_pass = _edge
 		_made[key] = made

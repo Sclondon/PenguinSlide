@@ -26,6 +26,8 @@ var extra_bubbles: Array = []
 
 var _map: RefCounted
 var _ring_nodes: Array[Node3D] = []
+## Piece indices that already hold a set-piece (also read by track_scenery.gd to avoid overlaps).
+var used_pieces := {}
 
 
 func _process(delta: float) -> void:
@@ -34,66 +36,72 @@ func _process(delta: float) -> void:
 			rn.rotate_object_local(Vector3.FORWARD, delta * 1.6)
 
 
+func _piece_busy(pi: int, allow_adjacent := false) -> bool:
+	if used_pieces.has(pi):
+		return true
+	if not allow_adjacent and (used_pieces.has(pi - 1) or used_pieces.has(pi + 1)):
+		return true
+	return false
+
+
 func build(map: RefCounted, next_bubble_id: int) -> void:
 	_map = map
 	var data = map.data
-	var used_pieces := {}
+	used_pieces = {}
+	var first_lap_piece: int = int(data.lap[0]) if not data.lap.is_empty() else -1
 	var candidates: Array = []
 	for pi: int in data.lap:
+		if pi == first_lap_piece:
+			continue # Keep start line & opening stretch completely clean and readable.
 		var p = data.pieces[pi]
-		if p.launch >= 0 or p.wave_count > 0 or p.n < 6 or p.length < 28.0:
+		if p.launch >= 0 or p.wave_count > 0 or p.n < 6 or p.length < 34.0:
 			continue
 		candidates.append(p)
 	if candidates.is_empty():
 		return
 
-	# 1. Full 360-degree loop tunnel (1 per stage on a wide, clean straight/gentle piece with no roof).
+	# Spread selections evenly across the lap so features feel intentional and well-paced,
+	# NEVER stacked on the same piece or clumped together.
+
+	# 1. Full 360-degree loop tunnel (at most 1 per stage, on a wide open non-split piece).
 	for p in candidates:
-		if not p.roofs.is_empty() or p.split >= 0 or p.length < 40.0 or used_pieces.has(p.index):
+		if not p.roofs.is_empty() or p.split >= 0 or p.length < 44.0 or _piece_busy(p.index, true):
 			continue
 		var min_w := _min_half_width(p)
 		if min_w < 8.5:
 			continue
-		var from_s: float = float(p.length) * 0.14
-		var to_s: float = float(p.length) * 0.86
+		var from_s: float = float(p.length) * 0.16
+		var to_s: float = float(p.length) * 0.84
 		if to_s - from_s < 28.0:
 			continue
 		var radius := clampf(min_w * 0.72, 6.2, 8.0)
-		var tunnel := {"piece": p.index, "from_s": from_s, "to_s": to_s, "radius": radius}
-		tunnels.append(tunnel)
+		tunnels.append({"piece": p.index, "from_s": from_s, "to_s": to_s, "radius": radius})
 		used_pieces[p.index] = "tunnel"
 		_build_tunnel_mesh(p, from_s, to_s, radius)
-		# Ceiling bonus item bubble right at the top of the 360 loop!
 		var mid_s: float = (from_s + to_s) * 0.5
 		var c_pos := _tunnel_point(p.index, mid_s, PI, radius, 1.05)
 		extra_bubbles.append(_make_bubble(data.id, next_bubble_id + extra_bubbles.size(), p.index, mid_s, 0.0, c_pos, true))
 		break
 
-	# 2. Elevated skinny risky shortcut path with bonus item bubbles (1-2 per stage).
-	var shortcut_count := 0
+	# 2. Elevated skinny risky shortcut path (1 per stage on a long open piece).
 	for p in candidates:
-		if shortcut_count >= 2:
-			break
-		if used_pieces.has(p.index) or not p.roofs.is_empty() or p.length < 42.0:
+		if _piece_busy(p.index) or not p.roofs.is_empty() or p.split >= 0 or p.length < 48.0:
 			continue
 		var min_w := _min_half_width(p)
-		if min_w < 7.5:
+		if min_w < 7.8:
 			continue
-		var side := 1.0 if (shortcut_count % 2 == 0) else -1.0
-		var lat := side * minf(min_w * 0.52, 5.2)
-		var from_s: float = float(p.length) * 0.08
-		var to_s: float = float(p.length) * 0.90
+		var lat := minf(min_w * 0.50, 5.0)
+		var from_s: float = float(p.length) * 0.10
+		var to_s: float = float(p.length) * 0.88
 		var lift := 3.6
-		var half_w := 1.65
+		var half_w := 1.7
 		shortcuts.append({"piece": p.index, "from_s": from_s, "to_s": to_s, "lat": lat, "lift": lift, "half_width": half_w})
 		used_pieces[p.index] = "shortcut"
 		_build_shortcut_mesh(p, from_s, to_s, lat, lift, half_w)
-		# Tempting line of 3 bonus item bubbles right down the long skinny elevated bridge!
-		for frac: float in [0.28, 0.54, 0.76]:
+		for frac: float in [0.35, 0.68]:
 			var bs := lerpf(from_s, to_s, frac)
 			var bpos: Vector3 = _map.surface_point(p.index, bs, lat, lift + 1.15)
 			extra_bubbles.append(_make_bubble(data.id, next_bubble_id + extra_bubbles.size(), p.index, bs, lat, bpos, true))
-		# Mini boosted jump at the exit lip of the elevated shortcut!
 		var end_pos: Vector3 = _map.surface_point(p.index, to_s - 2.0, lat, lift)
 		var end_up: Vector3 = _map.normal(p.index, to_s - 2.0, lat)
 		var h2: Vector2 = _map._heading(p, to_s - 2.0)
@@ -101,60 +109,35 @@ func build(map: RefCounted, next_bubble_id: int) -> void:
 		boost_jumps.append({"piece": p.index, "s": to_s - 2.0, "lat": lat, "pos": end_pos, "forward": end_fwd,
 				"up": end_up, "half_w": half_w * 1.15, "half_l": 4.2, "boost": 1.25, "launch": 15.5, "kick": 11.0})
 		_build_boost_jump_mesh(end_pos, end_fwd, end_up, half_w * 1.9, 6.8, 1.55)
-		shortcut_count += 1
+		break
 
-	# 3. Grind rails (2-3 per stage along exciting straightaways and turns).
-	var rail_count := 0
-	for p in candidates:
-		if rail_count >= 3:
-			break
-		if used_pieces.has(p.index) or p.length < 30.0:
-			continue
-		var min_w := _min_half_width(p)
-		if min_w < 6.0:
-			continue
-		var side := -1.0 if (rail_count % 2 == 0) else 1.0
-		var lat := side * minf(min_w * 0.48, 4.6)
-		var from_s: float = float(p.length) * 0.16
-		var to_s: float = float(p.length) * 0.82
-		var lift := 0.92
-		var rail := _build_rail(p, from_s, to_s, lat, lift)
-		rails.append(rail)
-		used_pieces[p.index] = "rail"
-		rail_count += 1
-
-	# 4. Big sweeping arcade ski-jump ramps + floating aerial Boost Rings right in their flight arc!
+	# 3. Big sweeping arcade ski-jump ramps + 1 aligned aerial Boost Ring each (2 per stage, dedicated pieces).
 	var jump_count := 0
 	for p in candidates:
-		if jump_count >= 5:
+		if jump_count >= 2:
 			break
-		if used_pieces.get(p.index, "") == "tunnel" or not p.roofs.is_empty():
+		if _piece_busy(p.index) or not p.roofs.is_empty() or p.length < 40.0:
 			continue
 		var min_w := _min_half_width(p)
-		if min_w < 6.0:
+		if min_w < 6.5:
 			continue
-		var js: float = float(p.length) * 0.46
-		var jlat := 0.0
-		if used_pieces.get(p.index, "") == "rail":
-			jlat = -float(rails.back()["lat"]) * 0.65
-		elif used_pieces.get(p.index, "") == "shortcut":
-			jlat = -float(shortcuts.back()["lat"]) * 0.55
-		var pos: Vector3 = _map.surface_point(p.index, js, jlat, 0.0)
-		var up: Vector3 = _map.normal(p.index, js, jlat)
+		var js: float = float(p.length) * 0.42
+		var pos: Vector3 = _map.surface_point(p.index, js, 0.0, 0.0)
+		var up: Vector3 = _map.normal(p.index, js, 0.0)
 		var h2: Vector2 = _map._heading(p, js)
 		var fwd := Vector3(h2.x, 0.0, h2.y).slide(up).normalized()
-		boost_jumps.append({"piece": p.index, "s": js + 2.2, "lat": jlat, "pos": pos, "forward": fwd,
+		boost_jumps.append({"piece": p.index, "s": js + 2.2, "lat": 0.0, "pos": pos, "forward": fwd,
 				"up": up, "half_w": 3.4, "half_l": 4.8, "boost": 1.4, "launch": 18.0, "kick": 13.0})
 		_build_boost_jump_mesh(pos, fwd, up, 5.8, 9.6, 2.35)
-		# Floating glowing aerial Boost Ring right ahead in the jump arc!
-		var ring_s := minf(float(p.length) - 4.0, js + 15.0)
-		var rpos: Vector3 = _map.surface_point(p.index, ring_s, jlat, 6.2)
+		var ring_s := minf(float(p.length) - 5.0, js + 16.0)
+		var rpos: Vector3 = _map.surface_point(p.index, ring_s, 0.0, 6.2)
 		var rh2: Vector2 = _map._heading(p, ring_s)
 		var rfwd := Vector3(rh2.x, 0.0, rh2.y).normalized()
-		_add_boost_ring(p.index, ring_s, jlat, rpos, rfwd, 3.3, 1.35, 12.0)
+		_add_boost_ring(p.index, ring_s, 0.0, rpos, rfwd, 3.3, 1.35, 12.0)
+		used_pieces[p.index] = "jump"
 		jump_count += 1
 
-	# Also upgrade the course's built-in small jump lips into real arcade launch triggers!
+	# Upgrade the course's built-in small jump lips into real arcade launch triggers.
 	for pi: int in data.lap:
 		var p = data.pieces[pi]
 		for j in p.jumps:
@@ -165,39 +148,56 @@ func build(map: RefCounted, next_bubble_id: int) -> void:
 			boost_jumps.append({"piece": p.index, "s": float(j.s), "lat": float(j.lat), "pos": jpos, "forward": jfwd,
 					"up": jup, "half_w": float(j.half) + 0.8, "half_l": 3.5, "boost": 1.15, "launch": 15.0, "kick": 10.0})
 
-	# 5. Track-level glowing Boost Rings on fast straights & bends (2-3 per stage).
+	# 4. Grind rails (2 per stage, on dedicated pieces, cleanly off to one side).
+	var rail_count := 0
+	for p in candidates:
+		if rail_count >= 2:
+			break
+		if _piece_busy(p.index) or p.length < 36.0:
+			continue
+		var min_w := _min_half_width(p)
+		if min_w < 6.4:
+			continue
+		var side := -1.0 if (rail_count % 2 == 0) else 1.0
+		var lat := side * minf(min_w * 0.46, 4.4)
+		var from_s: float = float(p.length) * 0.16
+		var to_s: float = float(p.length) * 0.82
+		rails.append(_build_rail(p, from_s, to_s, lat, 0.92))
+		used_pieces[p.index] = "rail"
+		rail_count += 1
+
+	# 5. Moving Water Conveyor Belts (1-2 per stage, on dedicated wide open pieces).
+	var belt_count := 0
+	for p in candidates:
+		if belt_count >= 2:
+			break
+		if _piece_busy(p.index, true) or p.length < 38.0:
+			continue
+		var min_w := _min_half_width(p)
+		if min_w < 6.8:
+			continue
+		var from_s: float = float(p.length) * 0.16
+		var to_s: float = minf(float(p.length) * 0.84, from_s + 36.0)
+		var half_w := minf(2.9, min_w * 0.38)
+		water_belts.append({"piece": p.index, "from_s": from_s, "to_s": to_s, "lat": 0.0, "half_w": half_w, "accel": 24.0})
+		_build_water_belt_mesh(p, from_s, to_s, 0.0, half_w)
+		used_pieces[p.index] = "belt"
+		belt_count += 1
+
+	# 6. Track-level glowing Boost Rings (1-2 per stage, on dedicated open pieces only).
 	var ground_rings := 0
 	for p in candidates:
-		if ground_rings >= 3:
+		if ground_rings >= 2:
 			break
-		if used_pieces.get(p.index, "") == "tunnel":
+		if _piece_busy(p.index, true) or p.length < 34.0:
 			continue
-		var rs: float = float(p.length) * 0.72
-		var rpos: Vector3 = _map.surface_point(p.index, rs, 0.0, 2.4)
+		var rs: float = float(p.length) * 0.55
+		var rpos: Vector3 = _map.surface_point(p.index, rs, 0.0, 2.5)
 		var rh2: Vector2 = _map._heading(p, rs)
 		var rfwd := Vector3(rh2.x, 0.0, rh2.y).normalized()
 		_add_boost_ring(p.index, rs, 0.0, rpos, rfwd, 3.1, 1.3, 12.5)
+		used_pieces[p.index] = "ring"
 		ground_rings += 1
-
-	# 6. Moving Water Conveyor Belts / Streaming Current Strips (2-3 per stage).
-	var belt_count := 0
-	for p in candidates:
-		if belt_count >= 3:
-			break
-		if used_pieces.get(p.index, "") == "tunnel" or p.length < 36.0:
-			continue
-		var min_w := _min_half_width(p)
-		if min_w < 6.5:
-			continue
-		var from_s: float = float(p.length) * 0.14
-		var to_s: float = minf(float(p.length) * 0.84, from_s + 38.0)
-		var blat := 0.0
-		if used_pieces.get(p.index, "") == "rail":
-			blat = -float(rails.back()["lat"]) * 0.5
-		var half_w := minf(3.0, min_w * 0.42)
-		water_belts.append({"piece": p.index, "from_s": from_s, "to_s": to_s, "lat": blat, "half_w": half_w, "accel": 24.0})
-		_build_water_belt_mesh(p, from_s, to_s, blat, half_w)
-		belt_count += 1
 
 
 ## Finds a grind rail close enough to snap onto (returns {rail, index, dist} or {}).
