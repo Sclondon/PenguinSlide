@@ -39,6 +39,53 @@ const LAP_LINE := Color(0.9, 0.18, 0.2)
 ## A stripe down both sides of each way of a split.
 const WAYS: Array[Color] = [Color(0.95, 0.5, 0.2), Color(0.25, 0.7, 0.4), Color(0.6, 0.4, 0.85)]
 
+## Per-stage colour palettes so every stage's track surface harmonizes with its skybox & scenery.
+const PALETTES := {
+	"shiverstone_peak": {
+		"ice": Color(0.76, 0.86, 0.96), "rough": Color(0.54, 0.46, 0.40), "walk": Color(0.86, 0.88, 0.92),
+		"hills": Color(0.62, 0.78, 0.94), "hills_dip": Color(0.36, 0.52, 0.72),
+		"edge": Color(0.92, 0.94, 0.98), "under": Color(0.46, 0.48, 0.58), "roof": Color(0.58, 0.66, 0.78),
+	},
+	"glacial_pass": {
+		"ice": Color(0.46, 0.78, 0.95), "rough": Color(0.36, 0.54, 0.72), "walk": Color(0.78, 0.90, 0.98),
+		"hills": Color(0.38, 0.72, 0.94), "hills_dip": Color(0.18, 0.42, 0.68),
+		"edge": Color(0.76, 0.92, 1.0), "under": Color(0.22, 0.36, 0.56), "roof": Color(0.32, 0.56, 0.76),
+	},
+	"beach": {
+		"ice": Color(0.94, 0.85, 0.60), "rough": Color(0.78, 0.64, 0.42), "walk": Color(0.74, 0.56, 0.36),
+		"hills": Color(0.34, 0.80, 0.84), "hills_dip": Color(0.18, 0.58, 0.68),
+		"edge": Color(0.98, 0.92, 0.74), "under": Color(0.68, 0.52, 0.36), "roof": Color(0.76, 0.62, 0.42),
+	},
+	"aurora_highway": {
+		"ice": Color(0.28, 0.84, 0.78), "rough": Color(0.48, 0.36, 0.76), "walk": Color(0.74, 0.86, 0.96),
+		"hills": Color(0.42, 0.66, 0.94), "hills_dip": Color(0.52, 0.30, 0.78),
+		"edge": Color(0.64, 0.96, 0.92), "under": Color(0.18, 0.20, 0.42), "roof": Color(0.34, 0.40, 0.68),
+		"glow": Color(0.12, 0.28, 0.30),
+	},
+	"underwater": {
+		"ice": Color(0.28, 0.76, 0.84), "rough": Color(0.78, 0.72, 0.54), "walk": Color(0.84, 0.78, 0.62),
+		"hills": Color(0.22, 0.68, 0.82), "hills_dip": Color(0.10, 0.40, 0.58),
+		"edge": Color(0.66, 0.88, 0.86), "under": Color(0.16, 0.38, 0.48), "roof": Color(0.22, 0.52, 0.64),
+	},
+	"whale": {
+		"ice": Color(0.94, 0.72, 0.74), "rough": Color(0.80, 0.54, 0.58), "walk": Color(0.94, 0.86, 0.82),
+		"hills": Color(0.96, 0.76, 0.78), "hills_dip": Color(0.76, 0.48, 0.56),
+		"edge": Color(0.96, 0.90, 0.84), "under": Color(0.56, 0.34, 0.44), "roof": Color(0.78, 0.52, 0.58),
+	},
+	"pirate_ship": {
+		"ice": Color(0.68, 0.48, 0.30), "rough": Color(0.48, 0.32, 0.20), "walk": Color(0.76, 0.58, 0.38),
+		"hills": Color(0.62, 0.44, 0.28), "hills_dip": Color(0.42, 0.28, 0.16),
+		"edge": Color(0.82, 0.66, 0.36), "under": Color(0.34, 0.22, 0.14), "roof": Color(0.46, 0.32, 0.22),
+	},
+	"magic_castle": {
+		"ice": Color(0.78, 0.74, 0.88), "rough": Color(0.64, 0.56, 0.66), "walk": Color(0.86, 0.82, 0.76),
+		"hills": Color(0.66, 0.58, 0.88), "hills_dip": Color(0.44, 0.34, 0.68),
+		"edge": Color(0.88, 0.80, 0.62), "under": Color(0.36, 0.34, 0.48), "roof": Color(0.46, 0.38, 0.62),
+	},
+}
+
+var _pal: Dictionary = {}
+
 
 class Row extends RefCounted:
 	var s := 0.0
@@ -98,6 +145,18 @@ func build(track_map: TrackMap, node: Node3D) -> void:
 	map = track_map
 	data = map.data
 	parent = node
+	_pal = PALETTES.get(data.id, {})
+	if _pal.has("glow"):
+		var glow_mat: StandardMaterial3D = _material.duplicate()
+		glow_mat.emission_enabled = true
+		glow_mat.emission = _pal["glow"]
+		glow_mat.emission_energy_multiplier = 0.75
+		_material = glow_mat
+		_roof_material = glow_mat.duplicate()
+		_roof_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	else:
+		_material.emission_enabled = false
+		_roof_material.emission_enabled = false
 	for p in data.pieces:
 		var box := AABB()
 		if p.n > 0 and not p.pos.is_empty():
@@ -355,12 +414,14 @@ func _colour(p: Piece, s: float, lat: float, share: float) -> Color:
 		return WAYS[p.way % WAYS.size()]
 	var settings: Dictionary = data.surfaces[map.surface_name(p.index, s, lat)]
 	if bool(settings["walk"]):
-		return WALK
+		return _pal.get("walk", WALK)
 	if float(settings["friction"]) > 0.2:
-		return ROUGH
+		return _pal.get("rough", ROUGH)
 	if p.wave_count > 0:
-		return HILLS.lerp(Color(0.12, 0.28, 0.5), map.wave_dip(p.index, s))
-	return ICE
+		var hc: Color = _pal.get("hills", HILLS)
+		var hd: Color = _pal.get("hills_dip", Color(0.12, 0.28, 0.5))
+		return hc.lerp(hd, map.wave_dip(p.index, s))
+	return _pal.get("ice", ICE)
 
 
 func _floor_cells(p: Piece, a: Row, b: Row) -> void:
@@ -416,8 +477,9 @@ func _front(p: Piece, a: Row, j: int, s: float, lat: float, lift: float) -> void
 
 
 func _quad_both(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
-	_quad(_drawn, a, b, c, d, EDGE)
-	_quad(_drawn, b, a, d, c, EDGE)
+	var ec: Color = _pal.get("edge", EDGE)
+	_quad(_drawn, a, b, c, d, ec)
+	_quad(_drawn, b, a, d, c, ec)
 	_edges.append_array([a, c, b, b, c, d])
 
 
@@ -498,7 +560,7 @@ func _side_strip(p: Piece, a: Row, b: Row, side: int) -> void:
 		# beside another way's floor there is no edge at all, only the two floors
 		if none:
 			break
-		var colour := EDGE if k < 2 else UNDER
+		var colour: Color = _pal.get("edge", EDGE) if k < 2 else _pal.get("under", UNDER)
 		if side > 0:
 			_quad(_drawn, from[k], from[k + 1], to[k], to[k + 1], colour)
 		else:
@@ -628,8 +690,9 @@ func _joined(p: Piece, row: Row, side: int) -> float:
 func _roof(p: Piece, a: Row, b: Row) -> void:
 	if a.roof.is_empty() or b.roof.is_empty() or _roof_at(p, (a.s + b.s) * 0.5) <= 0.0:
 		return
+	var rc: Color = _pal.get("roof", ROOF)
 	for k in a.roof.size() - 1:
-		_quad(_roof_drawn, a.roof[k + 1], a.roof[k], b.roof[k + 1], b.roof[k], ROOF)
+		_quad(_roof_drawn, a.roof[k + 1], a.roof[k], b.roof[k + 1], b.roof[k], rc)
 		_roofs.append_array([a.roof[k], b.roof[k], a.roof[k + 1], a.roof[k + 1], b.roof[k], b.roof[k + 1]])
 	# where a shared roof comes apart, down to the ground either side of the wedge
 	for side: int in [-1, 1]:
@@ -637,7 +700,7 @@ func _roof(p: Piece, a: Row, b: Row) -> void:
 			var end := a.roof.size() - 1 if side > 0 else 0
 			var foot_a := (a.right if side > 0 else a.left)[2]
 			var foot_b := (b.right if side > 0 else b.left)[2]
-			_quad(_roof_drawn, foot_a, a.roof[end], foot_b, b.roof[end], ROOF)
+			_quad(_roof_drawn, foot_a, a.roof[end], foot_b, b.roof[end], rc)
 			_roofs.append_array([foot_a, foot_b, a.roof[end], a.roof[end], foot_b, b.roof[end]])
 
 
@@ -675,10 +738,11 @@ func _cap(row: Row, deep: float, at_start: bool, p: Piece = null) -> void:
 		var a := row.points[j] + Vector3.UP * lift
 		var b := row.points[j + 1] + Vector3.UP * lift
 		var down := Vector3.DOWN * (deep + lift)
+		var uc: Color = _pal.get("under", UNDER)
 		if at_start:
-			_quad(_drawn, a, b, a + down, b + down, UNDER, true)
+			_quad(_drawn, a, b, a + down, b + down, uc, true)
 		else:
-			_quad(_drawn, a, b, a + down, b + down, UNDER)
+			_quad(_drawn, a, b, a + down, b + down, uc)
 		_edges.append_array([a, a + down, b, b, a + down, b + down])
 
 

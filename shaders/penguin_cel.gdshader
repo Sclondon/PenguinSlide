@@ -22,13 +22,13 @@ uniform float cel_mode : hint_range(0.0, 1.0) = 1.0;
 uniform vec3 shade : source_color = vec3(0.54, 0.60, 0.78);
 uniform vec3 rim_color : source_color = vec3(0.95, 0.98, 1.0);
 uniform float wrap = 0.08;
-uniform float core_cut = 0.66;
-uniform float core_gain = 0.16;
+uniform float core_cut = 0.68;
+uniform float core_gain = 0.09;
 uniform float flatness = 0.62;
-uniform float rim_gain = 0.52;
-uniform float rim_width = 0.24;
-uniform float highlight = 0.34;
-uniform float gloss = 38.0;
+uniform float rim_gain = 0.24;
+uniform float rim_width = 0.20;
+uniform float highlight = 0.08;
+uniform float gloss = 28.0;
 // Soft interior silhouette darkening (DaughterOfTheWind style) so white bellies pop off snow.
 uniform float outline = 0.36;
 

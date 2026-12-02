@@ -7,6 +7,7 @@ const TrackMap := preload("res://scripts/track/track_map.gd")
 const TrackObjects := preload("res://scripts/track/track_objects.gd")
 const TrackMesh := preload("res://scripts/track/track_mesh.gd")
 const TrackFeatures := preload("res://scripts/track/track_features.gd")
+const TrackScenery := preload("res://scripts/track/track_scenery.gd")
 const SealHazard := preload("res://scripts/seal_hazard.gd")
 const ChickScene := preload("res://scenes/chick.tscn")
 
@@ -63,6 +64,10 @@ func build(course_id: String, path := TrackData.PATH) -> bool:
 	seals.name = "Seals"
 	add_child(seals)
 	seals.build(map)
+	var scenery := TrackScenery.new()
+	scenery.name = "Scenery"
+	add_child(scenery)
+	scenery.build(map)
 	sea_level = data.bounds.position.y - SEA_BELOW
 	_add_sea()
 	_add_chick()

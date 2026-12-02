@@ -322,10 +322,11 @@ static func make_cel_material(tex: Texture2D, is_clothes := false, clothes_col :
 	m.set_shader_parameter(&"cel_mode", 1.0 if cel_shading else 0.0)
 	m.set_shader_parameter(&"shade", _stage_shade)
 	m.set_shader_parameter(&"rim_color", _stage_rim)
-	m.set_shader_parameter(&"highlight", 0.14 if is_clothes else 0.34)
-	m.set_shader_parameter(&"gloss", 24.0 if is_clothes else 38.0)
-	m.set_shader_parameter(&"rim_gain", 0.36 if is_clothes else 0.54)
-	m.set_shader_parameter(&"outline", 0.22 if is_clothes else 0.38)
+	m.set_shader_parameter(&"highlight", 0.03 if is_clothes else 0.08)
+	m.set_shader_parameter(&"gloss", 20.0 if is_clothes else 28.0)
+	m.set_shader_parameter(&"rim_gain", 0.14 if is_clothes else 0.24)
+	m.set_shader_parameter(&"core_gain", 0.06 if is_clothes else 0.09)
+	m.set_shader_parameter(&"outline", 0.18 if is_clothes else 0.32)
 	_cel_mats.append(m)
 	return m
 
@@ -374,8 +375,9 @@ static func load_colours() -> void:
 	var sample: Node = preload("res://models/penguin/penguin.glb").instantiate()
 	var base: BaseMaterial3D = sample.get_node("penguin_rig/Skeleton3D/penguin").mesh.surface_get_material(0)
 	for k in Looks.COLOURS.size():
-		var path := COLOUR_PATH % Looks.COLOURS[k]
-		var tex: Texture2D = base.albedo_texture if (Looks.COLOURS[k] == "" or not ResourceLoader.exists(path)) else load(path)
+		var file_name := "penguin_gentoo" if Looks.COLOURS[k] == "" else Looks.COLOURS[k]
+		var path := COLOUR_PATH % file_name
+		var tex: Texture2D = load(path) if ResourceLoader.exists(path) else base.albedo_texture
 		_colour_made[k] = make_cel_material(tex, false)
 	for k: int in _colour_made:
 		_flash_for(_colour_made[k])
