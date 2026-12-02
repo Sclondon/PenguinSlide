@@ -72,7 +72,7 @@ static func ensure(parent: Node) -> CanvasLayer:
 		return shared
 	var node: CanvasLayer = (load("res://scripts/speech_bubble.gd") as GDScript).new()
 	node.name = "SpeechBubbles"
-	parent.get_tree().root.add_child(node)
+	parent.get_tree().root.add_child.call_deferred(node)
 	shared = node
 	return node
 
@@ -174,8 +174,8 @@ func _process(delta: float) -> void:
 
 	for i in range(_bubbles.size() - 1, -1, -1):
 		var b: Dictionary = _bubbles[i]
-		var t: Node3D = b["target"]
-		if not is_instance_valid(t) or not t.is_inside_tree():
+		var t: Variant = b["target"]
+		if not is_instance_valid(t) or not (t as Node3D).is_inside_tree():
 			_bubbles.remove_at(i)
 			continue
 		b["age"] = float(b["age"]) + delta
@@ -204,9 +204,10 @@ func _draw_bubbles() -> void:
 	var base_sz := int(clampf(minf(vp_size.x, vp_size.y) * 0.036, 16.0, 24.0))
 
 	for b: Dictionary in _bubbles:
-		var target: Node3D = b["target"]
-		if not is_instance_valid(target):
+		var t_raw: Variant = b["target"]
+		if not is_instance_valid(t_raw):
 			continue
+		var target := t_raw as Node3D
 		var world_pos := target.global_position + Vector3.UP * 1.65
 		if cam.is_position_behind(world_pos):
 			continue

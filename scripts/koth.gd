@@ -13,9 +13,10 @@ const Items := preload("res://scripts/items.gd")
 const Kit := preload("res://scripts/ui/kit.gd")
 
 const LAYER_WORLD := 1
+const PEAK_BASE_Y := 22.0
 const PEAK_RADIUS := 20.0
-const PEAK_CROWN := 2.0
-const FALL_Y := -6.5
+const PEAK_CROWN := 2.4
+const FALL_Y := PEAK_BASE_Y - 8.5
 const RING_START := 19.0
 const RING_END := 7.5
 const SHRINK_TIME := 45.0
@@ -58,8 +59,8 @@ func begin(grid: Array, player_id: int, input_controls: Node, audio: Node, camer
 		cam.demo = false
 		cam.follow(mine["node"], false)
 		cam.start_intro(
-			[Vector3(24.0, 18.0, 24.0), Vector3(-16.0, 14.0, 22.0), (mine["node"] as Node3D).global_position + Vector3(0.0, 5.5, 9.0)],
-			[Vector3(0.0, 1.5, 0.0), Vector3(0.0, 1.5, 0.0), Vector3(0.0, 1.2, 0.0)],
+			[Vector3(24.0, PEAK_BASE_Y + 18.0, 24.0), Vector3(-16.0, PEAK_BASE_Y + 14.0, 22.0), (mine["node"] as Node3D).global_position + Vector3(0.0, 5.5, 9.0)],
+			[Vector3(0.0, PEAK_BASE_Y + 1.5, 0.0), Vector3(0.0, PEAK_BASE_Y + 1.5, 0.0), Vector3(0.0, PEAK_BASE_Y + 1.2, 0.0)],
 			2.4
 		)
 
@@ -119,7 +120,7 @@ func _build_peak() -> void:
 			var p10 := Vector3(cos(a0) * r1, y1, sin(a0) * r1)
 			var p11 := Vector3(cos(a1) * r1, y1, sin(a1) * r1)
 			_quad(tool, p00, p01, p10, p11, c0, c1)
-			col_faces.append_array([p00, p01, p10, p01, p11, p10])
+			col_faces.append_array([p00, p10, p01, p10, p11, p01])
 	# Steep icy mountain cliff skirt plunging down into the winter sea.
 	var cliff_top := _peak_y(PEAK_RADIUS)
 	for s_i in SEGS:
@@ -127,8 +128,8 @@ func _build_peak() -> void:
 		var a1 := TAU * float(s_i + 1) / float(SEGS)
 		var t0 := Vector3(cos(a0) * PEAK_RADIUS, cliff_top, sin(a0) * PEAK_RADIUS)
 		var t1 := Vector3(cos(a1) * PEAK_RADIUS, cliff_top, sin(a1) * PEAK_RADIUS)
-		var b0 := Vector3(cos(a0) * (PEAK_RADIUS + 14.0), -26.0, sin(a0) * (PEAK_RADIUS + 14.0))
-		var b1 := Vector3(cos(a1) * (PEAK_RADIUS + 14.0), -26.0, sin(a1) * (PEAK_RADIUS + 14.0))
+		var b0 := Vector3(cos(a0) * (PEAK_RADIUS + 14.0), -12.0, sin(a0) * (PEAK_RADIUS + 14.0))
+		var b1 := Vector3(cos(a1) * (PEAK_RADIUS + 14.0), -12.0, sin(a1) * (PEAK_RADIUS + 14.0))
 		_quad(tool, t0, t1, b0, b1, Color(0.45, 0.56, 0.72), Color(0.22, 0.30, 0.44))
 	tool.generate_normals()
 
@@ -165,26 +166,15 @@ func _build_peak() -> void:
 	_ring_mesh = MeshInstance3D.new()
 	_ring_mesh.mesh = torus
 	_ring_mesh.material_override = rmat
-	_ring_mesh.position = Vector3(0.0, 0.65, 0.0)
+	_ring_mesh.position = Vector3(0.0, _peak_y(RING_START) + 0.14, 0.0)
 	_ring_mesh.scale = Vector3(RING_START, 0.35, RING_START)
 	_ring_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ring_mesh)
 
-	# Deep icy sea far below.
-	var sea := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(1800, 1800)
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.08, 0.24, 0.42)
-	plane.material = smat
-	sea.mesh = plane
-	sea.position = Vector3(0.0, -22.0, 0.0)
-	add_child(sea)
-
 
 static func _peak_y(r: float) -> float:
 	var u := clampf(r / PEAK_RADIUS, 0.0, 1.0)
-	return PEAK_CROWN * (1.0 - u * u * 1.15)
+	return PEAK_BASE_Y + PEAK_CROWN * (1.0 - u * u * 1.15)
 
 
 static func _peak_color(r: float) -> Color:
@@ -424,8 +414,8 @@ func _emit_results() -> void:
 
 func _quad(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, c0: Color, c1: Color) -> void:
 	tool.set_color(c0); tool.add_vertex(a)
-	tool.set_color(c0); tool.add_vertex(b)
 	tool.set_color(c1); tool.add_vertex(c)
 	tool.set_color(c0); tool.add_vertex(b)
+	tool.set_color(c1); tool.add_vertex(c)
 	tool.set_color(c1); tool.add_vertex(d)
-	tool.set_color(c1); tool.add_vertex(c)
+	tool.set_color(c0); tool.add_vertex(b)

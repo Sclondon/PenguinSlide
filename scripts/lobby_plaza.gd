@@ -12,6 +12,7 @@ const Items := preload("res://scripts/items.gd")
 const SpeechBubble := preload("res://scripts/speech_bubble.gd")
 
 const LAYER_WORLD := 1
+const PLAZA_Y := 14.0
 const PLAZA_R := 17.5
 const WALK_LIMIT := 15.5
 
@@ -36,7 +37,7 @@ func begin(peers: Array, player_id: int, my_skin: String, my_name: String, input
 	_fx.setup(Items.mesh("puff_spike"), 1.0)
 	Fx.shared = _fx
 
-	_my_penguin = _spawn_penguin(my_id, my_name, my_skin, Vector3(0.0, 0.85, 5.5), true)
+	_my_penguin = _spawn_penguin(my_id, my_name, my_skin, Vector3(0.0, PLAZA_Y + 0.85, 5.5), true)
 	sync_players(peers)
 	if cam != null and _my_penguin != null:
 		cam.demo = false
@@ -67,7 +68,7 @@ func sync_players(peers: Array) -> void:
 		if not _others.has(pid):
 			var ang := float(idx) * 1.15 + 0.6
 			var rad := 6.0 + fposmod(float(idx) * 2.1, 5.5)
-			var pos := Vector3(cos(ang) * rad, 0.85, sin(ang) * rad)
+			var pos := Vector3(cos(ang) * rad, PLAZA_Y + 0.85, sin(ang) * rad)
 			var node := _spawn_penguin(pid, pname, pskin, pos, false)
 			_others[pid] = {"node": node, "target": _random_spot(pid + 3), "wait": 0.8 + float(idx) * 0.4, "skin": pskin}
 		else:
@@ -93,7 +94,7 @@ func sync_players(peers: Array) -> void:
 			seen[pid] = true
 			if not _others.has(pid):
 				var ang := float(k) * TAU / 4.0 + 0.4
-				var pos := Vector3(cos(ang) * 7.5, 0.85, sin(ang) * 7.5)
+				var pos := Vector3(cos(ang) * 7.5, PLAZA_Y + 0.85, sin(ang) * 7.5)
 				var node := _spawn_penguin(pid, fp["name"], fp["skin"], pos, false)
 				_others[pid] = {"node": node, "target": _random_spot(k + 11), "wait": 0.5 + float(k) * 0.5, "skin": fp["skin"]}
 
@@ -116,7 +117,8 @@ func _spawn_penguin(pid: int, pname: String, pskin: String, pos: Vector3, is_min
 	p.position = pos
 	add_child(p)
 	p.global_position = pos
-	p.face_dir = (Vector3.ZERO - pos).normalized() if pos.length() > 0.5 else Vector3.FORWARD
+	var flat_to_center := Vector3(-pos.x, 0.0, -pos.z)
+	p.face_dir = flat_to_center.normalized() if flat_to_center.length() > 0.5 else Vector3.FORWARD
 	p.look.face(p.face_dir)
 	p.look.show_tag(not is_mine)
 	return p
@@ -141,17 +143,15 @@ func _physics_process(delta: float) -> void:
 		var to_tgt := Vector3(tgt.x - pos.x, 0.0, tgt.z - pos.z)
 		if float(entry["wait"]) > 0.0:
 			entry["wait"] = float(entry["wait"]) - delta
-			p.ai_stick = Vector2.ZERO
-			p.ai_tuck = false
+			p.linear_velocity = Vector3(p.linear_velocity.x * 0.82, p.linear_velocity.y, p.linear_velocity.z * 0.82)
 		elif to_tgt.length() < 1.8:
 			entry["wait"] = randf_range(1.4, 3.6)
 			entry["target"] = _random_spot(pid + int(_clock * 10.0))
-			p.ai_stick = Vector2.ZERO
+			p.linear_velocity = Vector3(0.0, p.linear_velocity.y, 0.0)
 			if _my_penguin != null and is_instance_valid(_my_penguin) and pos.distance_to(_my_penguin.global_position) < 9.5 and randf() < 0.45:
 				SpeechBubble.say_event(p, "lobby")
 		else:
 			var dir := to_tgt.normalized()
-			p.ai_stick = Vector2(dir.x, dir.z) * 0.65
 			p.face_dir = p.face_dir.lerp(dir, clampf(delta * 5.0, 0.0, 1.0)).normalized()
 			p.linear_velocity = Vector3(dir.x * 3.8, p.linear_velocity.y, dir.z * 3.8)
 
@@ -161,11 +161,11 @@ func _keep_on_plaza(p: RigidBody3D) -> void:
 	var flat := Vector2(pos.x, pos.z)
 	if flat.length() > WALK_LIMIT:
 		var back := flat.normalized() * WALK_LIMIT
-		p.global_position = Vector3(back.x, maxf(pos.y, 0.8), back.y)
+		p.global_position = Vector3(back.x, maxf(pos.y, PLAZA_Y + 0.8), back.y)
 		var inward := Vector3(-back.x, 0.0, -back.y).normalized()
 		p.linear_velocity = inward * 2.5
-	if pos.y < -2.0:
-		p.global_position = Vector3(0.0, 1.2, 5.5)
+	if pos.y < PLAZA_Y - 2.0:
+		p.global_position = Vector3(0.0, PLAZA_Y + 1.2, 5.5)
 		p.linear_velocity = Vector3.ZERO
 
 
@@ -174,7 +174,7 @@ func _random_spot(seed_val: int) -> Vector3:
 	rng.seed = seed_val * 7919 + 13
 	var ang := rng.randf() * TAU
 	var rad := rng.randf_range(3.8, 13.5)
-	return Vector3(cos(ang) * rad, 0.8, sin(ang) * rad)
+	return Vector3(cos(ang) * rad, PLAZA_Y + 0.8, sin(ang) * rad)
 
 
 func _build_plaza() -> void:
@@ -192,31 +192,31 @@ func _build_plaza() -> void:
 		for si in SEGS:
 			var a0 := TAU * float(si) / float(SEGS)
 			var a1 := TAU * float(si + 1) / float(SEGS)
-			var p00 := Vector3(cos(a0) * r0, 0.0, sin(a0) * r0)
-			var p01 := Vector3(cos(a1) * r0, 0.0, sin(a1) * r0)
-			var p10 := Vector3(cos(a0) * r1, 0.0, sin(a0) * r1)
-			var p11 := Vector3(cos(a1) * r1, 0.0, sin(a1) * r1)
+			var p00 := Vector3(cos(a0) * r0, PLAZA_Y, sin(a0) * r0)
+			var p01 := Vector3(cos(a1) * r0, PLAZA_Y, sin(a1) * r0)
+			var p10 := Vector3(cos(a0) * r1, PLAZA_Y, sin(a0) * r1)
+			var p11 := Vector3(cos(a1) * r1, PLAZA_Y, sin(a1) * r1)
 			st.set_color(c0); st.add_vertex(p00)
-			st.set_color(c0); st.add_vertex(p01)
 			st.set_color(c1); st.add_vertex(p10)
 			st.set_color(c0); st.add_vertex(p01)
+			st.set_color(c1); st.add_vertex(p10)
 			st.set_color(c1); st.add_vertex(p11)
-			st.set_color(c1); st.add_vertex(p10)
-			col_faces.append_array([p00, p01, p10, p01, p11, p10])
+			st.set_color(c0); st.add_vertex(p01)
+			col_faces.append_array([p00, p10, p01, p10, p11, p01])
 	# Snowy cliff skirt going down into the winter sea
 	for si in SEGS:
 		var a0 := TAU * float(si) / float(SEGS)
 		var a1 := TAU * float(si + 1) / float(SEGS)
-		var t0 := Vector3(cos(a0) * PLAZA_R, 0.0, sin(a0) * PLAZA_R)
-		var t1 := Vector3(cos(a1) * PLAZA_R, 0.0, sin(a1) * PLAZA_R)
-		var b0 := Vector3(cos(a0) * (PLAZA_R + 6.0), -14.0, sin(a0) * (PLAZA_R + 6.0))
-		var b1 := Vector3(cos(a1) * (PLAZA_R + 6.0), -14.0, sin(a1) * (PLAZA_R + 6.0))
+		var t0 := Vector3(cos(a0) * PLAZA_R, PLAZA_Y, sin(a0) * PLAZA_R)
+		var t1 := Vector3(cos(a1) * PLAZA_R, PLAZA_Y, sin(a1) * PLAZA_R)
+		var b0 := Vector3(cos(a0) * (PLAZA_R + 7.5), -10.0, sin(a0) * (PLAZA_R + 7.5))
+		var b1 := Vector3(cos(a1) * (PLAZA_R + 7.5), -10.0, sin(a1) * (PLAZA_R + 7.5))
 		st.set_color(Color(0.76, 0.84, 0.94)); st.add_vertex(t0)
-		st.set_color(Color(0.76, 0.84, 0.94)); st.add_vertex(t1)
 		st.set_color(Color(0.32, 0.44, 0.62)); st.add_vertex(b0)
 		st.set_color(Color(0.76, 0.84, 0.94)); st.add_vertex(t1)
+		st.set_color(Color(0.32, 0.44, 0.62)); st.add_vertex(b0)
 		st.set_color(Color(0.32, 0.44, 0.62)); st.add_vertex(b1)
-		st.set_color(Color(0.32, 0.44, 0.62)); st.add_vertex(b0)
+		st.set_color(Color(0.76, 0.84, 0.94)); st.add_vertex(t1)
 	st.generate_normals()
 	var floor_mi := MeshInstance3D.new()
 	floor_mi.mesh = st.commit()
@@ -246,14 +246,14 @@ func _build_plaza() -> void:
 	cone.top_radius = 0.06; cone.bottom_radius = 0.62; cone.height = 1.4
 	flame.mesh = cone
 	flame.material_override = fire_mat
-	flame.position = Vector3(0.0, 0.75, 0.0)
+	flame.position = Vector3(0.0, PLAZA_Y + 0.75, 0.0)
 	add_child(flame)
 
 	_flame_light = OmniLight3D.new()
 	_flame_light.light_color = Color(1.0, 0.74, 0.38)
 	_flame_light.light_energy = 2.5
 	_flame_light.omni_range = 16.0
-	_flame_light.position = Vector3(0.0, 1.8, 0.0)
+	_flame_light.position = Vector3(0.0, PLAZA_Y + 1.8, 0.0)
 	add_child(_flame_light)
 
 	var stone_mat := StandardMaterial3D.new()
@@ -266,7 +266,7 @@ func _build_plaza() -> void:
 		var smi := MeshInstance3D.new()
 		smi.mesh = stone_mesh
 		smi.material_override = stone_mat
-		smi.position = Vector3(cos(a) * 1.15, 0.16, sin(a) * 1.15)
+		smi.position = Vector3(cos(a) * 1.15, PLAZA_Y + 0.16, sin(a) * 1.15)
 		add_child(smi)
 
 	# 3. Perimeter snowy GameCommon pines framing the hub
@@ -284,7 +284,7 @@ func _build_plaza() -> void:
 		var pmi := MeshInstance3D.new()
 		pmi.mesh = pmesh
 		pmi.material_override = pmat
-		pmi.position = Vector3(cos(a) * 15.8, -0.3, sin(a) * 15.8)
+		pmi.position = Vector3(cos(a) * 15.8, PLAZA_Y - 0.3, sin(a) * 15.8)
 		pmi.rotation.y = a * 2.3
 		pmi.scale = Vector3.ONE * (0.78 + 0.35 * sin(float(i) * 1.7))
 		add_child(pmi)
