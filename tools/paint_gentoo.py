@@ -14,7 +14,7 @@ GENTOO_VARIANTS = [
     ("penguin_blue_2.png",   (0.165, 0.265, 0.420)),  # Arctic cobalt Gentoo
     ("penguin_green_1.png",  (0.115, 0.265, 0.195)),  # Deep spruce-green Gentoo
     ("penguin_teal_1.png",   (0.105, 0.285, 0.305)),  # Deep ocean-teal Gentoo
-    ("penguin_purple_1.png", (0.275, 0.145, 0.395)),  # Royal plum-purple Gentoo
+    ("penguin_purple_1.png", (0.215, 0.160, 0.265)),  # Soft dusty plum-slate Gentoo
 ]
 
 
@@ -158,9 +158,9 @@ if __name__ == "__main__":
     # 1. Gentoo base + 5 colours (incl. Purple)
     for fname, col in GENTOO_VARIANTS:
         paint_gentoo(fname, col)
-    # 2. Purple coat for the other 4 penguin species
+    # 2. Soft dusty plum-purple coat for the other 4 penguin species
     for sp in ("emperor", "magellanic", "macaroni", "chinstrap"):
-        recolor_dark_plumage(f"penguin_{sp}.png", f"penguin_{sp}_purple_1.png", (0.36, 0.18, 0.52))
+        recolor_dark_plumage(f"penguin_{sp}.png", f"penguin_{sp}_purple_1.png", (0.245, 0.180, 0.310))
     # 3. Boost Chinstrap's blue/green/teal coats so they show up vividly!
     chinstrap_boosts = [
         ("penguin_chinstrap_blue_1.png",  (0.16, 0.30, 0.54)),

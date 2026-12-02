@@ -310,6 +310,7 @@ func _connect_course(on: Control) -> void:
 	on.play_pressed.connect(main.start_solo)
 	on.trial_pressed.connect(main.start_time_trial)
 	on.koth_pressed.connect(main.start_koth)
+	on.maker_pressed.connect(main.open_track_maker)
 	on.back.connect(main.open_online)
 
 

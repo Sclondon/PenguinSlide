@@ -9,6 +9,7 @@ signal finished(rows: Array)
 const PenguinScene := preload("res://scenes/Penguin.tscn")
 const StarbitFx := preload("res://scripts/starbit_fx.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Items := preload("res://scripts/items.gd")
 const Kit := preload("res://scripts/ui/kit.gd")
 
 const LAYER_WORLD := 1
@@ -48,7 +49,7 @@ func begin(grid: Array, player_id: int, input_controls: Node, audio: Node, camer
 	_build_peak()
 	_fx = Fx.new()
 	add_child(_fx)
-	_fx.setup(null, 1.0)
+	_fx.setup(Items.mesh("puff_spike"), 1.0)
 	Fx.shared = _fx
 	_build_hud()
 	_spawn_racers(grid)
@@ -92,7 +93,7 @@ func _build_hud() -> void:
 	_banner_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.32))
 	_banner_label.add_theme_color_override("font_outline_color", Color(0.08, 0.12, 0.22))
 	_banner_label.add_theme_constant_override("outline_size", 10)
-	_banner_label.text = "KING OF THE HILL!"
+	_banner_label.text = "SUMMIT BRAWL!"
 	_hud.add_child(_banner_label)
 
 

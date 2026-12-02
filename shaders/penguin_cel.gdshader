@@ -82,6 +82,34 @@ vec3 apply_pattern(vec3 raw, vec2 uv) {
 		vec2 cell = fract(uv * vec2(20.0, 20.0)) - 0.5;
 		float dot_m = 1.0 - smoothstep(0.18, 0.24, length(cell));
 		pat = mix(primary_col, accent_col, dot_m);
+	} else if (pattern_kind == 5) {
+		// Quilted Puffer Jacket: horizontal puffed baffles + subtle nylon sheen + center zip!
+		float baffle = sin(uv.y * 38.0);
+		float seam = 1.0 - smoothstep(0.0, 0.12, abs(fract(uv.y * 6.0) - 0.5));
+		float puff_shade = 0.84 + 0.28 * max(baffle, 0.0) - seam * 0.28;
+		float zip = 1.0 - smoothstep(0.008, 0.018, abs(uv.x - 0.5));
+		pat = mix(primary_col * puff_shade, accent_col, zip * 0.85);
+		return clamp(pat, vec3(0.0), vec3(1.0));
+	} else if (pattern_kind == 6) {
+		// Tartan Plaid cross-weave
+		float sx = step(0.65, fract(uv.x * 14.0));
+		float sy = step(0.65, fract(uv.y * 14.0));
+		float thin = step(0.90, fract(uv.x * 14.0 + 0.35)) + step(0.90, fract(uv.y * 14.0 + 0.35));
+		pat = mix(primary_col, accent_col, clamp((sx + sy) * 0.5, 0.0, 1.0));
+		pat = mix(pat, vec3(0.98, 0.86, 0.34), clamp(thin, 0.0, 1.0) * 0.75);
+	} else if (pattern_kind == 7) {
+		// Checkered Racing Flag
+		vec2 ck = floor(uv * vec2(18.0, 18.0));
+		float m = mod(ck.x + ck.y, 2.0);
+		pat = mix(primary_col, accent_col, m);
+	} else if (pattern_kind == 8) {
+		// Sporty Varsity / Streetwear bold colourblock bands
+		float band = step(0.72, fract(uv.y * 4.5)) + (1.0 - step(0.14, fract(uv.y * 4.5)));
+		pat = mix(primary_col, accent_col, clamp(band, 0.0, 1.0));
+	} else if (pattern_kind == 9) {
+		// Iridescent Aurora Shimmer gradient
+		float wave = 0.5 + 0.5 * sin(uv.x * 10.0 + uv.y * 12.0);
+		pat = mix(primary_col, accent_col, wave);
 	}
 	return clamp(pat * stitch, vec3(0.0), vec3(1.0));
 }

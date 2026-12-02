@@ -318,38 +318,54 @@ static func prepare(penguin_model: Node3D) -> void:
 
 
 ## Creates a stylized cel/smooth ShaderMaterial (shared shader program, no instance uniforms).
-static func make_cel_material(tex: Texture2D, is_clothes := false, style_idx := 0) -> ShaderMaterial:
+static func make_cel_material(tex: Texture2D, is_clothes := false, style_idx := 0, piece_name := "") -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = CEL
 	if tex != null:
 		m.set_shader_parameter(&"albedo_tex", tex)
-	var st: Dictionary = Looks.ACCESSORY_STYLES[clampi(style_idx, 0, Looks.ACCESSORY_STYLES.size() - 1)]
+	var st: Dictionary = Looks.style_of(piece_name, style_idx) if is_clothes else Looks.ACCESSORY_STYLES[0]
+	var alt := str(st.get("alt", ""))
 	m.set_shader_parameter(&"pattern_kind", int(st["pattern"]) if is_clothes else 0)
 	m.set_shader_parameter(&"primary_col", st["primary"] as Color)
 	m.set_shader_parameter(&"accent_col", st["accent"] as Color)
-	m.set_shader_parameter(&"fuzz_amount", 0.04 if is_clothes else 0.065)
+	var is_glossy := alt in ["puffer", "headphones", "cap_back"]
+	m.set_shader_parameter(&"fuzz_amount", 0.0 if is_glossy else (0.04 if is_clothes else 0.065))
 	m.set_shader_parameter(&"cel_mode", 1.0 if cel_shading else 0.0)
 	m.set_shader_parameter(&"shade", _stage_shade)
 	m.set_shader_parameter(&"rim_color", _stage_rim)
-	m.set_shader_parameter(&"highlight", 0.03 if is_clothes else 0.08)
-	m.set_shader_parameter(&"gloss", 20.0 if is_clothes else 28.0)
-	m.set_shader_parameter(&"rim_gain", 0.14 if is_clothes else 0.24)
+	m.set_shader_parameter(&"highlight", 0.24 if is_glossy else (0.03 if is_clothes else 0.08))
+	m.set_shader_parameter(&"gloss", 34.0 if is_glossy else (20.0 if is_clothes else 28.0))
+	m.set_shader_parameter(&"rim_gain", 0.22 if is_glossy else (0.14 if is_clothes else 0.24))
 	m.set_shader_parameter(&"core_gain", 0.06 if is_clothes else 0.09)
 	m.set_shader_parameter(&"outline", 0.18 if is_clothes else 0.32)
 	_cel_mats.append(m)
 	return m
 
 
-## Creates a translucent-lens cel ShaderMaterial for the goggles so the penguin's eyes show through.
+## Creates a translucent-lens or shaded-sunglasses cel ShaderMaterial for goggles.
 static func _make_goggles_material(tex: Texture2D, style_idx := 0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = GOGGLES_CEL
 	if tex != null:
 		m.set_shader_parameter(&"albedo_tex", tex)
-	var st: Dictionary = Looks.ACCESSORY_STYLES[clampi(style_idx, 0, Looks.ACCESSORY_STYLES.size() - 1)]
+	var st: Dictionary = Looks.style_of("goggles", style_idx)
+	var alt := str(st.get("alt", ""))
 	m.set_shader_parameter(&"pattern_kind", int(st["pattern"]))
 	m.set_shader_parameter(&"primary_col", st["primary"] as Color)
 	m.set_shader_parameter(&"accent_col", st["accent"] as Color)
+	var op := 0.26
+	var lt: Color = st["accent"] as Color
+	if alt == "sunglasses":
+		op = 0.90
+		lt = Color(0.05, 0.06, 0.09)
+	elif alt == "rose_shades":
+		op = 0.74
+		lt = Color(0.94, 0.40, 0.56)
+	elif alt == "cyber_visor":
+		op = 0.68
+		lt = Color(0.16, 0.96, 0.90)
+	m.set_shader_parameter(&"lens_opacity", op)
+	m.set_shader_parameter(&"lens_tint", lt)
 	m.set_shader_parameter(&"cel_mode", 1.0 if cel_shading else 0.0)
 	m.set_shader_parameter(&"shade", _stage_shade)
 	m.set_shader_parameter(&"rim_color", _stage_rim)
@@ -400,14 +416,18 @@ static func load_colours() -> void:
 		var orig: Material = mesh.mesh.surface_get_material(0)
 		if mesh.name == &"hat":
 			var ctex: Texture2D = (orig as BaseMaterial3D).albedo_texture if orig is BaseMaterial3D else null
-			for c in Looks.ACCESSORY_STYLES.size():
-				var cm := make_cel_material(ctex, true, c)
-				_clothes_made[c] = cm
-				_flash_for(cm)
+			for piece_name: String in ["hat", "earmuffs", "scarf", "jumper", "cape"]:
+				var styles: Array = Looks.styles_for(piece_name)
+				for c in styles.size():
+					var cm := make_cel_material(ctex, true, c, piece_name)
+					_clothes_made["%s_%d" % [piece_name, c]] = cm
+					_flash_for(cm)
+			var g_styles: Array = Looks.styles_for("goggles")
+			for c in g_styles.size():
 				var gm := _make_goggles_material(ctex, c)
 				_goggles_made[c] = gm
 				_flash_for(gm)
-			_clothes = _clothes_made[0]
+			_clothes = _clothes_made["hat_0"]
 		else:
 			_flash_for(orig)
 	sample.free()
@@ -516,9 +536,9 @@ static func dress_model(penguin_model: Node3D, id: String) -> void:
 	var kind := kind_of(penguin_model)
 	var hs := Looks.head_style(id)
 	var bs := Looks.body_style(id)
-	var head_mat: Material = _clothes_made.get(hs, _clothes)
-	var goggles_mat: Material = _goggles_made.get(hs, head_mat)
-	var body_acc_mat: Material = _clothes_made.get(bs, _clothes)
+	var head_piece: String = Looks.HEADS[look[1]]
+	var body_piece: String = Looks.BODIES[look[2]]
+	var goggles_mat: Material = _goggles_made.get(hs, _clothes)
 	skeleton.get_node("skeleton").visible = false
 	if kind > 0:
 		_load_kind(kind)
@@ -529,9 +549,44 @@ static func dress_model(penguin_model: Node3D, id: String) -> void:
 		elif mesh.name == &"goggles":
 			mesh.set_surface_override_material(0, goggles_mat)
 		elif mesh.name in [&"hat", &"earmuffs"]:
-			mesh.set_surface_override_material(0, head_mat)
+			mesh.set_surface_override_material(0, _clothes_made.get("%s_%d" % [String(mesh.name), hs], _clothes))
 		else:
-			mesh.set_surface_override_material(0, body_acc_mat)
+			mesh.set_surface_override_material(0, _clothes_made.get("%s_%d" % [String(mesh.name), bs], _clothes))
+	# Backwards snapback cap 3D brim on head bone when hat is wearing a cap_back style!
+	var cap_st: Dictionary = Looks.style_of("hat", hs)
+	var want_cap_brim := head_piece == "hat" and str(cap_st.get("alt", "")) == "cap_back"
+	var brim_node := skeleton.get_node_or_null("CapBrimAttach") as BoneAttachment3D
+	if want_cap_brim and brim_node == null:
+		brim_node = BoneAttachment3D.new()
+		brim_node.name = "CapBrimAttach"
+		brim_node.bone_name = "head"
+		skeleton.add_child(brim_node)
+		var brim_mesh := MeshInstance3D.new()
+		brim_mesh.name = "Brim"
+		var box := BoxMesh.new()
+		box.size = Vector3(0.46, 0.05, 0.34)
+		brim_mesh.mesh = box
+		brim_mesh.layers = 3
+		var crown_at: Vector3 = KINDS[kind]["crown"]
+		brim_mesh.position = Vector3(0.0, crown_at.x - 0.06, -crown_at.y + 0.14)
+		brim_mesh.rotation.x = 0.18
+		brim_node.add_child(brim_mesh)
+	if brim_node != null:
+		brim_node.visible = want_cap_brim
+		if want_cap_brim:
+			var bm := brim_node.get_node("Brim") as MeshInstance3D
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = cap_st["accent"] as Color
+			mat.roughness = 0.65
+			bm.material_override = mat
+	if body_piece == "jumper" and str(Looks.style_of("jumper", bs).get("alt", "")) == "puffer":
+		var jm := skeleton.get_node_or_null("jumper") as Node3D
+		if jm != null:
+			jm.scale = Vector3(1.06, 1.03, 1.07)
+	else:
+		var jm := skeleton.get_node_or_null("jumper") as Node3D
+		if jm != null:
+			jm.scale = Vector3.ONE
 	if skeleton.has_node("crest"):
 		skeleton.get_node("crest").visible = look[1] == 0
 		skeleton.get_node("crest_tucked_hat").visible = Looks.HEADS[look[1]] == "hat"

@@ -30,6 +30,8 @@ const Account := preload("res://scripts/account.gd")
 const GrandPrix := preload("res://scripts/grand_prix.gd")
 const Track := preload("res://scripts/track/track.gd")
 const Koth := preload("res://scripts/koth.gd")
+const LobbyPlaza := preload("res://scripts/lobby_plaza.gd")
+const TrackMaker := preload("res://scripts/track_maker.gd")
 const Ghost := preload("res://scripts/ghost.gd")
 ## With `track` after a `--` on the command line, only the track core's small test course.
 const TEST_TRACK := ["small", "res://tests/small_course_data.json"]
@@ -76,6 +78,8 @@ var grand_prix: GrandPrix
 var settings_path := SETTINGS
 var race: Node3D
 var koth: Node3D
+var lobby_plaza: Node3D
+var track_maker: CanvasLayer
 var cam: Camera3D
 var controls: Node
 var net: Node
@@ -359,6 +363,9 @@ func _clear_ground() -> void:
 	if koth != null:
 		koth.free()
 		koth = null
+	if lobby_plaza != null:
+		lobby_plaza.free()
+		lobby_plaza = null
 	if race != null:
 		race.free()
 		race = null
@@ -535,6 +542,9 @@ func _start_alone(id: String, grid: Array, with_ghost := false) -> void:
 	if koth != null:
 		koth.free()
 		koth = null
+	if lobby_plaza != null:
+		lobby_plaza.free()
+		lobby_plaza = null
 	_ensure_course(id)
 	var me := 0
 	for entry: Dictionary in grid:
@@ -611,8 +621,53 @@ func to_lobby() -> void:
 	lobby_grand_prix = net.course == Courses.GRAND_PRIX
 	if not lobby_grand_prix and Courses.has(net.course):
 		course_id = net.course
-	_start_demo()
+	_start_lobby_plaza()
 	menus.show_screen("lobby")
+
+
+func _start_lobby_plaza() -> void:
+	_clear_ground()
+	world.set_sky("shiverstone_peak")
+	lobby_plaza = LobbyPlaza.new()
+	lobby_plaza.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(lobby_plaza)
+	var peers: Array = net.players if net.active() else []
+	lobby_plaza.begin(peers, net.my_id if net.active() else 0, skin, player_name, controls, cam)
+
+
+func open_track_maker() -> void:
+	if track_maker != null:
+		return
+	track_maker = TrackMaker.new()
+	add_child(track_maker)
+	track_maker.closed.connect(func() -> void:
+		if track_maker != null:
+			track_maker.queue_free()
+			track_maker = null)
+	track_maker.test_drive.connect(func(cdef: Dictionary) -> void:
+		if track_maker != null:
+			track_maker.queue_free()
+			track_maker = null
+		_start_custom_test_drive(cdef))
+
+
+func _start_custom_test_drive(cdef: Dictionary) -> void:
+	grand_prix = null
+	_clear_ground()
+	course = Course.new()
+	course.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(course)
+	course.build("custom", cdef)
+	world.show_far()
+	world.set_sky("")
+	world.dress(course)
+	state = "race"
+	online = false
+	var grid := [{"id": 0, "name": player_name, "skin": skin, "bot": false}]
+	_new_race(grid, 0, true, true, level)
+	hud.visible = true
+	cam.demo = false
+	menus.show_screen("")
 
 
 func rematch() -> void:
@@ -737,7 +792,9 @@ func _on_room_changed() -> void:
 		lobby_grand_prix = wants_gp
 		if not lobby_grand_prix and Courses.has(net.course) and net.course != course_id:
 			course_id = net.course
-			_start_demo()
+		if lobby_plaza != null and is_instance_valid(lobby_plaza):
+			lobby_plaza.sync_players(net.players)
+			lobby_plaza.update_my_look(skin)
 		menus.refresh()
 	elif state == "results":
 		menus.refresh()

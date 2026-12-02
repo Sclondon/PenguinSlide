@@ -1230,6 +1230,8 @@ func _make_dust(total: int) -> void:
 
 
 func _make_spikes(spike: Mesh) -> void:
+	if spike == null:
+		return
 	var tool := SurfaceTool.new()
 	tool.append_from(spike, 0, Transform3D(Basis.from_scale(SPIKE_SHAPE), Vector3.ZERO))
 	tool.set_material(spike.surface_get_material(0))

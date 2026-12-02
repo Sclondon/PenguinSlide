@@ -109,6 +109,12 @@ func _press(part: String, value: Variant) -> void:
 		return
 	look[part] = value
 	_mark(false)
+	# Redraw style swatch rows when switching head/body piece so each accessory shows its own palette!
+	if part in ["head", "body"]:
+		for row: Dictionary in _rows:
+			if row["part"] in ["head_style", "body_style"]:
+				for entry: Dictionary in row["buttons"]:
+					(entry["button"] as Control).queue_redraw()
 	changed.emit(look.duplicate())
 
 
@@ -125,16 +131,15 @@ func _paint(on: UiButton, part: String, value: Variant) -> void:
 	elif part == "colour":
 		var ci := int(value)
 		if ci == 5:
-			# New Purple penguin coat swatch!
-			var r := side * 0.36
-			on.draw_circle(Vector2.ZERO, r + 3.0 * u, Kit.DARK)
-			on.draw_circle(Vector2.ZERO, r, Color(0.38, 0.20, 0.56))
-			on.draw_circle(Vector2(-r * 0.25, -r * 0.25), r * 0.26, Color(0.84, 0.72, 1.0, 0.6))
+			# Matching sculpted paint-blob tinted to soft dusty plum!
+			Kit.fit(on, "coat_2", Rect2(-side * 0.6, -side * 0.6, side * 1.2, side * 1.2), Color(0.92, 0.58, 0.88))
 		else:
 			Kit.fit(on, "coat_%d" % ci, Rect2(-side * 0.6, -side * 0.6, side * 1.2, side * 1.2))
 	elif part == "head_style" or part == "body_style":
-		var idx := clampi(int(value), 0, Looks.ACCESSORY_STYLES.size() - 1)
-		var st: Dictionary = Looks.ACCESSORY_STYLES[idx]
+		var piece_name := str(look["head"] if part == "head_style" else look["body"])
+		if piece_name == "":
+			piece_name = "hat" if part == "head_style" else "jumper"
+		var st: Dictionary = Looks.style_of(piece_name, int(value))
 		var pat := int(st["pattern"])
 		var pcol: Color = st["primary"]
 		var acol: Color = st["accent"]
@@ -142,20 +147,36 @@ func _paint(on: UiButton, part: String, value: Variant) -> void:
 		on.draw_circle(Vector2.ZERO, r + 2.5 * u, Kit.DARK)
 		on.draw_circle(Vector2.ZERO, r, pcol)
 		if pat == 0:
-			# Classic half-gold / half-coral emblem
 			on.draw_circle(Vector2(r * 0.22, 0.0), r * 0.55, acol)
 		elif pat == 2:
-			# Horizontal stripes preview
 			for sy: float in [-0.45, 0.0, 0.45]:
 				on.draw_rect(Rect2(-r * 0.72, sy * r - r * 0.14, r * 1.44, r * 0.26), acol)
 		elif pat == 3:
-			# Nordic diamond preview
 			var d := r * 0.52
 			on.draw_colored_polygon(PackedVector2Array([Vector2(0, -d), Vector2(d, 0), Vector2(0, d), Vector2(-d, 0)]), acol)
 		elif pat == 4:
-			# Polka dots preview
 			for dp: Vector2 in [Vector2(-0.34, -0.28), Vector2(0.34, -0.24), Vector2(0.0, 0.34)]:
 				on.draw_circle(dp * r, r * 0.22, acol)
+		elif pat == 5:
+			# Quilted Puffer jacket baffles + zipper line
+			for sy: float in [-0.42, 0.0, 0.42]:
+				on.draw_line(Vector2(-r * 0.72, sy * r), Vector2(r * 0.72, sy * r), Kit.DARK, 2.0 * u)
+			on.draw_line(Vector2(0.0, -r * 0.78), Vector2(0.0, r * 0.78), acol, 2.4 * u)
+		elif pat == 6:
+			# Tartan Plaid cross-weave
+			on.draw_rect(Rect2(-r * 0.72, -r * 0.18, r * 1.44, r * 0.36), acol)
+			on.draw_rect(Rect2(-r * 0.18, -r * 0.72, r * 0.36, r * 1.44), acol)
+		elif pat == 7:
+			# Checkered racing flag
+			var q := r * 0.42
+			on.draw_rect(Rect2(-q, -q, q, q), acol)
+			on.draw_rect(Rect2(0.0, 0.0, q, q), acol)
+		elif pat == 8:
+			# Sporty Varsity / Cap colourblock band
+			on.draw_rect(Rect2(-r * 0.78, r * 0.15, r * 1.56, r * 0.34), acol)
+		elif pat == 9:
+			# Aurora shimmer half-arc
+			on.draw_circle(Vector2(r * 0.18, -r * 0.16), r * 0.52, acol)
 	else:
 		Kit.fit(on, "wear_" + str(value), Rect2(-side * 0.5, -side * 0.5, side, side))
 

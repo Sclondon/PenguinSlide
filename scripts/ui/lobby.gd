@@ -17,7 +17,9 @@ signal level_picked(level: int)
 signal wardrobe_pressed
 
 var leave: UiButton
+var walk_btn: UiButton
 var wardrobe: UiButton
+var _walking := false
 var code_sign: Sign
 var start: UiButton
 var ready_button: UiButton
@@ -100,6 +102,10 @@ func build() -> void:
 	leave.icon_size = 0.58
 	leave.label = "LEAVE"
 	leave.label_size = 12.0
+
+	walk_btn = button("block_c", "", _toggle_walk)
+	walk_btn.label = "WALK"
+	walk_btn.label_size = 12.0
 
 	wardrobe = button("block_a", "", func() -> void: wardrobe_pressed.emit())
 	wardrobe.paint = _paint_penguin
@@ -184,10 +190,31 @@ func set_room(room: Dictionary) -> void:
 		measure()
 
 
+func _toggle_walk() -> void:
+	_walking = not _walking
+	walk_btn.label = "MENU" if _walking else "WALK"
+	walk_btn.queue_redraw()
+	var show_ui := not _walking
+	for row: Row in _rows:
+		row.visible = show_ui
+	code_sign.visible = show_ui
+	course_plate.visible = show_ui
+	before.visible = show_ui and _room.get("host", false)
+	after.visible = show_ui and _room.get("host", false)
+	levels.visible = show_ui
+	mode_btn.visible = show_ui and _room.get("host", false)
+	bots_btn.visible = show_ui and _room.get("host", false)
+	door.visible = show_ui and _room.get("host", false)
+	start.visible = show_ui and _room.get("host", false)
+	ready_button.visible = show_ui and not _room.get("host", false)
+	wait.visible = show_ui and not _room.get("host", false) and _room.get("racing", false)
+
+
 func arrange() -> void:
 	var x := area.position.x
 	var y := area.position.y
 	place(leave, x, y, 72, 62)
+	place(walk_btn, x + 76, y, 66, 54)
 	var host: bool = _room.get("host", false)
 	if wide:
 		var left := area.size.x * 0.54

@@ -13,6 +13,7 @@ signal level_picked(level: int)
 signal play_pressed
 signal trial_pressed
 signal koth_pressed
+signal maker_pressed
 
 var leave: UiButton
 var name_sign: Sign
@@ -24,6 +25,7 @@ var after: UiButton
 var play: UiButton
 var trial: UiButton
 var koth: UiButton
+var maker: UiButton
 
 var _picture: Texture2D
 var _frame := Rect2()
@@ -64,8 +66,11 @@ func build() -> void:
 	trial.label_size = 12.0
 	koth = button("block_a", "i_cup", func() -> void: koth_pressed.emit())
 	koth.icon_size = 0.60
-	koth.label = "HILL"
+	koth.label = "BRAWL"
 	koth.label_size = 12.0
+	maker = button("block_c", "", func() -> void: maker_pressed.emit())
+	maker.label = "MAKER"
+	maker.label_size = 12.0
 	leave = back_button()
 	leave.label = "BACK"
 	leave.label_size = 13.0
@@ -106,6 +111,7 @@ func arrange() -> void:
 	var x := area.position.x
 	var y := area.position.y
 	place(leave, x, y, 72, 60)
+	place(maker, area.end.x - 82, y, 80, 52)
 	map.centred = _picture == null
 	if _picture == null:
 		_arrange_map(x, y)
