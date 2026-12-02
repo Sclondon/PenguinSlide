@@ -7,7 +7,7 @@ const Atlas := preload("res://scripts/ui/atlas.gd")
 const PAGES: Array[Texture2D] = [
 	preload("res://textures/ui/atlas_0.png"), preload("res://textures/ui/atlas_1.png")]
 const GENTOO_HEAD := preload("res://textures/ui/head_gentoo.png")
-const FONT_FILE := preload("res://fonts/ui/PatrickHand-Regular.ttf")
+const FONT_FILE := preload("res://fonts/ui/Fredoka.ttf")
 
 const DARK := Color("41261a")
 const PALE := Color("fff6df")

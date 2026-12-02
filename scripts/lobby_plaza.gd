@@ -9,6 +9,7 @@ const Pine := preload("res://scripts/pine_tree.gd")
 const Looks := preload("res://scripts/looks.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Items := preload("res://scripts/items.gd")
+const SpeechBubble := preload("res://scripts/speech_bubble.gd")
 
 const LAYER_WORLD := 1
 const PLAZA_R := 17.5
@@ -146,6 +147,8 @@ func _physics_process(delta: float) -> void:
 			entry["wait"] = randf_range(1.4, 3.6)
 			entry["target"] = _random_spot(pid + int(_clock * 10.0))
 			p.ai_stick = Vector2.ZERO
+			if _my_penguin != null and is_instance_valid(_my_penguin) and pos.distance_to(_my_penguin.global_position) < 9.5 and randf() < 0.45:
+				SpeechBubble.say_event(p, "lobby")
 		else:
 			var dir := to_tgt.normalized()
 			p.ai_stick = Vector2(dir.x, dir.z) * 0.65

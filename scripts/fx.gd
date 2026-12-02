@@ -88,26 +88,30 @@ const MOST_KINDS := 10
 ## how far the dust ignores the course's light. "puffs" is how many puffs (a share), and "puff"
 ## their colour.
 const KINDS := {
-	"ice": {"dust": 1.0, "colours": [Color(0.95, 0.99, 1.0), Color(0.84, 0.95, 1.0), Color(0.68, 0.88, 1.0)], "glint": 1.0, "fall": 1.0, "glow": 0.3,
-			"puffs": 1.0, "puff": Color(0.89, 0.94, 0.97)},
-	"snow": {"dust": 1.0, "colours": [Color(0.46, 0.72, 1.0), Color(0.58, 0.8, 1.0), Color(0.96, 0.99, 1.0)], "glint": 1.0, "fall": 1.0, "glow": 0.3,
-			"puffs": 1.0, "puff": Color(0.92, 0.94, 0.97)},
-	"water": {"dust": 1.0, "colours": [Color(0.24, 0.62, 0.95), Color(0.66, 0.92, 1.0)], "glint": 1.0, "fall": 2.0, "glow": 0.3,
-			"puffs": 0.9, "puff": Color(0.84, 0.96, 1.0)},
-	"sand": {"dust": 1.0, "colours": [Color(0.5, 0.33, 0.16), Color(0.64, 0.45, 0.24), Color(1.0, 0.94, 0.74)], "glint": 0.2, "fall": 1.6, "glow": 0.6,
-			"puffs": 1.0, "puff": Color(0.98, 0.7, 0.4)},
-	"wood": {"dust": 0.8, "colours": [Color(0.98, 0.96, 0.92), Color(0.52, 0.46, 0.38)], "glint": 0.3, "fall": 1.0, "glow": 0.3,
-			"puffs": 0.8, "puff": Color(0.88, 0.85, 0.79)},
-	"light": {"dust": 1.0, "colours": [Color(0.36, 1.0, 0.74), Color(0.16, 0.82, 0.88), Color(0.64, 0.46, 1.0)], "glint": 1.0, "fall": -0.2, "glow": 0.9,
-			"puffs": 0.9, "puff": Color(0.66, 1.0, 0.88), "vivid": true},
+	"ice": {"dust": 1.0, "colours": [Color(0.95, 0.99, 1.0), Color(0.76, 0.94, 1.0), Color(0.56, 0.86, 1.0)], "glint": 1.25, "fall": 0.9, "glow": 0.35,
+			"puffs": 1.15, "puff": Color(0.84, 0.95, 1.0)},
+	"snow": {"dust": 1.0, "colours": [Color(0.96, 0.99, 1.0), Color(0.86, 0.94, 1.0), Color(0.70, 0.86, 1.0)], "glint": 0.9, "fall": 0.85, "glow": 0.3,
+			"puffs": 1.35, "puff": Color(0.96, 0.98, 1.0)},
+	"water": {"dust": 1.25, "colours": [Color(0.20, 0.72, 0.98), Color(0.58, 0.94, 1.0), Color(0.92, 0.99, 1.0)], "glint": 1.2, "fall": 2.4, "glow": 0.4,
+			"puffs": 1.25, "puff": Color(0.46, 0.88, 1.0)},
+	"sand": {"dust": 1.0, "colours": [Color(0.82, 0.62, 0.34), Color(0.64, 0.44, 0.22), Color(0.98, 0.88, 0.64)], "glint": 0.14, "fall": 1.65, "glow": 0.5,
+			"puffs": 1.30, "puff": Color(0.88, 0.68, 0.40)},
+	"wood": {"dust": 0.95, "colours": [Color(0.84, 0.66, 0.42), Color(0.58, 0.40, 0.24), Color(0.96, 0.88, 0.72)], "glint": 0.22, "fall": 1.2, "glow": 0.35,
+			"puffs": 1.15, "puff": Color(0.78, 0.62, 0.44)},
+	"light": {"dust": 1.1, "colours": [Color(0.32, 1.0, 0.76), Color(0.18, 0.84, 0.96), Color(0.68, 0.46, 1.0)], "glint": 1.3, "fall": -0.25, "glow": 0.95,
+			"puffs": 1.15, "puff": Color(0.58, 0.98, 0.88), "vivid": true},
 	# anything on a course that looks underwater, except its sand: pass this kind instead
-	"under": {"dust": 1.0, "colours": [Color(0.5, 0.86, 0.94), Color(0.96, 1.0, 0.98)], "glint": 0.6, "fall": -0.5, "glow": 0.5,
-			"puffs": 0.9, "puff": Color(0.82, 0.95, 0.95)},
+	"under": {"dust": 1.0, "colours": [Color(0.46, 0.88, 0.96), Color(0.96, 1.0, 0.98)], "glint": 0.75, "fall": -0.55, "glow": 0.55,
+			"puffs": 1.1, "puff": Color(0.72, 0.94, 0.98)},
 }
 ## A surface's "look" (surfaces.gd, and version 5's courses) to what it throws up.
 const LOOKS := {
-	"track_ice": "ice", "ice_floor": "ice", "snow": "snow", "lip": "snow", "mountain": "snow",
-	"cloud": "snow", "wet_chute": "water", "sand": "sand", "deck": "wood", "aurora_ribbon": "light",
+	"track_ice": "ice", "ice_floor": "ice", "ice": "ice", "glacier": "ice",
+	"snow": "snow", "lip": "snow", "mountain": "snow", "cloud": "snow",
+	"wet_chute": "water", "water": "water", "stream": "water",
+	"sand": "sand", "dirt": "sand", "earth": "sand", "beach": "sand",
+	"deck": "wood", "wood": "wood", "plank": "wood", "bridge": "wood",
+	"aurora_ribbon": "light", "aurora": "light", "magic": "light",
 }
 
 const PINK: Array[Color] = [Color(1.0, 0.34, 0.6), Color(1.0, 0.7, 0.84)]
@@ -193,11 +197,12 @@ const PUFF_BASE := {"step": 0.0, "rate": 0.0, "count": 0, "size": [0.24, 0.4], "
 ## trail slips back, as a share of SLIP.
 const EFFECTS := {
 	# on while something is happening (world-space Mario Kart style wakes left behind on the track)
-	# butt slide: sparse narrow icy scuff puffs; belly slide ("tuck"): huge wide billowing rooster-tail wake!
-	"slide": {"dust": "slide", "puffs": {"step": 1.85, "rate": 2.2, "size": [0.08, 0.14], "push": [0.15, 0.45], "out": [0.12, 0.30], "rise": [0.04, 0.12], "area": 0.04, "life": [0.18, 0.28], "middle": 0.0, "carry": 0.04}},
-	"turn": {"dust": "turn", "puffs": {"step": 0.65, "rate": 8.0, "size": [0.2, 0.34], "push": [1.2, 2.6], "out": [0.6, 1.4], "rise": [0.25, 0.65], "area": 0.1, "life": [0.42, 0.6], "carry": 0.08}},
-	"brake": {"dust": "brake", "puffs": {"step": 0.65, "rate": 16.0, "size": [0.22, 0.38], "push": [0.8, 1.8], "out": [1.0, 2.2], "rise": [0.2, 0.55], "area": 0.12, "life": [0.42, 0.6], "carry": 0.1}},
-	"tuck": {"dust": "tuck", "puffs": {"step": 0.34, "rate": 10.5, "size": [0.28, 0.48], "push": [0.9, 2.2], "out": [1.15, 2.45], "rise": [0.35, 0.85], "area": 0.18, "life": [0.55, 0.82], "middle": 0.38, "carry": 0.13}},
+	# Ringtail-style chunky 3D cloud-puff wakes: butt slide leaves crisp sculpted puff puffs;
+	# belly slide ("tuck") throws a lush billowing double-row cloud ribbon!
+	"slide": {"dust": "slide", "puffs": {"step": 1.15, "rate": 4.2, "size": [0.16, 0.28], "push": [0.20, 0.55], "out": [0.16, 0.36], "rise": [0.08, 0.22], "area": 0.08, "life": [0.34, 0.52], "middle": 0.15, "carry": 0.06}},
+	"turn": {"dust": "turn", "puffs": {"step": 0.48, "rate": 11.0, "size": [0.28, 0.48], "push": [1.2, 2.6], "out": [0.7, 1.6], "rise": [0.30, 0.72], "area": 0.14, "life": [0.48, 0.72], "carry": 0.08}},
+	"brake": {"dust": "brake", "puffs": {"step": 0.48, "rate": 18.0, "size": [0.30, 0.50], "push": [0.8, 1.8], "out": [1.0, 2.2], "rise": [0.26, 0.65], "area": 0.16, "life": [0.48, 0.70], "carry": 0.1}},
+	"tuck": {"dust": "tuck", "puffs": {"step": 0.26, "rate": 14.0, "size": [0.36, 0.62], "push": [0.8, 2.0], "out": [1.05, 2.25], "rise": [0.38, 0.92], "area": 0.22, "life": [0.62, 0.95], "middle": 0.45, "carry": 0.12}},
 	"rev": {"dust": "rev", "puffs": {"rate": 16.0, "size": [0.16, 0.28], "push": [0.8, 1.8], "out": [0.3, 0.7], "rise": [0.15, 0.4], "life": [0.35, 0.5], "carry": 0.0}},
 	"run": {"dust": "run"},
 	"boost": {"dust": "boost", "puffs": {"step": 0.5, "rate": 8.0, "size": [0.2, 0.34], "push": [0.6, 1.6], "out": [0.5, 1.2], "rise": [0.15, 0.45], "area": 0.1, "life": [0.45, 0.68], "middle": 0.25, "carry": 0.12}},

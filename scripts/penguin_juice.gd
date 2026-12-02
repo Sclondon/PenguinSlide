@@ -165,14 +165,14 @@ func _process_modification_with_delta(delta: float) -> void:
 					# ...then suddenly jerks partway back up before drifting off again!
 					var jerk := (nod_cycle - 2.6) / 0.8
 					nod_drop = lerpf(0.34, 0.04, smoothstep(0.0, 0.35, jerk))
-				body_pitch += (-0.12 + 0.06 * breath_slow) * w
-				neck_pitch += (-0.22 - nod_drop * 0.45 + 0.04 * breath_slow) * w
-				head_pitch += (-0.38 - nod_drop + 0.05 * breath_slow) * w
-				head_roll += (0.16 + 0.06 * sin(t * 0.9)) * w
-				fl_up += (-0.42 + 0.05 * breath_slow) * w
-				fr_up += (-0.42 + 0.05 * breath_slow) * w
-				fl_fwd += 0.22 * w
-				fr_fwd += 0.22 * w
+				body_pitch += (-0.08 + 0.05 * breath_slow) * w
+				neck_pitch += (-0.14 - nod_drop * 0.32 + 0.04 * breath_slow) * w
+				head_pitch += (-0.22 - nod_drop * 0.55 + 0.05 * breath_slow) * w
+				head_roll += (0.14 + 0.06 * sin(t * 0.9)) * w
+				fl_up += (-0.22 + 0.05 * breath_slow) * w
+				fr_up += (-0.22 + 0.05 * breath_slow) * w
+				fl_fwd += 0.10 * w
+				fr_fwd += 0.10 * w
 				extra_squash = (0.045 * breath_slow - 0.04) * w
 
 			"cheer":

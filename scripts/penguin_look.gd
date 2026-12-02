@@ -13,6 +13,7 @@ const Juice := preload("res://scripts/penguin_juice.gd")
 const ZapLook := preload("res://scripts/zap_look.gd")
 const SharkRide := preload("res://scripts/shark_ride.gd")
 const Fx := preload("res://scripts/fx.gd")
+const SpeechBubble := preload("res://scripts/speech_bubble.gd")
 const Cloth := preload("res://scripts/cloth.gd")
 const ClothPieces := preload("res://scripts/cloth_pieces.gd")
 const CourseWind := preload("res://scripts/course_wind.gd")
@@ -657,10 +658,17 @@ func _on_did(what: String) -> void:
 			_mom_pitch_v += 3.0
 			_chirp_left = maxf(_chirp_left, 0.45)
 			_burst_trick_sparkles()
+			if randf() < 0.45:
+				SpeechBubble.say_event(body, "trick")
 		"boost", "start_boost", "edge":
 			pulse_squash(0.24)
 			_mom_pitch_v += 2.6
 			_chirp_left = maxf(_chirp_left, 0.35)
+			if randf() < 0.32:
+				SpeechBubble.say_event(body, "boost")
+		"use":
+			if randf() < 0.55:
+				SpeechBubble.say_event(body, "item")
 		"flip":
 			pulse_squash(0.30)
 			_pop_scale = 0.24
@@ -673,13 +681,19 @@ func _on_did(what: String) -> void:
 			pulse_squash(-0.34)
 			_mom_pitch_v -= 4.5
 			_chirp_left = maxf(_chirp_left, 0.5)
+			if randf() < 0.65:
+				SpeechBubble.say_event(body, "hit")
 		"bonk":
 			pulse_squash(-0.32)
 			_mom_yaw_v += 5.5 * (1.0 if randf() < 0.5 else -1.0)
 			_chirp_left = maxf(_chirp_left, 0.45)
+			if randf() < 0.60:
+				SpeechBubble.say_event(body, "hit")
 		"cheer":
 			pulse_squash(-0.18)
 			_chirp_left = maxf(_chirp_left, 0.55)
+			if randf() < 0.55:
+				SpeechBubble.say_event(body, "pass" if body.cheer_style % 2 == 0 else "cheer")
 
 
 func _burst_trick_sparkles() -> void:
@@ -1146,7 +1160,25 @@ func _update_dust(v: Vector3, delta: float) -> void:
 	var right := ahead.cross(up).normalized()
 	var size: float = body.size
 	var feet: Vector3 = body.get_global_transform_interpolated().origin - up * GROUND * size
-	var kind: String = Fx.kind_of(str(body.surface.get("look", "track_ice")))
+	var surf_look := str(body.surface.get("look", "track_ice"))
+	var kind: String = Fx.kind_of(surf_look)
+	# Dynamic surface override: moving water conveyor belts & themed stage decks throw water/sand/wood/aurora!
+	if body.course != null and body.course.has_method("get_node_or_null"):
+		var feats: Node = body.course.get_node_or_null("Features")
+		if feats != null and feats.has_method("water_belt_at"):
+			var piece_i: int = int(body.track_piece) if "track_piece" in body else 0
+			if not feats.water_belt_at(piece_i, body.track_s, body.track_lat).is_empty():
+				kind = "water"
+	if kind == "ice" and body.course != null and "data" in body.course and body.course.data != null:
+		var cid := str(body.course.data.id)
+		if cid == "beach":
+			kind = "water" if surf_look == "wet_chute" else "sand"
+		elif cid == "pirate_ship":
+			kind = "wood"
+		elif cid == "underwater":
+			kind = "under"
+		elif cid == "aurora_highway":
+			kind = "light"
 	var air := _air_for
 	_air_for = 0.0 if body.grounded else _air_for + delta
 	var boosting: bool = body.boosting > 0.0
