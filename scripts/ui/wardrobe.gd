@@ -20,7 +20,7 @@ signal cel_toggled(on: bool)
 const HEADS: Array[String] = ["hat", "goggles", "earmuffs"]
 const BODIES: Array[String] = ["scarf", "jumper", "cape"]
 
-var look := {"kind": "ours", "colour": 0, "head": "", "body": "", "clothes_colour": 0}
+var look := {"kind": "ours", "colour": 0, "head": "", "body": "", "head_style": 0, "body_style": 0}
 var stage: Stage
 var leave: UiButton
 var style_btn: UiButton
@@ -83,10 +83,11 @@ func _make_rows() -> void:
 	_rows = []
 	if _kinds.size() > 1:
 		_add_row("kind", "row_a", _kinds)
-	_add_row("colour", "row_b", [0, 1, 2, 3, 4])
+	_add_row("colour", "row_b", [0, 1, 2, 3, 4, 5])
 	_add_row("head", "rail_a", HEADS)
+	_add_row("head_style", "row_a", range(Looks.ACCESSORY_STYLES.size()))
 	_add_row("body", "rail_b", BODIES)
-	_add_row("clothes_colour", "row_a", range(Looks.CLOTHES_COLOURS.size()))
+	_add_row("body_style", "row_b", range(Looks.ACCESSORY_STYLES.size()))
 	first = _rows[0]["buttons"][0]["button"]
 	_mark(true)
 
@@ -122,22 +123,49 @@ func _paint(on: UiButton, part: String, value: Variant) -> void:
 	if part == "kind":
 		Kit.face(on, {"kind": value, "colour": look["colour"]}, Vector2(0.0, 5.0 * u), side * 0.60)
 	elif part == "colour":
-		Kit.fit(on, "coat_%d" % int(value), Rect2(-side * 0.6, -side * 0.6, side * 1.2, side * 1.2))
-	elif part == "clothes_colour":
-		var idx := clampi(int(value), 0, Looks.CLOTHES_COLOURS.size() - 1)
-		var col: Color = Looks.CLOTHES_COLOURS[idx]["swatch"]
+		var ci := int(value)
+		if ci == 5:
+			# New Purple penguin coat swatch!
+			var r := side * 0.36
+			on.draw_circle(Vector2.ZERO, r + 3.0 * u, Kit.DARK)
+			on.draw_circle(Vector2.ZERO, r, Color(0.38, 0.20, 0.56))
+			on.draw_circle(Vector2(-r * 0.25, -r * 0.25), r * 0.26, Color(0.84, 0.72, 1.0, 0.6))
+		else:
+			Kit.fit(on, "coat_%d" % ci, Rect2(-side * 0.6, -side * 0.6, side * 1.2, side * 1.2))
+	elif part == "head_style" or part == "body_style":
+		var idx := clampi(int(value), 0, Looks.ACCESSORY_STYLES.size() - 1)
+		var st: Dictionary = Looks.ACCESSORY_STYLES[idx]
+		var pat := int(st["pattern"])
+		var pcol: Color = st["primary"]
+		var acol: Color = st["accent"]
 		var r := side * 0.34
-		on.draw_circle(Vector2.ZERO, r + 3.0 * u, Kit.DARK)
-		on.draw_circle(Vector2.ZERO, r, col)
-		on.draw_circle(Vector2(-r * 0.28, -r * 0.28), r * 0.26, Color(1, 1, 1, 0.45))
+		on.draw_circle(Vector2.ZERO, r + 2.5 * u, Kit.DARK)
+		on.draw_circle(Vector2.ZERO, r, pcol)
+		if pat == 0:
+			# Classic half-gold / half-coral emblem
+			on.draw_circle(Vector2(r * 0.22, 0.0), r * 0.55, acol)
+		elif pat == 2:
+			# Horizontal stripes preview
+			for sy: float in [-0.45, 0.0, 0.45]:
+				on.draw_rect(Rect2(-r * 0.72, sy * r - r * 0.14, r * 1.44, r * 0.26), acol)
+		elif pat == 3:
+			# Nordic diamond preview
+			var d := r * 0.52
+			on.draw_colored_polygon(PackedVector2Array([Vector2(0, -d), Vector2(d, 0), Vector2(0, d), Vector2(-d, 0)]), acol)
+		elif pat == 4:
+			# Polka dots preview
+			for dp: Vector2 in [Vector2(-0.34, -0.28), Vector2(0.34, -0.24), Vector2(0.0, 0.34)]:
+				on.draw_circle(dp * r, r * 0.22, acol)
 	else:
 		Kit.fit(on, "wear_" + str(value), Rect2(-side * 0.5, -side * 0.5, side, side))
 
 
 func _tall(part: String, clothes: float) -> float:
-	if part == "clothes_colour":
-		return 52.0
-	return clothes if part in ["head", "body"] else 58.0
+	if part == "head_style" or part == "body_style":
+		return 42.0
+	if part in ["head", "body"]:
+		return clothes * 0.78
+	return 52.0
 
 
 func arrange() -> void:

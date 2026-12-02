@@ -43,7 +43,7 @@ func build() -> void:
 	code_sign.text_size = 32.0
 	add_child(code_sign)
 
-	for n in 8:
+	for n in 12:
 		var row := Row.new()
 		row.still()
 		add_child(row)
@@ -193,7 +193,7 @@ func arrange() -> void:
 		var left := area.size.x * 0.54
 		place(code_sign, x + 78, y + 6, left - 156, 54)
 		place(wardrobe, x + left - 74, y, 70, 62)
-		var tall := minf(58.0, (area.size.y - 74.0) / 4.0)
+		var tall := minf(48.0, (area.size.y - 74.0) / 6.0)
 		_put_rows(x, y + 74.0, left - 6.0, tall)
 		_put_choices(x + left + 8.0, y + 4.0, area.size.x - left - 8.0, host)
 		_put_go(x + left + 8.0 + (area.size.x - left - 8.0) * 0.5, area.end.y - 104.0)
@@ -201,9 +201,10 @@ func arrange() -> void:
 		var spare := clampf((area.size.y - 645.0) / 160.0, 0.0, 1.0)
 		place(code_sign, x + 78, y + 6, area.size.x - 156, 56)
 		place(wardrobe, area.end.x - 72, y, 72, 62)
-		var rows_y := y + 74.0 + spare * 10.0
-		_put_rows(x, rows_y, area.size.x, 50.0 + spare * 4.0)
-		_put_choices(x, rows_y + 4.0 * (50.0 + spare * 4.0) + 10.0 + spare * 12.0, area.size.x, host)
+		var rows_y := y + 70.0 + spare * 8.0
+		var row_h := 38.0 + spare * 3.0
+		_put_rows(x, rows_y, area.size.x, row_h)
+		_put_choices(x, rows_y + 6.0 * row_h + 8.0 + spare * 10.0, area.size.x, host)
 		_put_go(whole.x * 0.5, area.end.y - 104.0 - spare * 6.0)
 
 

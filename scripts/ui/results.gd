@@ -21,7 +21,7 @@ var _host := true
 
 
 func build() -> void:
-	for n in 8:
+	for n in 12:
 		var row := Row.new()
 		row.still()
 		add_child(row)

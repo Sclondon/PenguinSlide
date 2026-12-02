@@ -202,7 +202,23 @@ static func face(on: CanvasItem, look: Dictionary, middle: Vector2, wide: float,
 	var at := middle - Vector2(0.0, 6.2 * scale)
 	if rim.a > 0.0:
 		piece(on, "dot", middle + Vector2(0.0, 0.5 * scale), (wide + 9.0 * scale) / 20.3, rim)
-	piece(on, "head_%s_%d" % [kind, clampi(int(look.get("colour", 0)), 0, 4)], at, scale)
+	var ci := clampi(int(look.get("colour", 0)), 0, 5)
+	var tint := Color(0.86, 0.68, 1.0) if ci == 5 else Color.WHITE
+	piece(on, "head_%s_%d" % [kind, mini(ci, 4)], at, scale, tint)
+	if kind == "ours":
+		# Updated Gentoo icon overlay: crisp white crown headband reaching down toward the eyes!
+		var band_y := middle.y - 8.2 * scale
+		var band := PackedVector2Array([
+			Vector2(middle.x - 10.5 * scale, band_y + 3.8 * scale),
+			Vector2(middle.x - 6.8 * scale, band_y - 2.6 * scale),
+			Vector2(middle.x, band_y - 4.0 * scale),
+			Vector2(middle.x + 6.8 * scale, band_y - 2.6 * scale),
+			Vector2(middle.x + 10.5 * scale, band_y + 3.8 * scale),
+			Vector2(middle.x + 6.5 * scale, band_y + 1.2 * scale),
+			Vector2(middle.x, band_y - 0.5 * scale),
+			Vector2(middle.x - 6.5 * scale, band_y + 1.2 * scale),
+		])
+		on.draw_colored_polygon(band, Color(0.98, 0.98, 0.96))
 	if plain:
 		if Atlas.PIECES.has("on_%s_bare" % kind):
 			piece(on, "on_%s_bare" % kind, at, scale)

@@ -310,15 +310,16 @@ static func prepare(penguin_model: Node3D) -> void:
 
 
 ## Creates a stylized cel/smooth ShaderMaterial (shared shader program, no instance uniforms).
-static func make_cel_material(tex: Texture2D, is_clothes := false, clothes_col := 0) -> ShaderMaterial:
+static func make_cel_material(tex: Texture2D, is_clothes := false, style_idx := 0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = CEL
 	if tex != null:
 		m.set_shader_parameter(&"albedo_tex", tex)
-	var cc: Dictionary = Looks.CLOTHES_COLOURS[clampi(clothes_col, 0, Looks.CLOTHES_COLOURS.size() - 1)]
-	m.set_shader_parameter(&"hue_shift", float(cc["hue"]) if is_clothes else 0.0)
-	m.set_shader_parameter(&"sat_mult", float(cc["sat"]) if is_clothes else 1.0)
-	m.set_shader_parameter(&"val_mult", float(cc["val"]) if is_clothes else 1.0)
+	var st: Dictionary = Looks.ACCESSORY_STYLES[clampi(style_idx, 0, Looks.ACCESSORY_STYLES.size() - 1)]
+	m.set_shader_parameter(&"pattern_kind", int(st["pattern"]) if is_clothes else 0)
+	m.set_shader_parameter(&"primary_col", st["primary"] as Color)
+	m.set_shader_parameter(&"accent_col", st["accent"] as Color)
+	m.set_shader_parameter(&"fuzz_amount", 0.04 if is_clothes else 0.065)
 	m.set_shader_parameter(&"cel_mode", 1.0 if cel_shading else 0.0)
 	m.set_shader_parameter(&"shade", _stage_shade)
 	m.set_shader_parameter(&"rim_color", _stage_rim)
@@ -332,15 +333,15 @@ static func make_cel_material(tex: Texture2D, is_clothes := false, clothes_col :
 
 
 ## Creates a translucent-lens cel ShaderMaterial for the goggles so the penguin's eyes show through.
-static func _make_goggles_material(tex: Texture2D, clothes_col := 0) -> ShaderMaterial:
+static func _make_goggles_material(tex: Texture2D, style_idx := 0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = GOGGLES_CEL
 	if tex != null:
 		m.set_shader_parameter(&"albedo_tex", tex)
-	var cc: Dictionary = Looks.CLOTHES_COLOURS[clampi(clothes_col, 0, Looks.CLOTHES_COLOURS.size() - 1)]
-	m.set_shader_parameter(&"hue_shift", float(cc["hue"]))
-	m.set_shader_parameter(&"sat_mult", float(cc["sat"]))
-	m.set_shader_parameter(&"val_mult", float(cc["val"]))
+	var st: Dictionary = Looks.ACCESSORY_STYLES[clampi(style_idx, 0, Looks.ACCESSORY_STYLES.size() - 1)]
+	m.set_shader_parameter(&"pattern_kind", int(st["pattern"]))
+	m.set_shader_parameter(&"primary_col", st["primary"] as Color)
+	m.set_shader_parameter(&"accent_col", st["accent"] as Color)
 	m.set_shader_parameter(&"cel_mode", 1.0 if cel_shading else 0.0)
 	m.set_shader_parameter(&"shade", _stage_shade)
 	m.set_shader_parameter(&"rim_color", _stage_rim)
@@ -385,7 +386,7 @@ static func load_colours() -> void:
 		var orig: Material = mesh.mesh.surface_get_material(0)
 		if mesh.name == &"hat":
 			var ctex: Texture2D = (orig as BaseMaterial3D).albedo_texture if orig is BaseMaterial3D else null
-			for c in Looks.CLOTHES_COLOURS.size():
+			for c in Looks.ACCESSORY_STYLES.size():
 				var cm := make_cel_material(ctex, true, c)
 				_clothes_made[c] = cm
 				_flash_for(cm)
@@ -420,9 +421,9 @@ static func _flash_for(material: Material) -> ShaderMaterial:
 		if material is ShaderMaterial:
 			var sm := material as ShaderMaterial
 			made.set_shader_parameter(&"albedo_tex", sm.get_shader_parameter(&"albedo_tex"))
-			made.set_shader_parameter(&"hue_shift", sm.get_shader_parameter(&"hue_shift"))
-			made.set_shader_parameter(&"sat_mult", sm.get_shader_parameter(&"sat_mult"))
-			made.set_shader_parameter(&"val_mult", sm.get_shader_parameter(&"val_mult"))
+			made.set_shader_parameter(&"pattern_kind", sm.get_shader_parameter(&"pattern_kind"))
+			made.set_shader_parameter(&"primary_col", sm.get_shader_parameter(&"primary_col"))
+			made.set_shader_parameter(&"accent_col", sm.get_shader_parameter(&"accent_col"))
 			made.set_shader_parameter(&"highlight", sm.get_shader_parameter(&"highlight"))
 			made.set_shader_parameter(&"gloss", sm.get_shader_parameter(&"gloss"))
 			made.set_shader_parameter(&"rim_gain", sm.get_shader_parameter(&"rim_gain"))
@@ -499,9 +500,11 @@ static func dress_model(penguin_model: Node3D, id: String) -> void:
 	var look := Looks.read(id)
 	var skeleton := penguin_model.get_node("penguin_rig/Skeleton3D")
 	var kind := kind_of(penguin_model)
-	var cc := Looks.clothes_colour(id)
-	var clothes_mat: Material = _clothes_made.get(cc, _clothes)
-	var goggles_mat: Material = _goggles_made.get(cc, clothes_mat)
+	var hs := Looks.head_style(id)
+	var bs := Looks.body_style(id)
+	var head_mat: Material = _clothes_made.get(hs, _clothes)
+	var goggles_mat: Material = _goggles_made.get(hs, head_mat)
+	var body_acc_mat: Material = _clothes_made.get(bs, _clothes)
 	skeleton.get_node("skeleton").visible = false
 	if kind > 0:
 		_load_kind(kind)
@@ -511,8 +514,10 @@ static func dress_model(penguin_model: Node3D, id: String) -> void:
 			mesh.set_surface_override_material(0, body_mat)
 		elif mesh.name == &"goggles":
 			mesh.set_surface_override_material(0, goggles_mat)
+		elif mesh.name in [&"hat", &"earmuffs"]:
+			mesh.set_surface_override_material(0, head_mat)
 		else:
-			mesh.set_surface_override_material(0, clothes_mat)
+			mesh.set_surface_override_material(0, body_acc_mat)
 	if skeleton.has_node("crest"):
 		skeleton.get_node("crest").visible = look[1] == 0
 		skeleton.get_node("crest_tucked_hat").visible = Looks.HEADS[look[1]] == "hat"
@@ -695,6 +700,17 @@ func _update_juice(_v: Vector3, speed_3d: float, speed_h: float, standing: bool,
 		_juice.cheer_style = int(body.cheer_style)
 		_juice.cheer_t = 1.0 - clampf(body.cheer_left / maxf(0.01, body.cheer_time), 0.0, 1.0)
 		_idle_time = 0.0
+	elif not body.grounded and not body.grinding and not body.locked and _was_air > 0.12:
+		# Situational mid-air animations (still yields immediately whenever a trick spin starts!).
+		_idle_time = 0.0
+		if body.arc or body.boosting > 0.0 or _v.y > 7.5:
+			want_mode = "air_star"
+		elif body.safe_left > 0.0 or body.ground_clear > 10.0 or _v.y < -14.0:
+			want_mode = "air_panic"
+		elif not body.on_butt and speed_3d > 22.0:
+			want_mode = "air_focus"
+		else:
+			want_mode = "air_idle"
 	elif standing:
 		if rev_share > 0.0:
 			_idle_time = 0.0
@@ -1006,7 +1022,7 @@ func _update_dust(v: Vector3, delta: float) -> void:
 		return
 	if not boosting:
 		var style := "slide" if body.on_butt else "tuck"
-		var width := 0.24 if body.on_butt else 0.48
+		var width := 0.16 if body.on_butt else 0.58
 		fx.spray(body.racer_id, style, feet + back * 0.25 * size, back * 0.6 + up * 0.35, flat, speed / spray_full_speed, mine, kind,
 				right * width * size, up)
 	if body.braking > 0.1:

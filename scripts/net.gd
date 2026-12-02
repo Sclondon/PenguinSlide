@@ -41,7 +41,7 @@ var is_public := false
 var course := "bunny"
 ## A race is under way in the room.
 var racing := false
-var max_players := 8
+var max_players := 12
 var reconnecting := false
 
 var _pending: Array = []

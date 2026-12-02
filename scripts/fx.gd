@@ -131,11 +131,11 @@ const DUST_BASE := {
 }
 const DUSTS := {
 	# sprays (emitted in world space with low carry so the wake stays planted on the track)
-	# butt slide: crisp narrow frosty carving spray; belly slide ("tuck"): bold wide sparkling rooster-tail
-	"slide": {"count": 14, "life": 0.52, "push": [0.4, 1.25], "cone": 20.0, "spread": 0.55, "area": 0.16, "fall": 1.5, "flat": 0.6, "speck": 0.78, "carry": 0.08, "carry_drag": 5.0},
+	# butt slide: minimal narrow icy carving scuffs; belly slide ("tuck"): huge sparkling rooster-tail plume!
+	"slide": {"count": 6, "life": 0.32, "push": [0.25, 0.75], "cone": 14.0, "spread": 0.32, "area": 0.10, "fall": 1.8, "flat": 0.75, "speck": 0.55, "carry": 0.04, "carry_drag": 6.0},
 	"turn": {"count": 34, "life": 0.85, "push": [2.4, 5.0], "cone": 16.0, "spread": 0.9, "area": 0.2, "fall": 1.9, "carry": 0.1, "carry_drag": 4.5},
 	"brake": {"count": 34, "life": 0.75, "push": [1.8, 4.0], "cone": 30.0, "spread": 1.2, "area": 0.22, "fall": 1.7, "carry": 0.12, "carry_drag": 4.5},
-	"tuck": {"count": 42, "life": 0.92, "push": [0.95, 2.7], "cone": 28.0, "spread": 1.25, "area": 0.34, "fall": 0.8, "flat": 0.35, "speck": 1.18, "long": 1.55, "carry": 0.14, "carry_drag": 4.2},
+	"tuck": {"count": 56, "life": 1.05, "push": [1.4, 3.8], "cone": 34.0, "spread": 1.55, "area": 0.44, "fall": 0.65, "flat": 0.25, "speck": 1.42, "long": 2.0, "carry": 0.16, "carry_drag": 3.8},
 	"run": {"count": 18, "life": 0.7, "push": [0.5, 1.3], "cone": 30.0, "carry": 0.1, "carry_drag": 4.5},
 	"rev": {"count": 26, "life": 0.75, "push": [1.0, 2.6], "cone": 25.0, "carry": 0.0, "carry_drag": 4.0},
 	"boost": {"count": 42, "life": 0.85, "push": [0.8, 2.2], "cone": 24.0, "spread": 0.9, "area": 0.3, "fall": 0.4, "long": 1.5, "carry": 0.15, "carry_drag": 4.0},
@@ -189,11 +189,11 @@ const PUFF_BASE := {"step": 0.0, "rate": 0.0, "count": 0, "size": [0.24, 0.4], "
 ## trail slips back, as a share of SLIP.
 const EFFECTS := {
 	# on while something is happening (world-space Mario Kart style wakes left behind on the track)
-	# butt slide: tidy twin powder scuffs; belly slide ("tuck"): wide dramatic billowing snow/ice wake
-	"slide": {"dust": "slide", "puffs": {"step": 1.15, "rate": 3.5, "size": [0.11, 0.18], "push": [0.25, 0.7], "out": [0.25, 0.58], "rise": [0.08, 0.22], "area": 0.05, "life": [0.26, 0.38], "middle": 0.0, "carry": 0.06}},
+	# butt slide: sparse narrow icy scuff puffs; belly slide ("tuck"): huge wide billowing rooster-tail wake!
+	"slide": {"dust": "slide", "puffs": {"step": 1.85, "rate": 2.2, "size": [0.08, 0.14], "push": [0.15, 0.45], "out": [0.12, 0.30], "rise": [0.04, 0.12], "area": 0.04, "life": [0.18, 0.28], "middle": 0.0, "carry": 0.04}},
 	"turn": {"dust": "turn", "puffs": {"step": 0.65, "rate": 8.0, "size": [0.2, 0.34], "push": [1.2, 2.6], "out": [0.6, 1.4], "rise": [0.25, 0.65], "area": 0.1, "life": [0.42, 0.6], "carry": 0.08}},
 	"brake": {"dust": "brake", "puffs": {"step": 0.65, "rate": 16.0, "size": [0.22, 0.38], "push": [0.8, 1.8], "out": [1.0, 2.2], "rise": [0.2, 0.55], "area": 0.12, "life": [0.42, 0.6], "carry": 0.1}},
-	"tuck": {"dust": "tuck", "puffs": {"step": 0.52, "rate": 7.5, "size": [0.21, 0.35], "push": [0.6, 1.55], "out": [0.85, 1.85], "rise": [0.2, 0.55], "area": 0.12, "life": [0.46, 0.68], "middle": 0.22, "carry": 0.11}},
+	"tuck": {"dust": "tuck", "puffs": {"step": 0.34, "rate": 10.5, "size": [0.28, 0.48], "push": [0.9, 2.2], "out": [1.15, 2.45], "rise": [0.35, 0.85], "area": 0.18, "life": [0.55, 0.82], "middle": 0.38, "carry": 0.13}},
 	"rev": {"dust": "rev", "puffs": {"rate": 16.0, "size": [0.16, 0.28], "push": [0.8, 1.8], "out": [0.3, 0.7], "rise": [0.15, 0.4], "life": [0.35, 0.5], "carry": 0.0}},
 	"run": {"dust": "run"},
 	"boost": {"dust": "boost", "puffs": {"step": 0.5, "rate": 8.0, "size": [0.2, 0.34], "push": [0.6, 1.6], "out": [0.5, 1.2], "rise": [0.15, 0.45], "area": 0.1, "life": [0.45, 0.68], "middle": 0.25, "carry": 0.12}},

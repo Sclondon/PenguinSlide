@@ -29,7 +29,7 @@ const K_STATE := 83  # S
 const K_JSON := 74   # J
 const SEND_EVERY := 1.0 / 15.0
 ## A race is filled with computer racers up to this many.
-const FIELD := 6
+const FIELD := 12
 ## Bump when the packets, the courses or the rules of a race change, so a player on an old
 ## page is told to reload.
 const PROTOCOL := 8

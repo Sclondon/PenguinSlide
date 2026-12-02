@@ -4,7 +4,7 @@ extends RefCounted
 const Looks := preload("res://scripts/looks.gd")
 
 
-## A look id as {kind, colour, head, body, clothes_colour}.
+## A look id as {kind, colour, head, body, head_style, body_style}.
 static func look_of(id: String) -> Dictionary:
 	var look := Looks.read(id)
 	return {
@@ -12,13 +12,14 @@ static func look_of(id: String) -> Dictionary:
 		"colour": look[0],
 		"head": Looks.HEADS[look[1]],
 		"body": Looks.BODIES[look[2]],
-		"clothes_colour": Looks.clothes_colour(id),
+		"head_style": Looks.head_style(id),
+		"body_style": Looks.body_style(id),
 	}
 
 
 static func id_of(look: Dictionary) -> String:
 	return Looks.make(int(look["colour"]), maxi(0, Looks.HEADS.find(look["head"])), maxi(0, Looks.BODIES.find(look["body"])),
-			maxi(0, Looks.KINDS.find(look.get("kind", "ours"))), int(look.get("clothes_colour", 0)))
+			maxi(0, Looks.KINDS.find(look.get("kind", "ours"))), int(look.get("head_style", 0)), int(look.get("body_style", 0)))
 
 
 ## The minimap of a track or one of the old courses, as scripts/ui/minimap.gd takes it.

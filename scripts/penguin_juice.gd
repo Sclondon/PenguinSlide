@@ -256,6 +256,77 @@ func _process_modification_with_delta(delta: float) -> void:
 						tail_pitch += 0.45 * pose_w
 						tail_yaw += 0.65 * sin(air_u * TAU * 4.0) * pose_w
 
+			"air_star":
+				suppress_flap = true
+				# Looking up & spinning joyfully like a shooting star (big jumps / launches / boost air!).
+				var spin_ang := fposmod(t * 5.8, TAU)
+				extra_spin = spin_ang * w
+				body_pitch += 0.36 * w
+				neck_pitch += 0.34 * w
+				head_pitch += 0.46 * w
+				head_roll += 0.14 * sin(t * 6.0) * w
+				fl_up += (1.35 + 0.18 * sin(t * 10.0)) * w
+				fr_up += (1.35 + 0.18 * cos(t * 10.0)) * w
+				fl_fwd += -0.35 * w
+				fr_fwd += -0.35 * w
+				foot_l_pitch += (-0.42 + 0.18 * sin(t * 9.0)) * w
+				foot_r_pitch += (-0.42 - 0.18 * sin(t * 9.0)) * w
+				tail_pitch += 0.32 * w
+				extra_squash = 0.08 * sin(t * 8.0) * w
+
+			"air_panic":
+				suppress_flap = true
+				# Panicking & wiggling (bonked, seal-bounced, hit, or falling off stage!).
+				var flail := sin(t * 25.0)
+				var kick := sin(t * 21.0)
+				body_roll += 0.24 * sin(t * 14.0) * w
+				body_pitch += (-0.18 + 0.14 * cos(t * 16.0)) * w
+				neck_yaw += 0.32 * sin(t * 13.0) * w
+				head_yaw += 0.55 * sin(t * 15.0) * w
+				head_pitch += (0.20 + 0.18 * sin(t * 19.0)) * w
+				head_roll += 0.28 * cos(t * 17.0) * w
+				fl_up += (1.15 + 0.65 * flail) * w
+				fr_up += (1.15 - 0.65 * flail) * w
+				fl_fwd += (0.38 * cos(t * 25.0)) * w
+				fr_fwd += (-0.38 * cos(t * 25.0)) * w
+				foot_l_pitch += 0.68 * kick * w
+				foot_r_pitch += -0.68 * kick * w
+				tail_yaw += 0.72 * flail * w
+
+			"air_focus":
+				suppress_flap = true
+				# Focusing & spinning cleanly (fast belly-dive / high-speed ramp air!).
+				var drill := fposmod(t * 8.5, TAU)
+				body_roll += drill * w
+				body_pitch += -0.10 * w
+				neck_pitch += 0.14 * w
+				head_pitch += 0.16 * w
+				fl_up += -0.35 * w
+				fr_up += -0.35 * w
+				fl_fwd += -0.62 * w
+				fr_fwd += -0.62 * w
+				foot_l_pitch += -0.55 * w
+				foot_r_pitch += -0.55 * w
+				extra_squash = 0.14 * w
+
+			"air_idle":
+				suppress_flap = true
+				# Casual bean-bag toss idle (loose, relaxed floppy float for normal hops!).
+				var sway := sin(t * 4.2)
+				var bob := cos(t * 3.1)
+				body_pitch += (0.14 * sway) * w
+				body_roll += (0.18 * bob) * w
+				neck_pitch += (0.12 * cos(t * 4.2)) * w
+				head_pitch += (0.18 * sway) * w
+				head_roll += (-0.22 * bob) * w
+				fl_up += (0.55 + 0.32 * sin(t * 4.6)) * w
+				fr_up += (0.55 + 0.32 * cos(t * 4.6)) * w
+				fl_fwd += 0.18 * bob * w
+				fr_fwd += -0.18 * bob * w
+				foot_l_pitch += (0.28 * sin(t * 5.2)) * w
+				foot_r_pitch += (-0.28 * sin(t * 5.2 + 0.9)) * w
+				tail_pitch += 0.22 * sway * w
+
 	# Apply top-down in local bone space so child bones (and cloth) inherit every motion cleanly.
 	_turn_euler(skel, _ids.get("body", -1), body_pitch, body_yaw, body_roll)
 	_turn_euler(skel, _ids.get("neck", -1), neck_pitch, neck_yaw, neck_roll)
