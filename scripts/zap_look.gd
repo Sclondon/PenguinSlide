@@ -6,10 +6,15 @@ extends RefCounted
 ##
 ## penguin_look.gd puts the materials on and takes them off, as it does for ice and the flash:
 ##
-##   mesh.material_override = ZapLook.material_for(mesh)     # while playing()
+##   mesh.material_override = zap.material_for(mesh)     # while playing()
 ##
 ## With no zap those look just like the normal ones, so nothing shows as they change over.
 ## stop() ends it at once, whatever the meshes are wearing.
+##
+## Each racer has its own few materials, all of the one program, so how far into the X-ray it
+## is goes in a plain material uniform. Not instance uniforms: those share one buffer, which a
+## browser can keep small (16 KB on many phones), and the track's bubbles and puffs use it too.
+## A mesh that got no room there would never show the X-ray, with nothing to say why.
 
 const SHADER := preload("res://shaders/zap.gdshader")
 ## How long the X-ray's part lasts (seconds). The flash while it's protected must wait for
@@ -29,10 +34,11 @@ const REACH := {"first": 0.970, "emperor": 1.133, "magellanic": 0.859, "macaroni
 const GROUND := 0.7
 
 static var reduce_flashes := false
-## One material for each normal one, all of one program, and the one edge for all of them.
-static var _made := {}
-static var _edge: ShaderMaterial
-static var _bone: ShaderMaterial
+
+## This racer's own: one for each normal material, the edge drawn after each, and the bones.
+var _made := {}
+var _edge: ShaderMaterial
+var _bone: ShaderMaterial
 
 var _bones: MeshInstance3D
 var _meshes: Array[MeshInstance3D] = []
@@ -47,7 +53,9 @@ var amount := 0.0
 func setup(skeleton: MeshInstance3D, meshes: Array[MeshInstance3D]) -> void:
 	_bones = skeleton
 	_meshes = meshes
-	_bones.material_override = bone_material()
+	_edge = _new(2)
+	_bone = _new(3)
+	_bones.material_override = _bone
 	_bones.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for mesh in _meshes:
 		material_for(mesh)
@@ -115,7 +123,7 @@ static func puff(t: float, up: Vector3) -> Vector3:
 
 
 ## What a mesh wears while it's zapped: what it normally wears, and the X-ray.
-static func material_for(mesh: MeshInstance3D) -> ShaderMaterial:
+func material_for(mesh: MeshInstance3D) -> ShaderMaterial:
 	var own: BaseMaterial3D = mesh.get_surface_override_material(0)
 	if own == null:
 		own = mesh.mesh.surface_get_material(0)
@@ -127,28 +135,21 @@ static func material_for(mesh: MeshInstance3D) -> ShaderMaterial:
 		made.set_shader_parameter("roughness_amount", own.roughness)
 		made.set_shader_parameter("specular_amount", own.metallic_specular)
 		made.set_shader_parameter("two_sided", own.cull_mode == BaseMaterial3D.CULL_DISABLED)
-		if _edge == null:
-			_edge = _new(2)
+		made.set_shader_parameter("zap", amount)
 		made.next_pass = _edge
 		_made[key] = made
 	return _made[key]
 
 
-static func bone_material() -> ShaderMaterial:
-	if _bone == null:
-		_bone = _new(3)
-	return _bone
-
-
 ## For the loading screen: a dressed penguin, half X-ray and half not, with its bones and
 ## crackles, so that nothing is compiled in a race.
 static func warm(skeleton: MeshInstance3D, meshes: Array[MeshInstance3D]) -> void:
-	skeleton.visible = true
-	skeleton.material_override = bone_material()
+	var look = new()
+	look.setup(skeleton, meshes)
 	for mesh in meshes:
-		mesh.material_override = material_for(mesh)
-		mesh.set_instance_shader_parameter(&"zap", 0.5)
-		mesh.set_instance_shader_parameter(&"crackle", 1.0)
+		mesh.material_override = look.material_for(mesh)
+	look._show(0.5, 1.0, 0.0)
+	skeleton.visible = true
 
 
 static func _new(part: int) -> ShaderMaterial:
@@ -170,9 +171,7 @@ func _show(zap: float, crackle: float, clock: float) -> void:
 	if _bones == null:
 		return
 	_bones.visible = zap > 0.0
-	for mesh in _meshes:
-		if not mesh.visible or not mesh.material_override is ShaderMaterial or mesh.material_override.shader != SHADER:
-			continue
-		mesh.set_instance_shader_parameter(&"zap", zap)
-		mesh.set_instance_shader_parameter(&"crackle", crackle)
-		mesh.set_instance_shader_parameter(&"zap_clock", clock)
+	for made: ShaderMaterial in _made.values() + [_edge, _bone]:
+		made.set_shader_parameter("zap", zap)
+		made.set_shader_parameter("crackle", crackle)
+		made.set_shader_parameter("zap_clock", clock)

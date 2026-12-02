@@ -560,7 +560,8 @@ func _move_zap() -> void:
 	elif not _zap_begun and body.zapped_ago < ZapLook.TIME:
 		_zap_begun = true
 		_flash_wait = ZapLook.TIME - body.zapped_ago
-		if _peaks.size() < 2:
+		# (one steady X-ray is one flash: with two in the last second it's still no more than 3)
+		if _peaks.size() < 3:
 			zap.start(body.zap_time, not _peaks.is_empty())
 			# the last of them is over this long from now
 			_since_peak = minf(0.0, body.zapped_ago - ZapLook.FLASHES[-1].y)
@@ -833,7 +834,7 @@ func _wear() -> void:
 				"ice_flash":
 					mesh.material_override = _flash_for(ice_for(mesh, kind_of(model)))
 				"zap":
-					mesh.material_override = ZapLook.material_for(mesh)
+					mesh.material_override = zap.material_for(mesh)
 				"flash":
 					mesh.material_override = flash_material(mesh)
 				_:

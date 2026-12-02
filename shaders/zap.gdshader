@@ -37,11 +37,12 @@ uniform float clothes_back = 0.25;
 uniform float edge_back = 0.40;
 uniform float crackle_size = 5.2;
 
-// Each racer's own: the share of its pixels that are X-ray, how strong its crackles are, and
-// the time since the sting.
-instance uniform float zap : hint_range(0.0, 1.0) = 0.0;
-instance uniform float crackle : hint_range(0.0, 1.0) = 0.0;
-instance uniform float zap_clock = 0.0;
+// Each racer's own (it has its own materials): the share of its pixels that are X-ray, how
+// strong its crackles are, and the time since the sting. Not instance uniforms: a browser's
+// buffer for those can be full (zap_look.gd).
+uniform float zap : hint_range(0.0, 1.0) = 0.0;
+uniform float crackle : hint_range(0.0, 1.0) = 0.0;
+uniform float zap_clock = 0.0;
 
 varying vec3 at;
 // Where "just behind the skeleton" is: an upright plane through the penguin, facing the camera.
