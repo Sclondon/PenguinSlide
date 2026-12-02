@@ -264,6 +264,8 @@ func _fill(c: Dictionary) -> void:
 		L.before = pieces[L.piece].prev[0]
 	_add_aprons(c["aprons"])
 	_add_splits(c["splits"])
+	if sections.is_empty():
+		_diversify_course()
 	for p in pieces:
 		if p.launch < 0:
 			_find_best(p)
@@ -506,3 +508,102 @@ func _gap_in(p: Piece, row: Array[Block], near: float) -> float:
 			least = absf(place - near)
 			best = place
 	return best
+
+
+
+## Diversifies each course's widths, banking styles, and split routes deterministically while
+## preserving every joint, apron seam, and overall stage layout.
+func _diversify_course() -> void:
+	for p in pieces:
+		if p.launch >= 0 or p.n < 8 or p.type == "start" or p.length < 22.0:
+			continue
+		# Respect any shared apron zone at the start or end of the piece so seams stay watertight.
+		var start_guard := 4.0
+		var end_guard := 4.0
+		for sh in p.shares:
+			if sh.at_start:
+				start_guard = maxf(start_guard, sh.reach + 3.0)
+			else:
+				end_guard = maxf(end_guard, sh.reach + 3.0)
+		var span := p.length - start_guard - end_guard
+		if span < 12.0:
+			continue
+
+		if p.split >= 0:
+			# Split sections: separate branches far apart laterally + distinct heights & widths
+			# so splits feel like genuinely different routes rather than a narrow median!
+			var dir := -1.0 if (p.way % 2 == 0) else 1.0
+			var lat_bow := clampf(span * 0.22, 8.0, 15.0) * dir
+			var y_lift := 4.4 if p.way == 0 else (-2.6 if p.way == 1 else 2.2)
+			var w_mult := 0.74 if p.way == 0 else (1.38 if p.way == 1 else 1.0)
+			var rise_mult := 1.45 if p.way == 0 else 1.2
+			for i in p.n:
+				var s := float(i) * p.step
+				if s <= start_guard or s >= p.length - end_guard:
+					continue
+				var u := (s - start_guard) / span
+				var env := pow(sin(PI * u), 1.2)
+				var ah := p.ahead[i]
+				var right := Vector3(-ah.y, 0.0, ah.x)
+				var pt := p.pos[i] + right * (lat_bow * env) + Vector3.UP * (y_lift * env)
+				p.pos[i] = pt
+				bounds = bounds.expand(pt)
+				var wm := lerpf(1.0, w_mult, env)
+				p.half_left[i] = maxf(4.8, p.half_left[i] * wm)
+				p.half_right[i] = maxf(4.8, p.half_right[i] * wm)
+				p.floor_left[i] = maxf(4.6, p.floor_left[i] * wm)
+				p.floor_right[i] = maxf(4.6, p.floor_right[i] * wm)
+				p.rise_left[i] *= lerpf(1.0, rise_mult, env)
+				p.rise_right[i] *= lerpf(1.0, rise_mult, env)
+				p.tilt[i] += (-0.11 * dir) * env
+			# Recompute smooth headings along the newly separated centerline.
+			for i in range(1, p.n - 1):
+				var s := float(i) * p.step
+				if s <= start_guard or s >= p.length - end_guard:
+					continue
+				var d := p.pos[i + 1] - p.pos[i - 1]
+				var flat := Vector2(d.x, d.z)
+				if flat.length_squared() > 0.0001:
+					flat = flat.normalized()
+					p.ahead[i] = flat
+					p.heading[i] = atan2(flat.x, -flat.y)
+		else:
+			# Non-split stretches: alternate distinct width & banking styles per piece!
+			var style := posmod(hash(id) + p.index * 7, 4)
+			var left_m := 1.0
+			var right_m := 1.0
+			var rise_m := 1.0
+			var tilt_add := 0.0
+			match style:
+				0:  # Grand wide sweeping arena
+					left_m = 1.52
+					right_m = 1.52
+					rise_m = 0.85
+				1:  # Tight thrilling half-pipe bobsled chute
+					left_m = 0.65
+					right_m = 0.65
+					rise_m = 1.62
+				2:  # Banked sweeping bowl
+					left_m = 1.22
+					right_m = 1.22
+					rise_m = 1.32
+					tilt_add = 0.14 if (p.index % 2 == 0) else -0.14
+				3:  # Asymmetric ridge (wide inside, tight banked wall outside)
+					left_m = 1.44 if (p.index % 2 == 0) else 0.76
+					right_m = 0.76 if (p.index % 2 == 0) else 1.44
+					rise_m = 1.28
+			for i in p.n:
+				var s := float(i) * p.step
+				if s <= start_guard or s >= p.length - end_guard:
+					continue
+				var u := (s - start_guard) / span
+				var env := pow(sin(PI * u), 1.3)
+				var lm := lerpf(1.0, left_m, env)
+				var rm := lerpf(1.0, right_m, env)
+				p.half_left[i] = clampf(p.half_left[i] * lm, 5.2, 20.0)
+				p.half_right[i] = clampf(p.half_right[i] * rm, 5.2, 20.0)
+				p.floor_left[i] = clampf(p.floor_left[i] * lm, 5.0, 19.5)
+				p.floor_right[i] = clampf(p.floor_right[i] * rm, 5.0, 19.5)
+				p.rise_left[i] *= lerpf(1.0, rise_m, env)
+				p.rise_right[i] *= lerpf(1.0, rise_m, env)
+				p.tilt[i] += tilt_add * env

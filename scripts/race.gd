@@ -24,6 +24,7 @@ const RaceItems := preload("res://scripts/race_items.gd")
 const Fx := preload("res://scripts/fx.gd")
 const TrackMap := preload("res://scripts/track/track_map.gd")
 const Ghost := preload("res://scripts/ghost.gd")
+const Seagull := preload("res://scripts/seagull.gd")
 const Launch := preload("res://scripts/track/launch.gd")
 const OldMap := preload("res://scripts/old_map.gd")
 const RacerGround := preload("res://scripts/racer_ground.gd")
@@ -97,6 +98,8 @@ var fx: Node3D
 var items: Node3D
 ## Time Trial ghost recorder & translucent playback penguin (null in normal races).
 var ghost: Node3D
+## Wind Waker-style cartoon seagull (starting lights, final lap sign, off-stage rescue).
+var seagull: Node3D
 var controls: Node
 var racers: Array = []
 var phase: int = Phase.GRID
@@ -253,6 +256,14 @@ func start_countdown(seconds := 3.0) -> void:
 	phase = Phase.COUNTDOWN
 	countdown = seconds
 	_count_shown = 99
+	if my_id >= 0:
+		if seagull == null:
+			seagull = Seagull.new()
+			add_child(seagull)
+		var m := mine()
+		if not m.is_empty():
+			var mn: RigidBody3D = m["node"]
+			seagull.show_countdown(mn.global_position, mn.face_dir)
 
 
 func start_ghost(course_id: String) -> void:
@@ -269,10 +280,14 @@ func _process(delta: float) -> void:
 		var n := int(ceil(countdown))
 		if n != _count_shown and n > 0 and n <= 3:
 			_count_shown = n
+			if seagull != null:
+				seagull.set_light(n)
 			event.emit("count", {"n": n})
 		if countdown <= 0.0:
 			phase = Phase.RACING
 			clock = -countdown
+			if seagull != null:
+				seagull.set_light(-1)
 			for r: Dictionary in racers:
 				if is_local(r):
 					(r["node"] as RigidBody3D).launch()
@@ -411,6 +426,8 @@ func _track_racers(delta: float) -> void:
 		node.slipstream = _slipstream(r)
 		if int(r["id"]) == my_id and did & (TrackMap.GATE if course != null else TrackMap.LAP) and at.lap + (1 if course != null else 0) > 1:
 			event.emit("checkpoint", {"index": at.gate if course != null else at.lap, "time": clock})
+			if course == null and at.lap == map.laps and seagull != null:
+				seagull.show_sign(node, "FINAL LAP!")
 		if did & TrackMap.FINISH:
 			var past: float = at.s - course.finish_s if course != null else clampf(at.s, 0.0, 1.0)
 			_finish(r, maxf(0.0, clock - past / maxf(node.get_speed(), 1.0)))
@@ -427,7 +444,10 @@ func _track_racers(delta: float) -> void:
 				r["lost"] = 0.0
 				r["stuck"] = stuck_after + 1.0
 		if float(r["off"]) > off_after or float(r["stuck"]) > stuck_after:
-			respawn(r)
+			if int(r["id"]) == my_id and seagull != null and seagull.is_rescuing():
+				pass
+			else:
+				respawn(r)
 		# computer racers ease off out in front of the players and dig in behind them
 		if bool(r["bot"]) and node.brain != null and best_human > -INF:
 			var lead: float = (float(r["progress"]) - best_human) * map.data.lap_time
@@ -483,7 +503,7 @@ func _touch_pads(r: Dictionary, delta: float) -> void:
 			r["pad"] = 1.5
 
 
-## Checks grind rails, 360-degree loop tunnels, and boosted jump ramps on the new tracks.
+## Checks grind rails, 360-degree loop tunnels, arcade jump ramps, boost rings, and moving water belts.
 func _touch_features(r: Dictionary, delta: float) -> void:
 	if track == null or track.features == null:
 		return
@@ -498,9 +518,20 @@ func _touch_features(r: Dictionary, delta: float) -> void:
 			node.start_grind(features, found_rail["rail"], float(found_rail["s"]))
 			return
 	if not node.grinding and not node.arc and not node.riding:
-		var bjump: Dictionary = features.find_boost_jump(at.piece, node.global_position)
+		var bjump: Dictionary = features.find_boost_jump(at.piece, at.s, at.lat, node.global_position)
 		if not bjump.is_empty():
 			node.boost_jump(bjump["forward"], bjump["up"], float(bjump["launch"]), float(bjump["kick"]), float(bjump["boost"]))
+		var ring: Dictionary = features.find_boost_ring(at.piece, node.global_position)
+		if not ring.is_empty():
+			var rkey := "ring_%d" % int(ring["id"])
+			if float(r.get(rkey, 0.0)) <= clock:
+				r[rkey] = clock + 1.1
+				node.boost_ring(ring["forward"], float(ring["kick"]), float(ring["boost"]))
+				if fx != null:
+					fx.bonk(ring["pos"], ring["forward"], node.velocity(), 0.75, int(r["id"]) == my_id)
+		var belt: Dictionary = features.water_belt_at(at.piece, at.s, at.lat)
+		if not belt.is_empty():
+			node.push_current(node.track_forward, float(belt["accel"]), delta)
 
 
 ## The old courses' snowmen and boost pads.
@@ -554,12 +585,22 @@ func respawn(r: Dictionary) -> void:
 	var node: RigidBody3D = r["node"]
 	map.safe_place(r["at"], clock - float(r["put_back"]) < AGAIN_WITHIN, _place)
 	r["put_back"] = clock
+	r["off"] = 0.0
+	r["stuck"] = 0.0
+	if int(r["id"]) == my_id and seagull != null and not seagull.is_rescuing():
+		var dest := _place.transform
+		var spd := _place.speed
+		var st := _place.standing
+		seagull.rescue(node, dest, spd, st, func() -> void:
+			_note(r)
+			r["off"] = 0.0
+			r["stuck"] = 0.0)
+		event.emit("respawn", {})
+		return
 	node.place(_place.transform, _place.speed)
 	if _place.standing:
 		node.stand()
 	_note(r)
-	r["off"] = 0.0
-	r["stuck"] = 0.0
 	if int(r["id"]) == my_id:
 		event.emit("respawn", {})
 

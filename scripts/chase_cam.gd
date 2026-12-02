@@ -110,6 +110,26 @@ func intro_active() -> bool:
 	return _intro_dur > 0.0 and _intro_time < _intro_dur
 
 
+## Smooth Catmull-Rom cubic spline evaluation across control points (zero corner snapping).
+static func _catmull(pts: Array[Vector3], u: float) -> Vector3:
+	var n := pts.size()
+	if n == 0:
+		return Vector3.ZERO
+	if n == 1:
+		return pts[0]
+	var segs := n - 1
+	var f := clampf(u, 0.0, 1.0) * float(segs)
+	var i := mini(int(f), segs - 1)
+	var t := f - float(i)
+	var p0 := pts[maxi(0, i - 1)]
+	var p1 := pts[i]
+	var p2 := pts[mini(n - 1, i + 1)]
+	var p3 := pts[mini(n - 1, i + 2)]
+	var t2 := t * t
+	var t3 := t2 * t
+	return 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+
+
 func follow(node: Node3D, circle := false) -> void:
 	target = node
 	orbit = circle
@@ -120,17 +140,15 @@ func _process(delta: float) -> void:
 	if _intro_dur > 0.0 and _intro_pts.size() >= 2 and not demo:
 		_intro_time += delta
 		var u := clampf(_intro_time / _intro_dur, 0.0, 1.0)
+		# Smooth cinematic S-curve with gentle ease-out descent onto the starting line.
 		var eased_u := smoothstep(0.0, 1.0, u)
-		var segs := _intro_pts.size() - 1
-		var f := eased_u * float(segs)
-		var i := mini(int(f), segs - 1)
-		var lt := f - float(i)
-		var p_pos := _intro_pts[i].lerp(_intro_pts[i + 1], lt)
-		var p_look := _intro_look[i].lerp(_intro_look[i + 1], lt)
+		eased_u = lerpf(eased_u, 1.0 - pow(1.0 - u, 2.4), 0.35)
+		var p_pos := _catmull(_intro_pts, eased_u)
+		var p_look := _catmull(_intro_look, eased_u)
 		global_position = p_pos
 		if p_pos.distance_squared_to(p_look) > 0.01:
 			look_at(p_look, Vector3.UP)
-		fov = lerpf(base_fov + 8.0, base_fov, eased_u)
+		fov = lerpf(base_fov + 6.0, base_fov, smoothstep(0.0, 1.0, u))
 		if u >= 1.0:
 			skip_intro()
 			_fresh = true

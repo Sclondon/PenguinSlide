@@ -561,15 +561,15 @@ func _play_intro(me: int) -> void:
 	var gfwd: Vector3 = node.face_dir
 	if track != null:
 		var shots: Dictionary = track.intro_shots(gpos, gfwd)
-		cam.start_intro(shots["points"], shots["looks"], 3.2)
+		cam.start_intro(shots["points"], shots["looks"], 4.6)
 		_intro_waiting = true
 	elif course != null:
 		var f := gfwd.normalized() if gfwd.length_squared() > 0.01 else Vector3.FORWARD
 		var r := f.cross(Vector3.UP).normalized()
 		var down: Vector3 = course.surface_point(minf(course.start_s + 55.0, course.finish_s), 0.0, 2.0)
-		var pts: Array[Vector3] = [down + Vector3(0.0, 14.0, 0.0) + r * 12.0, gpos + f * 14.0 - r * 10.0 + Vector3.UP * 8.0, gpos - f * 4.4 + Vector3.UP * 2.1]
-		var lks: Array[Vector3] = [down, gpos + Vector3.UP * 0.8, gpos + f * 7.0 + Vector3.UP * 0.8]
-		cam.start_intro(pts, lks, 3.0)
+		var pts: Array[Vector3] = [down + Vector3(0.0, 22.0, 0.0) + r * 24.0, gpos + f * 20.0 - r * 16.0 + Vector3.UP * 14.0, gpos + f * 4.0 - r * 6.0 + Vector3.UP * 7.5, gpos - f * 4.5 + Vector3.UP * 2.15]
+		var lks: Array[Vector3] = [down, gpos + f * 14.0 + Vector3.UP * 2.0, gpos + f * 2.0 + Vector3.UP * 1.4, gpos + f * 7.5 + Vector3.UP * 0.85]
+		cam.start_intro(pts, lks, 4.4)
 		_intro_waiting = true
 	else:
 		race.start_countdown(3.5)

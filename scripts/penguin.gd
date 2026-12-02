@@ -963,20 +963,56 @@ func update_tunnel(features: Node3D, tunnel: Dictionary, s: float, delta: float)
 		_last_v = linear_velocity
 
 
-## Big boosted jump ramp launch (for chaining air tricks!).
+## Big arcade jump ramp launch (high sweeping air for chaining tricks!).
 func boost_jump(fwd: Vector3, up: Vector3, launch_v: float, kick_v: float, boost_secs: float) -> void:
 	if _boost_jump_cool > 0.0 or locked or arc or riding or grinding:
 		return
-	_boost_jump_cool = 0.55
-	var spd := maxf(linear_velocity.length() + kick_v, 30.0)
-	linear_velocity = fwd.normalized() * minf(spd, boost_max_speed) + up.normalized() * launch_v
+	_boost_jump_cool = 0.65
+	var f := fwd.normalized()
+	var u := up.normalized()
+	var spd := maxf(linear_velocity.length() + kick_v, 34.0)
+	# Lift slightly off the ramp deck so floor adhesion never eats the takeoff impulse!
+	global_position += u * 0.45
+	linear_velocity = f * minf(spd, boost_max_speed + 6.0) + u * launch_v
 	_prev_intended_h = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
 	_last_v = linear_velocity
 	grounded = false
+	on_foot = false
 	_jumped = true
-	_jump_lock = 0.24
+	_jump_lock = 0.36
 	start_boost(boost_secs)
 	did.emit("launched")
+	cheer()
+
+
+## Floating boost ring turbo surge (works in mid-air or on the ground!).
+func boost_ring(fwd: Vector3, kick_v: float, boost_secs: float) -> void:
+	if locked or arc or riding:
+		return
+	var f := fwd.normalized() if fwd.length_squared() > 0.01 else face_dir
+	var cur := linear_velocity
+	var horiz := cur.slide(Vector3.UP)
+	var spd := clampf(horiz.length() + kick_v, 32.0, boost_max_speed + 8.0)
+	linear_velocity = f * spd + Vector3.UP * maxf(cur.y, 2.5 if not grounded else 0.0)
+	_prev_intended_h = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	_last_v = linear_velocity
+	start_boost(boost_secs)
+	did.emit("boost")
+	cheer()
+
+
+## Moving water current / conveyor belt push along the track.
+func push_current(fwd: Vector3, accel: float, delta: float) -> void:
+	if locked or arc or riding or grinding or not grounded:
+		return
+	var f := fwd.normalized()
+	linear_velocity += f * accel * delta
+	var h := linear_velocity.slide(ground_normal)
+	var cap := boost_max_speed + 4.0
+	if h.length() > cap:
+		linear_velocity = h.normalized() * cap + ground_normal * linear_velocity.dot(ground_normal)
+	_prev_intended_h = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	surge = move_toward(surge, 0.85, delta * 4.0)
 
 
 ## Bonked sideways out of the way by a much faster racer passing close by.

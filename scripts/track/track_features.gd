@@ -6,6 +6,7 @@ extends Node3D
 ## - Boosted jumps (glowing chevron launch ramps that give big air + speed burst for tricks)
 
 const Items := preload("res://scripts/items.gd")
+const CurrentBeltShader := preload("res://shaders/current_belt.gdshader")
 const LAYER_WORLD := 1
 
 ## [{piece, from_s, to_s, lat, lift, points: PackedVector3Array, tangents: PackedVector3Array, ups: PackedVector3Array, length}]
@@ -14,12 +15,23 @@ var rails: Array[Dictionary] = []
 var tunnels: Array[Dictionary] = []
 ## [{piece, from_s, to_s, lat, lift, half_width}]
 var shortcuts: Array[Dictionary] = []
-## [{piece, s, lat, pos, forward, up, radius, boost, launch}]
+## [{piece, s, lat, pos, forward, up, half_w, half_l, boost, launch, kick}]
 var boost_jumps: Array[Dictionary] = []
+## [{id, piece, s, lat, pos, forward, radius, boost, kick}]
+var boost_rings: Array[Dictionary] = []
+## [{piece, from_s, to_s, lat, half_w, accel}]
+var water_belts: Array[Dictionary] = []
 ## Bonus item bubble dicts (same schema as track_objects.gd) to append to track.bubbles.
 var extra_bubbles: Array = []
 
 var _map: RefCounted
+var _ring_nodes: Array[Node3D] = []
+
+
+func _process(delta: float) -> void:
+	for rn: Node3D in _ring_nodes:
+		if is_instance_valid(rn):
+			rn.rotate_object_local(Vector3.FORWARD, delta * 1.6)
 
 
 func build(map: RefCounted, next_bubble_id: int) -> void:
@@ -69,15 +81,15 @@ func build(map: RefCounted, next_bubble_id: int) -> void:
 			continue
 		var side := 1.0 if (shortcut_count % 2 == 0) else -1.0
 		var lat := side * minf(min_w * 0.52, 5.2)
-		var from_s: float = float(p.length) * 0.14
-		var to_s: float = float(p.length) * 0.84
-		var lift := 3.3
-		var half_w := 1.55
+		var from_s: float = float(p.length) * 0.08
+		var to_s: float = float(p.length) * 0.90
+		var lift := 3.6
+		var half_w := 1.65
 		shortcuts.append({"piece": p.index, "from_s": from_s, "to_s": to_s, "lat": lat, "lift": lift, "half_width": half_w})
 		used_pieces[p.index] = "shortcut"
 		_build_shortcut_mesh(p, from_s, to_s, lat, lift, half_w)
-		# Tempting line of 2 bonus item bubbles right down the skinny elevated bridge!
-		for frac: float in [0.42, 0.68]:
+		# Tempting line of 3 bonus item bubbles right down the long skinny elevated bridge!
+		for frac: float in [0.28, 0.54, 0.76]:
 			var bs := lerpf(from_s, to_s, frac)
 			var bpos: Vector3 = _map.surface_point(p.index, bs, lat, lift + 1.15)
 			extra_bubbles.append(_make_bubble(data.id, next_bubble_id + extra_bubbles.size(), p.index, bs, lat, bpos, true))
@@ -87,8 +99,8 @@ func build(map: RefCounted, next_bubble_id: int) -> void:
 		var h2: Vector2 = _map._heading(p, to_s - 2.0)
 		var end_fwd := Vector3(h2.x, 0.0, h2.y).slide(end_up).normalized()
 		boost_jumps.append({"piece": p.index, "s": to_s - 2.0, "lat": lat, "pos": end_pos, "forward": end_fwd,
-				"up": end_up, "radius": 2.1, "boost": 1.0, "launch": 9.5, "kick": 8.0})
-		_build_boost_jump_mesh(end_pos, end_fwd, end_up, half_w * 1.8)
+				"up": end_up, "half_w": half_w * 1.15, "half_l": 4.2, "boost": 1.25, "launch": 15.5, "kick": 11.0})
+		_build_boost_jump_mesh(end_pos, end_fwd, end_up, half_w * 1.9, 6.8, 1.55)
 		shortcut_count += 1
 
 	# 3. Grind rails (2-3 per stage along exciting straightaways and turns).
@@ -111,30 +123,81 @@ func build(map: RefCounted, next_bubble_id: int) -> void:
 		used_pieces[p.index] = "rail"
 		rail_count += 1
 
-	# 4. Boosted jumps (2-4 scattered on remaining pieces or opposite side of rail pieces).
+	# 4. Big sweeping arcade ski-jump ramps + floating aerial Boost Rings right in their flight arc!
 	var jump_count := 0
 	for p in candidates:
-		if jump_count >= 4:
+		if jump_count >= 5:
 			break
 		if used_pieces.get(p.index, "") == "tunnel" or not p.roofs.is_empty():
 			continue
 		var min_w := _min_half_width(p)
-		if min_w < 6.5:
+		if min_w < 6.0:
 			continue
-		var js: float = float(p.length) * 0.5
+		var js: float = float(p.length) * 0.46
 		var jlat := 0.0
 		if used_pieces.get(p.index, "") == "rail":
-			jlat = -float(rails.back()["lat"]) * 0.7
+			jlat = -float(rails.back()["lat"]) * 0.65
 		elif used_pieces.get(p.index, "") == "shortcut":
-			jlat = -float(shortcuts.back()["lat"]) * 0.6
+			jlat = -float(shortcuts.back()["lat"]) * 0.55
 		var pos: Vector3 = _map.surface_point(p.index, js, jlat, 0.0)
 		var up: Vector3 = _map.normal(p.index, js, jlat)
 		var h2: Vector2 = _map._heading(p, js)
 		var fwd := Vector3(h2.x, 0.0, h2.y).slide(up).normalized()
-		boost_jumps.append({"piece": p.index, "s": js, "lat": jlat, "pos": pos, "forward": fwd,
-				"up": up, "radius": 2.9, "boost": 1.15, "launch": 12.0, "kick": 10.0})
-		_build_boost_jump_mesh(pos, fwd, up, 4.6)
+		boost_jumps.append({"piece": p.index, "s": js + 2.2, "lat": jlat, "pos": pos, "forward": fwd,
+				"up": up, "half_w": 3.4, "half_l": 4.8, "boost": 1.4, "launch": 18.0, "kick": 13.0})
+		_build_boost_jump_mesh(pos, fwd, up, 5.8, 9.6, 2.35)
+		# Floating glowing aerial Boost Ring right ahead in the jump arc!
+		var ring_s := minf(float(p.length) - 4.0, js + 15.0)
+		var rpos: Vector3 = _map.surface_point(p.index, ring_s, jlat, 6.2)
+		var rh2: Vector2 = _map._heading(p, ring_s)
+		var rfwd := Vector3(rh2.x, 0.0, rh2.y).normalized()
+		_add_boost_ring(p.index, ring_s, jlat, rpos, rfwd, 3.3, 1.35, 12.0)
 		jump_count += 1
+
+	# Also upgrade the course's built-in small jump lips into real arcade launch triggers!
+	for pi: int in data.lap:
+		var p = data.pieces[pi]
+		for j in p.jumps:
+			var jpos: Vector3 = _map.surface_point(p.index, float(j.s), float(j.lat), 0.0)
+			var jup: Vector3 = _map.normal(p.index, float(j.s), float(j.lat))
+			var jh2: Vector2 = _map._heading(p, float(j.s))
+			var jfwd := Vector3(jh2.x, 0.0, jh2.y).slide(jup).normalized()
+			boost_jumps.append({"piece": p.index, "s": float(j.s), "lat": float(j.lat), "pos": jpos, "forward": jfwd,
+					"up": jup, "half_w": float(j.half) + 0.8, "half_l": 3.5, "boost": 1.15, "launch": 15.0, "kick": 10.0})
+
+	# 5. Track-level glowing Boost Rings on fast straights & bends (2-3 per stage).
+	var ground_rings := 0
+	for p in candidates:
+		if ground_rings >= 3:
+			break
+		if used_pieces.get(p.index, "") == "tunnel":
+			continue
+		var rs: float = float(p.length) * 0.72
+		var rpos: Vector3 = _map.surface_point(p.index, rs, 0.0, 2.4)
+		var rh2: Vector2 = _map._heading(p, rs)
+		var rfwd := Vector3(rh2.x, 0.0, rh2.y).normalized()
+		_add_boost_ring(p.index, rs, 0.0, rpos, rfwd, 3.1, 1.3, 12.5)
+		ground_rings += 1
+
+	# 6. Moving Water Conveyor Belts / Streaming Current Strips (2-3 per stage).
+	var belt_count := 0
+	for p in candidates:
+		if belt_count >= 3:
+			break
+		if used_pieces.get(p.index, "") == "tunnel" or p.length < 36.0:
+			continue
+		var min_w := _min_half_width(p)
+		if min_w < 6.5:
+			continue
+		var from_s: float = float(p.length) * 0.14
+		var to_s: float = minf(float(p.length) * 0.84, from_s + 38.0)
+		var blat := 0.0
+		if used_pieces.get(p.index, "") == "rail":
+			blat = -float(rails.back()["lat"]) * 0.5
+		var half_w := minf(3.0, min_w * 0.42)
+		water_belts.append({"piece": p.index, "from_s": from_s, "to_s": to_s, "lat": blat, "half_w": half_w, "accel": 24.0})
+		_build_water_belt_mesh(p, from_s, to_s, blat, half_w)
+		belt_count += 1
 
 
 ## Finds a grind rail close enough to snap onto (returns {rail, index, dist} or {}).
@@ -205,15 +268,36 @@ func tunnel_frame(tunnel: Dictionary, s: float, ang: float, body_lift := 0.72) -
 	}
 
 
-## Checks whether a racer hit a boosted jump pad (returns the jump dict or {}).
-func find_boost_jump(piece: int, pos: Vector3) -> Dictionary:
+## Checks whether a racer hit an arcade jump ramp (uses track coordinates + height so it always fires cleanly!).
+func find_boost_jump(piece: int, s: float, lat: float, pos: Vector3) -> Dictionary:
 	for j: Dictionary in boost_jumps:
 		if int(j["piece"]) != piece:
 			continue
-		var r := float(j["radius"])
-		var d := pos - (j["pos"] as Vector3)
-		if Vector2(d.x, d.z).length_squared() <= r * r and absf(d.y) < 1.8:
-			return j
+		if absf(s - float(j["s"])) <= float(j["half_l"]) and absf(lat - float(j["lat"])) <= float(j["half_w"]):
+			var dy := absf(pos.y - (j["pos"] as Vector3).y)
+			if dy < 3.6:
+				return j
+	return {}
+
+
+## Checks whether a racer flew or slid through a glowing Boost Ring.
+func find_boost_ring(piece: int, pos: Vector3) -> Dictionary:
+	for ring: Dictionary in boost_rings:
+		if int(ring["piece"]) != piece:
+			continue
+		var r := float(ring["radius"])
+		if pos.distance_squared_to(ring["pos"] as Vector3) <= r * r:
+			return ring
+	return {}
+
+
+## Returns the moving water conveyor belt under (piece, s, lat), or {}.
+func water_belt_at(piece: int, s: float, lat: float) -> Dictionary:
+	for belt: Dictionary in water_belts:
+		if int(belt["piece"]) != piece:
+			continue
+		if s >= float(belt["from_s"]) and s <= float(belt["to_s"]) and absf(lat - float(belt["lat"])) <= float(belt["half_w"]):
+			return belt
 	return {}
 
 
@@ -418,33 +502,131 @@ func _build_shortcut_mesh(p, from_s: float, to_s: float, lat: float, lift: float
 	add_child(body)
 
 
-func _build_boost_jump_mesh(pos: Vector3, fwd: Vector3, up: Vector3, width: float) -> void:
+func _build_boost_jump_mesh(pos: Vector3, fwd: Vector3, up: Vector3, width: float, length := 9.6, rise := 2.35) -> void:
 	var right := fwd.cross(up).normalized()
 	var hw := width * 0.5
-	var length := 5.4
-	var rise := 0.95
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var p0l := pos - fwd * (length * 0.5) - right * hw + up * 0.05
-	var p0r := pos - fwd * (length * 0.5) + right * hw + up * 0.05
-	var p1l := pos + fwd * (length * 0.5) - right * hw + up * rise
-	var p1r := pos + fwd * (length * 0.5) + right * hw + up * rise
-	var b1l := pos + fwd * (length * 0.5) - right * hw - up * 0.1
-	var b1r := pos + fwd * (length * 0.5) + right * hw - up * 0.1
-	# Striped bright orange-gold boost ramp surface + glowing cyan tip!
-	var ml := p0l.lerp(p1l, 0.55)
-	var mr := p0r.lerp(p1r, 0.55)
-	_add_quad(tool, p0l, p0r, ml, mr, Color(1.0, 0.56, 0.12))
-	_add_quad(tool, ml, mr, p1l, p1r, Color(1.0, 0.92, 0.22))
-	_add_quad(tool, p1l, p1r, b1l, b1r, Color(0.25, 0.92, 1.0))
-	_add_tri(tool, p0l, ml, b1l, Color(0.95, 0.42, 0.1))
-	_add_tri(tool, ml, p1l, b1l, Color(0.95, 0.42, 0.1))
-	_add_tri(tool, p0r, b1r, mr, Color(0.95, 0.42, 0.1))
-	_add_tri(tool, mr, b1r, p1r, Color(0.95, 0.42, 0.1))
+	var col_faces := PackedVector3Array()
+	var steps := 5
+	for i in steps:
+		var t0 := float(i) / steps
+		var t1 := float(i + 1) / steps
+		# Curved arcade ski-jump kick profile (y = rise * t^1.45)
+		var y0 := rise * pow(t0, 1.45) + 0.05
+		var y1 := rise * pow(t1, 1.45) + 0.05
+		var z0 := lerpf(-length * 0.5, length * 0.5, t0)
+		var z1 := lerpf(-length * 0.5, length * 0.5, t1)
+		var a0l := pos + fwd * z0 - right * hw + up * y0
+		var a0r := pos + fwd * z0 + right * hw + up * y0
+		var a1l := pos + fwd * z1 - right * hw + up * y1
+		var a1r := pos + fwd * z1 + right * hw + up * y1
+		var c := Color(1.0, 0.48, 0.08) if (i % 2 == 0) else Color(1.0, 0.92, 0.22)
+		if i == steps - 1:
+			c = Color(0.24, 0.96, 1.0)
+		_add_quad(tool, a0l, a0r, a1l, a1r, c)
+		col_faces.append_array([a0l, a1l, a0r, a0r, a1l, a1r])
+		# Solid side walls + raised neon guard curbs
+		var b0l := pos + fwd * z0 - right * hw - up * 0.2
+		var b1l := pos + fwd * z1 - right * hw - up * 0.2
+		var b0r := pos + fwd * z0 + right * hw - up * 0.2
+		var b1r := pos + fwd * z1 + right * hw - up * 0.2
+		_add_quad(tool, b0l, a0l, b1l, a1l, Color(0.95, 0.36, 0.08))
+		_add_quad(tool, a0r, b0r, a1r, b1r, Color(0.95, 0.36, 0.08))
+		# Bright rail strips on edges
+		var rl0 := a0l + up * 0.32
+		var rl1 := a1l + up * 0.32
+		var rr0 := a0r + up * 0.32
+		var rr1 := a1r + up * 0.32
+		_add_quad(tool, a0l, rl0, a1l, rl1, Color(1.0, 0.96, 0.55))
+		_add_quad(tool, a0r, rr0, a1r, rr1, Color(1.0, 0.96, 0.55))
+	# Back vertical face under the launch lip
+	var top_l := pos + fwd * (length * 0.5) - right * hw + up * (rise + 0.05)
+	var top_r := pos + fwd * (length * 0.5) + right * hw + up * (rise + 0.05)
+	var bot_l := pos + fwd * (length * 0.5) - right * hw - up * 0.2
+	var bot_r := pos + fwd * (length * 0.5) + right * hw - up * 0.2
+	_add_quad(tool, top_l, top_r, bot_l, bot_r, Color(0.18, 0.68, 0.92))
 	tool.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.mesh = tool.commit()
-	mi.material_override = _vertex_mat(0.35, false, true)
+	mi.material_override = _vertex_mat(0.30, false, true)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	# Real physical ramp collision so penguins visibly ride up the ramp before launching!
+	var body := StaticBody3D.new()
+	body.collision_layer = LAYER_WORLD
+	body.collision_mask = 0
+	var slippy := PhysicsMaterial.new()
+	slippy.friction = 0.0
+	body.physics_material_override = slippy
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(col_faces)
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	body.add_child(col)
+	add_child(body)
+
+
+func _add_boost_ring(piece: int, s: float, lat: float, pos: Vector3, fwd: Vector3, radius: float, boost_secs: float, kick_v: float) -> void:
+	var id := boost_rings.size()
+	boost_rings.append({
+		"id": id, "piece": piece, "s": s, "lat": lat, "pos": pos,
+		"forward": fwd, "radius": radius + 0.35, "boost": boost_secs, "kick": kick_v,
+	})
+	var holder := Node3D.new()
+	holder.position = pos
+	var look_f := fwd.normalized() if fwd.length_squared() > 0.01 else Vector3.FORWARD
+	var up_ref := Vector3.RIGHT if absf(look_f.y) > 0.98 else Vector3.UP
+	holder.basis = Basis.looking_at(look_f, up_ref)
+	var torus := TorusMesh.new()
+	torus.inner_radius = radius - 0.38
+	torus.outer_radius = radius + 0.12
+	torus.rings = 18
+	torus.ring_segments = 8
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.24, 0.96, 1.0)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.84, 0.22)
+	mat.emission_energy_multiplier = 1.1
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var mi := MeshInstance3D.new()
+	mi.mesh = torus
+	mi.rotation.x = PI * 0.5
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(mi)
+	add_child(holder)
+	_ring_nodes.append(holder)
+
+
+func _build_water_belt_mesh(p, from_s: float, to_s: float, lat: float, half_w: float) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps := maxi(8, int((to_s - from_s) / 2.2))
+	var prev_l := Vector3.ZERO
+	var prev_r := Vector3.ZERO
+	var prev_v := 0.0
+	for i in steps + 1:
+		var s := lerpf(from_s, to_s, float(i) / steps)
+		var lpos: Vector3 = _map.surface_point(p.index, s, lat - half_w, 0.09)
+		var rpos: Vector3 = _map.surface_point(p.index, s, lat + half_w, 0.09)
+		var v_coord := (s - from_s) * 0.25
+		if i > 0:
+			tool.set_uv(Vector2(0.0, prev_v)); tool.add_vertex(prev_l)
+			tool.set_uv(Vector2(1.0, prev_v)); tool.add_vertex(prev_r)
+			tool.set_uv(Vector2(0.0, v_coord)); tool.add_vertex(lpos)
+			tool.set_uv(Vector2(1.0, prev_v)); tool.add_vertex(prev_r)
+			tool.set_uv(Vector2(1.0, v_coord)); tool.add_vertex(rpos)
+			tool.set_uv(Vector2(0.0, v_coord)); tool.add_vertex(lpos)
+		prev_l = lpos
+		prev_r = rpos
+		prev_v = v_coord
+	tool.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = tool.commit()
+	var sm := ShaderMaterial.new()
+	sm.shader = CurrentBeltShader
+	mi.material_override = sm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
