@@ -54,6 +54,7 @@ var touch := false:
 var _board: Control
 var _map := {}
 var _map_of := 0
+var _free_mode := ""
 var _streaks := 0.0
 var _boost_fx := 0.0
 var _steer_fx := 0.0
@@ -94,12 +95,15 @@ func screen_size() -> Vector2:
 
 
 func set_race(node: Node) -> void:
+	_free_mode = ""
 	race = node
 	_streaks = 0.0
 	_boost_fx = 0.0
 	_steer_fx = 0.0
 	pad.clear()
 	clear_message()
+	screen.place_sign.visible = true
+	screen.map.visible = true
 	screen.place_sign.place = 0
 	var ground: Node3D = main.track if main.track != null else main.course
 	if ground != null and ground.get_instance_id() != _map_of:
@@ -107,6 +111,28 @@ func set_race(node: Node) -> void:
 		_map = Link.course_map(ground)
 		screen.map.set_course(_map)
 	_show()
+
+
+## Shows only touch joystick, action button, and pause (for Summit Brawl & Walkable Lobby Plaza).
+func set_free_mode(mode: String) -> void:
+	_free_mode = mode
+	race = null
+	_streaks = 0.0
+	_boost_fx = 0.0
+	_steer_fx = 0.0
+	pad.clear()
+	clear_message()
+	screen.set_watching(false)
+	screen.set_live(true)
+	screen.place_sign.visible = false
+	screen.lap_sign.visible = false
+	screen.map.visible = false
+	screen.item.set_item(null)
+	screen.speedo.set_speed(-1.0, false)
+	screen.steering.set_sliding(mode == "koth")
+	screen.steering.set_throw_ahead(false)
+	screen.action.set_state("tuck" if mode == "koth" else "jump", false)
+	screen.visible = not main.paused
 
 
 ## Takes away the countdown or the finishing place.
@@ -119,7 +145,15 @@ func _process(delta: float) -> void:
 		screen.item_key(false)
 	elif main.controls.item_key_down():
 		screen.item_key(true)
-	if not visible or race == null or not is_instance_valid(race):
+	if not visible:
+		return
+	if _free_mode != "":
+		if screen.visible == main.paused:
+			screen.visible = not main.paused
+		var held: bool = main.controls.touch_action or Input.is_action_pressed("jump")
+		screen.action.set_state("tuck" if _free_mode == "koth" else "jump", held)
+		return
+	if race == null or not is_instance_valid(race):
 		return
 	_clock += delta
 	var mine: Dictionary = race.mine()

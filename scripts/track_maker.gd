@@ -25,7 +25,7 @@ var _status_lbl: Label
 
 
 func _ready() -> void:
-	layer = 9
+	layer = 12
 	_load_saved()
 	_build_ui()
 	_refresh()

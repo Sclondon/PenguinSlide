@@ -467,13 +467,13 @@ func _build_shortcut_mesh(p, from_s: float, to_s: float, lat: float, lift: float
 		var rb := r - up * THICK
 		if i > 0:
 			var band := deck_col if (i % 2 == 0) else deck_col.lightened(0.12)
-			# Top drivable surface (no side walls / guardrails so you can slip off!)
-			_add_quad(tool, prev_l, prev_r, l, r, band)
-			col_faces.append_array([prev_l, prev_r, l, prev_r, r, l])
-			# Bright gold trim sides + underside
-			_add_quad(tool, prev_lb, prev_l, lb, l, edge_col)
-			_add_quad(tool, prev_r, prev_rb, r, rb, edge_col)
-			_add_quad(tool, prev_rb, prev_lb, rb, lb, under_col)
+			# Top drivable surface (CW from above so normals point +up; no side walls so you can slip off!)
+			_add_quad(tool, prev_l, l, prev_r, r, band)
+			col_faces.append_array([prev_l, l, prev_r, l, r, prev_r])
+			# Bright gold trim sides + underside (CW from outside)
+			_add_quad(tool, prev_lb, lb, prev_l, l, edge_col)
+			_add_quad(tool, prev_r, r, prev_rb, rb, edge_col)
+			_add_quad(tool, prev_rb, rb, prev_lb, lb, under_col)
 			if i % 5 == 0 and h_frac > 0.7:
 				var ground_at: Vector3 = _map.surface_point(p.index, s, lat, -0.2)
 				_add_post(tool, ground_at, (lb + rb) * 0.5, 0.24, post_col)
@@ -493,8 +493,12 @@ func _build_shortcut_mesh(p, from_s: float, to_s: float, lat: float, lift: float
 	body.name = "ShortcutBody_%d" % p.index
 	body.collision_layer = LAYER_WORLD
 	body.collision_mask = 0
+	var slippy := PhysicsMaterial.new()
+	slippy.friction = 0.0
+	body.physics_material_override = slippy
 	body.set_meta(&"surface", {"walk": false, "friction": 0.028, "brake": 0.25, "foot_grip": 0.5, "look": "track_ice"})
 	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
 	shape.set_faces(col_faces)
 	var col := CollisionShape3D.new()
 	col.shape = shape

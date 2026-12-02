@@ -517,13 +517,14 @@ func start_koth(gp_field: Array = []) -> void:
 		if int(entry.get("seat", -1)) == 0:
 			me = int(entry["id"])
 	state = "race"
-	hud.visible = false
 	menus.show_screen("")
 	koth = Koth.new()
 	koth.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(koth)
 	koth.finished.connect(_on_koth_finished.bind(me))
 	koth.begin(field, me, controls, sfx, cam)
+	hud.visible = true
+	hud.set_free_mode("koth")
 
 
 func _on_koth_finished(rows: Array, me: int) -> void:
@@ -635,15 +636,29 @@ func _start_lobby_plaza() -> void:
 	lobby_plaza.begin(peers, net.my_id if net.active() else 0, skin, player_name, controls, cam)
 
 
+func open_plaza() -> void:
+	grand_prix = null
+	online = false
+	_time_trial = false
+	_start_lobby_plaza()
+	state = "race"
+	menus.show_screen("")
+	hud.visible = true
+	hud.set_free_mode("plaza")
+	cam.demo = false
+
+
 func open_track_maker() -> void:
 	if track_maker != null:
 		return
+	menus.show_screen("")
 	track_maker = TrackMaker.new()
 	add_child(track_maker)
 	track_maker.closed.connect(func() -> void:
 		if track_maker != null:
 			track_maker.queue_free()
-			track_maker = null)
+			track_maker = null
+		menus.show_screen("course"))
 	track_maker.test_drive.connect(func(cdef: Dictionary) -> void:
 		if track_maker != null:
 			track_maker.queue_free()
@@ -653,6 +668,7 @@ func open_track_maker() -> void:
 
 func _start_custom_test_drive(cdef: Dictionary) -> void:
 	grand_prix = null
+	_time_trial = false
 	_clear_ground()
 	course = Course.new()
 	course.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -663,11 +679,12 @@ func _start_custom_test_drive(cdef: Dictionary) -> void:
 	world.dress(course)
 	state = "race"
 	online = false
-	var grid := [{"id": 0, "name": player_name, "skin": skin, "bot": false}]
+	var grid := [{"id": 0, "seat": 0, "name": player_name, "skin": skin, "bot": false}]
 	_new_race(grid, 0, true, true, level)
 	hud.visible = true
 	cam.demo = false
 	menus.show_screen("")
+	race.start_countdown(2.0)
 
 
 func rematch() -> void:

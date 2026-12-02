@@ -117,19 +117,19 @@ func arrange() -> void:
 		side = -1.0
 	var action_at := Vector2(action_x, area.end.y - 62.0)
 	place(action, action_at.x - 62, action_at.y - 62, 124, 124)
-	var item_at := action_at + Vector2(side * 4.0, -62.0 - 12.0 - 45.0)
-	place(item, item_at.x - 42, item_at.y - 42, 84, 84)
+	var item_at := action_at + Vector2(side * 4.0, -62.0 - 8.0 - 40.0)
+	place(item, item_at.x - 40, item_at.y - 40, 80, 80)
 	place(steering, 0, 0, whole.x, whole.y)
 	steering.home = Vector2(dish_x, area.end.y - 76.0) * u
-	# just above the steering
-	var dial := Vector2(dish_x, area.end.y - 204.0)
-	place(speedo, dial.x - 42, dial.y - 42, 84, 84)
+	# on the right (action/item side), directly above the item slot with clear room below pause
+	var dial := item_at + Vector2(0.0, -40.0 - 8.0 - 38.0)
+	place(speedo, dial.x - 38, dial.y - 38, 76, 76)
 	var half := size.x * 0.5
 	steering.zone = Rect2(half if _swapped else 0.0, 0.0, half, size.y)
 
-	# under pause if there's room above the item button, or beside it
+	# under pause if there's room above the speedometer, or beside it
 	var map_y := top + 58.0 + 12.0
-	var item_top := item_at.y - 62.0 if not _swapped else dial.y - 54.0
+	var item_top := dial.y - 48.0 if not _swapped else area.end.y - 160.0
 	var map_x := area.end.x - 112.0
 	var tall := minf(150.0, item_top - map_y)
 	if tall < 120.0:

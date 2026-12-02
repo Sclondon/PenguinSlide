@@ -111,7 +111,7 @@ func _spawn_penguin(pid: int, pname: String, pskin: String, pos: Vector3, is_min
 	p.racer_id = pid
 	p.display_name = pname
 	p.skin = pskin
-	p.controls = controls if is_mine else null
+	p.controls = null
 	p.locked = false
 	p.on_foot = true
 	p.position = pos
@@ -130,6 +130,33 @@ func _physics_process(delta: float) -> void:
 		_flame_light.light_energy = 2.4 + 0.45 * sin(_clock * 11.0) + 0.25 * cos(_clock * 17.3)
 
 	if _my_penguin != null and is_instance_valid(_my_penguin):
+		if controls != null:
+			var inp: Dictionary = controls.poll()
+			var stick: Vector2 = inp.get("stick", Vector2.ZERO)
+			var act: bool = bool(inp.get("action", false))
+			var fwd := Vector3.FORWARD
+			var right := Vector3.RIGHT
+			if cam != null:
+				fwd = Vector3(-cam.global_basis.z.x, 0.0, -cam.global_basis.z.z)
+				fwd = fwd.normalized() if fwd.length_squared() > 0.001 else Vector3.FORWARD
+				right = Vector3(cam.global_basis.x.x, 0.0, cam.global_basis.x.z).normalized()
+			var move := right * stick.x - fwd * stick.y
+			var mag := minf(1.0, move.length())
+			if mag > 0.08:
+				var dir := move.normalized()
+				var spd := 9.5 if act else 6.2
+				_my_penguin.on_foot = not act
+				_my_penguin.tucked = act
+				_my_penguin.linear_velocity.x = lerpf(_my_penguin.linear_velocity.x, dir.x * spd * mag, clampf(delta * 10.0, 0.0, 1.0))
+				_my_penguin.linear_velocity.z = lerpf(_my_penguin.linear_velocity.z, dir.z * spd * mag, clampf(delta * 10.0, 0.0, 1.0))
+				_my_penguin.face_dir = _my_penguin.face_dir.lerp(dir, clampf(delta * 10.0, 0.0, 1.0)).normalized()
+			else:
+				_my_penguin.on_foot = true
+				_my_penguin.tucked = false
+				_my_penguin.linear_velocity.x = lerpf(_my_penguin.linear_velocity.x, 0.0, clampf(delta * 8.0, 0.0, 1.0))
+				_my_penguin.linear_velocity.z = lerpf(_my_penguin.linear_velocity.z, 0.0, clampf(delta * 8.0, 0.0, 1.0))
+				if act and _my_penguin.grounded:
+					_my_penguin.linear_velocity.y = 6.2
 		_keep_on_plaza(_my_penguin)
 
 	for pid: int in _others:

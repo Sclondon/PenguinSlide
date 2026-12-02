@@ -111,7 +111,6 @@ func arrange() -> void:
 	var x := area.position.x
 	var y := area.position.y
 	place(leave, x, y, 72, 60)
-	place(maker, area.end.x - 82, y, 80, 52)
 	map.centred = _picture == null
 	if _picture == null:
 		_arrange_map(x, y)
@@ -126,9 +125,11 @@ func arrange() -> void:
 		place(map, from, y + 2, room - 182.0, tall - 122.0)
 		place(best, area.end.x - 168, y + 12, 168, 50)
 		place(levels, area.end.x - 168, y + 72, 168, 62)
+		place(maker, area.end.x - 168, y + 144, 168, 52)
 		_play_row(from + (room - 352.0) * 0.5 if room > 352.0 else from, area.end.y - 100.0, minf(room, 352.0))
 	else:
-		place(name_sign, x + 82, y + 8, area.size.x - 82, 56)
+		place(maker, area.end.x - 84, y + 4, 84, 54)
+		place(name_sign, x + 78, y + 6, area.size.x - 168, 54)
 		var spare := clampf((area.size.y - 645.0) / 160.0, 0.0, 1.0)
 		var frame_y := y + 76.0 + spare * 14.0
 		_frame = Rect2(x + 4, frame_y, area.size.x - 8, 216.0 + spare * 60.0)
@@ -151,10 +152,12 @@ func _arrange_map(x: float, y: float) -> void:
 		var room := area.end.x - from
 		var middle := from + room * 0.5
 		place(best, middle - 92, y + 12, 184, 54)
-		place(levels, middle - 92, y + 84, 184, 66)
+		place(levels, middle - 92, y + 78, 184, 62)
+		place(maker, middle - 92, y + 150, 184, 52)
 		_play_row(middle - minf(room, 352.0) * 0.5, area.end.y - 112.0, minf(room, 352.0))
 		return
-	place(name_sign, x + 82, y + 8, area.size.x - 82, 56)
+	place(maker, area.end.x - 84, y + 4, 84, 54)
+	place(name_sign, x + 78, y + 6, area.size.x - 168, 54)
 	var play_y := area.end.y - 112.0
 	var low := play_y - 84.0
 	place(map, x + 12, y + 84, area.size.x - 24, low - y - 96.0)

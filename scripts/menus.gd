@@ -331,6 +331,7 @@ func _connect_online(on: Control) -> void:
 	on.quick_play_pressed.connect(main.start_solo)
 	on.grand_prix_pressed.connect(main.start_grand_prix)
 	on.tracks_pressed.connect(show_screen.bind("course"))
+	on.plaza_pressed.connect(main.open_plaza)
 	on.make_pressed.connect(func() -> void:
 		_error = ""
 		main.net.create(main.player_name, main.skin, main.course_id, true))

@@ -50,7 +50,7 @@ func press(finger: int, at: Vector2) -> bool:
 	if _finger != -1 or not zone.has_point(at):
 		return false
 	_finger = finger
-	_from = at
+	_from = home
 	_move_to(at)
 	return true
 
@@ -75,18 +75,14 @@ func let_go() -> void:
 
 func _move_to(at: Vector2) -> void:
 	_at = at
-	var pull := (_at - _from) / (REACH * u)
-	# the middle follows a long drag, so turning back is never a long way
-	if pull.length() > SLACK:
-		_from = _at - pull.normalized() * SLACK * REACH * u
-		pull = pull.normalized() * SLACK
+	var pull := (_at - home) / (REACH * u)
 	_push = pull.clamp(-Vector2.ONE, Vector2.ONE)
 	moved.emit(_push)
 	queue_redraw()
 
 
 func _draw() -> void:
-	var middle := _from if _finger != -1 else home
+	var middle := home
 	Kit.piece(self, "dish", middle, u)
 	if sliding:
 		Kit.piece(self, "mark_brake", middle + Vector2(0.0, 57.0) * u, u * (0.9 if _push.y > 0.35 else 0.76),
@@ -97,5 +93,5 @@ func _draw() -> void:
 		Kit.piece(self, "mark_jelly", middle + Vector2(0.0, -89.0) * u, u)
 	var knob := middle
 	if _finger != -1:
-		knob += (_at - _from).limit_length(REACH * u)
+		knob += (_at - home).limit_length(REACH * u)
 	Kit.piece(self, "knob", knob, u * (0.95 if _finger != -1 else 0.9))

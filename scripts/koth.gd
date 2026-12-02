@@ -192,8 +192,8 @@ func _spawn_racers(grid: Array) -> void:
 		node.racer_id = int(entry["id"])
 		node.display_name = str(entry["name"])
 		node.skin = str(entry["skin"])
-		if int(entry["id"]) == my_id and not bool(entry.get("bot", false)):
-			node.controls = controls
+		# koth.gd drives 360-degree camera-relative arena steering directly so touch & keys feel crisp.
+		node.controls = null
 		add_child(node)
 		var ang := TAU * float(i) / float(maxi(1, count))
 		var r_spawn := 10.5
@@ -288,6 +288,8 @@ func _physics_process(delta: float) -> void:
 			node.linear_velocity += out_dir * (9.5 + (dist - _ring_radius) * 2.2) * delta
 		if bool(r["bot"]):
 			_drive_bot(r, delta)
+		elif int(r["id"]) == my_id and controls != null:
+			_drive_player(node, delta)
 		if pos.y < FALL_Y or dist > PEAK_RADIUS + 4.5:
 			r["alive"] = false
 			node.visible = false
@@ -352,6 +354,41 @@ func _physics_process(delta: float) -> void:
 			_banner_label.text = "DRAW!"
 		if sfx != null:
 			sfx.play_event("finish")
+
+
+func _drive_player(node: RigidBody3D, delta: float) -> void:
+	var inp: Dictionary = controls.poll()
+	var stick: Vector2 = inp.get("stick", Vector2.ZERO)
+	var charge: bool = bool(inp.get("action", false))
+	var fwd := Vector3.FORWARD
+	var right := Vector3.RIGHT
+	if cam != null:
+		fwd = Vector3(-cam.global_basis.z.x, 0.0, -cam.global_basis.z.z)
+		if fwd.length_squared() > 0.001:
+			fwd = fwd.normalized()
+		else:
+			fwd = Vector3.FORWARD
+		right = Vector3(cam.global_basis.x.x, 0.0, cam.global_basis.x.z).normalized()
+	var move_dir := right * stick.x - fwd * stick.y
+	var mag := minf(1.0, move_dir.length())
+	node.on_butt = not charge
+	node.tucked = charge
+	var flat_v := Vector3(node.linear_velocity.x, 0.0, node.linear_velocity.z)
+	if mag > 0.06:
+		var want := move_dir.normalized()
+		var max_spd := 22.0 if charge else 15.0
+		var accel := 24.0 if charge else 18.0
+		var steered := flat_v.move_toward(want * max_spd * mag, accel * delta)
+		node.linear_velocity.x = steered.x
+		node.linear_velocity.z = steered.z
+		node.face_dir = node.face_dir.lerp(want, clampf(delta * 9.0, 0.0, 1.0)).normalized()
+	elif charge:
+		# Holding action with no stick belly-charges straight ahead!
+		var aim := Vector3(node.face_dir.x, 0.0, node.face_dir.z)
+		if aim.length_squared() > 0.001:
+			var steered := flat_v.move_toward(aim.normalized() * 20.0, 18.0 * delta)
+			node.linear_velocity.x = steered.x
+			node.linear_velocity.z = steered.z
 
 
 func _drive_bot(r: Dictionary, delta: float) -> void:

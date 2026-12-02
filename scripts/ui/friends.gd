@@ -9,6 +9,7 @@ const Sign := preload("res://scripts/ui/sign.gd")
 signal quick_play_pressed
 signal grand_prix_pressed
 signal tracks_pressed
+signal plaza_pressed
 signal make_pressed
 signal code_pressed
 signal refresh_pressed
@@ -20,6 +21,7 @@ var refresh: UiButton
 var quick_play: UiButton
 var grand_prix: UiButton
 var tracks: UiButton
+var plaza: UiButton
 var make: UiButton
 var code: UiButton
 
@@ -68,6 +70,11 @@ func build() -> void:
 	tracks.icon_size = 0.68
 	tracks.label = "TRACKS & MORE"
 	tracks.label_size = 13.0
+
+	plaza = button("wide_b", "i_friends", func() -> void: plaza_pressed.emit())
+	plaza.icon_size = 0.68
+	plaza.label = "LOBBY PLAZA"
+	plaza.label_size = 13.0
 
 	make = button("wide_a", "i_make", func() -> void: make_pressed.emit())
 	make.icon_size = 0.66
@@ -158,7 +165,8 @@ func arrange() -> void:
 		var col_w := (left - 14.0 - gap) * 0.5
 		place(quick_play, x + 4.0, top, col_w, r1_h)
 		place(grand_prix, x + 4.0 + col_w + gap, top, col_w, r1_h)
-		place(tracks, x + 4.0, top + r1_h + gap, left - 14.0, r2_h)
+		place(tracks, x + 4.0, top + r1_h + gap, col_w, r2_h)
+		place(plaza, x + 4.0 + col_w + gap, top + r1_h + gap, col_w, r2_h)
 		place(make, x + 4.0, top + r1_h + r2_h + gap * 2.0, col_w, r2_h)
 		place(code, x + 4.0 + col_w + gap, top + r1_h + r2_h + gap * 2.0, col_w, r2_h)
 
@@ -176,7 +184,8 @@ func arrange() -> void:
 		var r3_h := 72.0
 		place(quick_play, x, top, half, r1_h)
 		place(grand_prix, x + half + gap, top, half, r1_h)
-		place(tracks, x, top + r1_h + gap, w, r2_h)
+		place(tracks, x, top + r1_h + gap, half, r2_h)
+		place(plaza, x + half + gap, top + r1_h + gap, half, r2_h)
 		place(make, x, top + r1_h + r2_h + gap * 2.0, half, r3_h)
 		place(code, x + half + gap, top + r1_h + r2_h + gap * 2.0, half, r3_h)
 		var list_head_y := top + r1_h + r2_h + r3_h + gap * 3.0 + 4.0
