@@ -162,7 +162,7 @@ const LAYER_FENCE := 4
 ## A hit, or a botched trick, protects it until this long after it is back in control. It
 ## flashes all that time, and only then (penguin_look.gd).
 @export var safe_time: float = 2.0
-@export var cheer_time: float = 0.833
+@export var cheer_time: float = 1.05
 ## Steering harder than this cuts a cheer short.
 @export var cheer_steer: float = 0.35
 
@@ -350,6 +350,9 @@ var tumbling := false
 ## Which of the three tricks, while flip_angle is turning.
 var trick := 0
 var cheer_left := 0.0
+## Which jump-cheer look-back variation is playing (0..3).
+var cheer_style := 0
+var _last_cheer_style := -1
 ## Protected for this long (seconds): the one thing that decides it, and what the flash
 ## shows.
 var safe_left := 0.0
@@ -637,6 +640,7 @@ func give_item(id: String, count: int) -> void:
 	jelly_out = false
 	asked_shrink = ""
 	did.emit("item")
+	cheer()
 
 
 ## One use gone, and the item with the last.
@@ -816,10 +820,29 @@ func _tumble(keep: float) -> void:
 	_tumble_judged = false
 
 
-## A quick cheer. It changes nothing but how it looks.
+## A quick joyful jump-cheer (with 4 look-back variations while sliding). Changes nothing about physics.
 func cheer() -> void:
-	if stunned <= 0.0 and not tucked and absf(steer) <= cheer_steer:
+	if stunned <= 0.0 and not tumbling and not is_zapped() and not riding and not locked:
+		var pick := randi() % 4
+		if pick == _last_cheer_style:
+			pick = (pick + 1 + randi() % 3) % 4
+		_last_cheer_style = pick
+		cheer_style = pick
 		cheer_left = cheer_time
+		did.emit("cheer")
+
+
+## Bonked sideways out of the way by a much faster racer passing close by.
+func bonk(push: Vector3, power := 1.0) -> void:
+	if locked or finished or arc or riding or is_zapped():
+		return
+	var up := ground_normal if grounded else Vector3.UP
+	var shove := push.slide(up)
+	if shove.length_squared() < 0.01:
+		shove = push
+	linear_velocity += shove + up * lerpf(1.6, 2.6, clampf(power, 0.0, 1.0))
+	_prev_intended_h = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	did.emit("bonk")
 
 
 ## Seconds until it comes down, if it is in the air.
@@ -908,7 +931,7 @@ func _physics_process(delta: float) -> void:
 	tucked = not on_foot and not on_butt and (_hold == "tuck" or _hold == "carried" or _hold == "wave")
 	if not riding:
 		_turn_flip(_hold == "flip", delta)
-	if tucked or press != "" or stunned > 0.0 or _hold == "flip" or absf(steer) > cheer_steer:
+	if stunned > 0.0 or tumbling or _hold == "flip" or is_zapped():
 		cheer_left = 0.0
 	if finished and not _finish_cheered and linear_velocity.length() < 0.5:
 		_finish_cheered = true

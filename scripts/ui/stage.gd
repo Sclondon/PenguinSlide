@@ -3,6 +3,7 @@ extends Control
 ## (set_model), and can keep changing its clothes. It only lights and turns it.
 
 const Kit := preload("res://scripts/ui/kit.gd")
+const Juice := preload("res://scripts/penguin_juice.gd")
 
 ## Turns the model with a finger or the mouse.
 @export var can_turn := false
@@ -32,6 +33,12 @@ var _turn := 0.0
 var _drag := false
 var _last := 0.0
 var _half := 1.0
+var _juice: SkeletonModifier3D
+var _idle := 0.0
+var _wave_left := 2.4
+var _sq := 0.0
+var _sq_v := 0.0
+var _base_pos := Vector3.ZERO
 
 
 func _init() -> void:
@@ -97,13 +104,45 @@ func set_model(now: Node3D) -> void:
 func _put() -> void:
 	if model.get_parent() == null:
 		_view.add_child(model)
+		_base_pos = model.position
+		var skel := model.get_node_or_null("penguin_rig/Skeleton3D")
+		if skel != null:
+			_juice = Juice.new()
+			skel.add_child(_juice)
 	model.rotation.y = start_turn + _turn
+	_idle = 0.0
+	_wave_left = 2.4
+	_sq_v += 3.2
 	if snug:
 		top = 0.5
 		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			if mesh.visible:
 				top = maxf(top, mesh.get_aabb().end.y + 0.06)
 		_aim()
+
+
+func _process(delta: float) -> void:
+	if model == null or not is_instance_valid(model):
+		return
+	var dt := minf(delta, 0.05)
+	_idle += dt
+	_wave_left = maxf(0.0, _wave_left - dt)
+	if _juice != null and is_instance_valid(_juice):
+		_juice.standing = 1.0
+		if _wave_left > 0.0:
+			_juice.mode = "wave"
+		elif _idle > 8.0:
+			_juice.mode = "sleep"
+		else:
+			_juice.mode = ""
+	var target_sq: float = float(_juice.extra_squash) if (_juice != null and is_instance_valid(_juice)) else 0.0
+	_sq_v += ((target_sq - _sq) * 160.0 - _sq_v * 13.0) * dt
+	_sq = clampf(_sq + _sq_v * dt, -0.25, 0.28)
+	var sy := clampf(1.0 + _sq, 0.78, 1.28)
+	var sxz := 1.0 / sqrt(sy)
+	model.scale = Vector3(sxz, sy, sxz)
+	var hop: float = float(_juice.extra_hop) if (_juice != null and is_instance_valid(_juice)) else 0.0
+	model.position = _base_pos + Vector3(0.0, (sy - 1.0) * 0.35 + hop, 0.0)
 
 
 func _aim() -> void:
@@ -127,6 +166,10 @@ func ground() -> Vector2:
 
 func turn(by: float) -> void:
 	_turn += by
+	if _idle > 8.0:
+		_sq_v += 3.0
+		_wave_left = 1.8
+	_idle = 0.0
 	if model != null:
 		model.rotation.y = start_turn + _turn
 

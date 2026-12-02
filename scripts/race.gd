@@ -72,6 +72,14 @@ const BALL_STEP := 1.0 / 60.0
 @export var slip_near: float = 2.0
 @export var slip_far: float = 14.0
 @export var slip_lane: float = 2.2
+@export_group("Bonk")
+## Passing this close at least bonk_min_diff m/s faster (or boosting) bonks the slower racer aside.
+@export var bonk_reach: float = 1.7
+@export var bonk_min_diff: float = 4.5
+@export var bonk_min_speed: float = 13.0
+@export var bonk_push_min: float = 6.5
+@export var bonk_push_max: float = 11.5
+@export var bonk_cooldown: float = 0.65
 
 ## kind: count {n}, go, checkpoint {index, time} (on a new track, each new lap), finish {id, time}, ball {a thrown ball},
 ## ball_gone {id, n}, take {id, kind, i}, over {rows}, and what the player's penguin did
@@ -116,6 +124,8 @@ var _slip_open := true
 var _floor_frame := TrackMap.Frame.new()
 var _spot := TrackMap.State.new()
 var _blocks: Array[Vector3] = []
+## Per-racer-pair cooldown so high-speed passes bonk cleanly once.
+var _bonk_cool := {}
 
 
 ## `grid` is [{id, seat, name, skin, bot}] in start order. seat is -1 for a computer racer.
@@ -265,9 +275,81 @@ func _physics_process(delta: float) -> void:
 	if map == null:
 		return
 	_track_racers(delta)
+	_check_bonks(delta)
 	items.step(delta)
 	_move_balls(delta)
 	_rank()
+
+
+## High-speed overtake bonk: speeding past another racer close by pushes the slower one aside
+## with a starbit + line trail burst (and works both ways so you can get bonked too).
+func _check_bonks(delta: float) -> void:
+	for key: Variant in _bonk_cool.keys():
+		var left := float(_bonk_cool[key]) - delta
+		if left <= 0.0:
+			_bonk_cool.erase(key)
+		else:
+			_bonk_cool[key] = left
+	if phase != Phase.RACING:
+		return
+	var count := racers.size()
+	for i in count:
+		var ra: Dictionary = racers[i]
+		var na: RigidBody3D = ra["node"]
+		if bool(ra["finished"]) or na.locked or na.arc or na.riding or na.is_zapped():
+			continue
+		for j in range(i + 1, count):
+			var rb: Dictionary = racers[j]
+			var nb: RigidBody3D = rb["node"]
+			if bool(rb["finished"]) or nb.locked or nb.arc or nb.riding or nb.is_zapped():
+				continue
+			var key := "%d:%d" % [int(ra["id"]), int(rb["id"])]
+			if _bonk_cool.has(key):
+				continue
+			var delta_pos := nb.global_position - na.global_position
+			var reach: float = bonk_reach * 0.5 * (float(na.size) + float(nb.size))
+			if delta_pos.length_squared() > reach * reach:
+				continue
+			var va: Vector3 = na.velocity()
+			var vb: Vector3 = nb.velocity()
+			var sa := va.length()
+			var sb := vb.length()
+			var fast_r := ra if sa >= sb else rb
+			var slow_r := rb if sa >= sb else ra
+			var fast_n: RigidBody3D = fast_r["node"]
+			var slow_n: RigidBody3D = slow_r["node"]
+			var fast_s := maxf(sa, sb)
+			var diff := absf(sa - sb)
+			if fast_s < bonk_min_speed:
+				continue
+			if diff < bonk_min_diff and fast_n.boosting <= 0.0:
+				continue
+			_bonk_cool[key] = bonk_cooldown
+			var power := clampf((diff - bonk_min_diff * 0.5) / 14.0 + (0.35 if fast_n.boosting > 0.0 else 0.0), 0.25, 1.0)
+			var up: Vector3 = slow_n.ground_normal if slow_n.grounded else Vector3.UP
+			var away := (slow_n.global_position - fast_n.global_position).slide(up)
+			var right := (fast_n.track_forward as Vector3).cross(up)
+			if right.length_squared() > 0.01:
+				right = right.normalized()
+			else:
+				right = Vector3.RIGHT
+			# Bias the push sideways off the faster racer's line so it shoves them cleanly out of the way.
+			var lat_sign := signf(away.dot(right))
+			if absf(lat_sign) < 0.5:
+				lat_sign = 1.0 if (int(slow_r["id"]) % 2 == 0) else -1.0
+			var push_dir := (away.normalized() * 0.45 + right * lat_sign * 0.85).normalized() if away.length_squared() > 0.001 else (right * lat_sign)
+			var push := push_dir * lerpf(bonk_push_min, bonk_push_max, power)
+			if is_local(slow_r):
+				slow_n.bonk(push, power)
+			else:
+				slow_n.look.pulse_squash(-0.32)
+			fast_n.look.pulse_squash(-0.16)
+			var mid := (na.global_position + nb.global_position) * 0.5 + up * 0.35
+			var mine := int(ra["id"]) == my_id or int(rb["id"]) == my_id
+			if fx != null:
+				fx.bonk(mid, push_dir, (va + vb) * 0.5, power, mine)
+			if int(fast_r["id"]) == my_id or (int(slow_r["id"]) == my_id and not is_local(slow_r)):
+				event.emit("bonk", {"by": int(fast_r["id"]), "victim": int(slow_r["id"])})
 
 
 func _track_racers(delta: float) -> void:

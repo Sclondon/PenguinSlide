@@ -9,6 +9,7 @@ const Anim := preload("res://scripts/penguin_anim.gd")
 const Items := preload("res://scripts/items.gd")
 const LeanFold := preload("res://scripts/lean_fold.gd")
 const Flap := preload("res://scripts/flap.gd")
+const Juice := preload("res://scripts/penguin_juice.gd")
 const ZapLook := preload("res://scripts/zap_look.gd")
 const SharkRide := preload("res://scripts/shark_ride.gd")
 const Fx := preload("res://scripts/fx.gd")
@@ -152,10 +153,27 @@ var _hop := 0.0
 var cloth: SkeletonModifier3D
 var _fold: SkeletonModifier3D
 var _flap: SkeletonModifier3D
+var _juice: SkeletonModifier3D
 var _flap_phase := 0.0
 var _flap_share := 0.0
 var _flap_butt := 0.0
 var _flap_speed := 0.0
+## Volume-preserving squash & stretch spring (-0.35 squash to +0.35 stretch) and secondary momentum.
+var _sq := 0.0
+var _sq_v := 0.0
+var _speed_stretch := 0.0
+var _mom_pitch := 0.0
+var _mom_pitch_v := 0.0
+var _mom_yaw := 0.0
+var _mom_yaw_v := 0.0
+var _last_speed := 0.0
+var _last_steer := 0.0
+var _was_grounded := true
+var _was_air := 0.0
+var _idle_time := 0.0
+var _done_time := 0.0
+var _sleep_puff := 0.0
+var _was_sleeping := false
 ## The way up it was last posed by, for the cloth too.
 var _up := Vector3.UP
 var _wind := Vector3.ZERO
@@ -225,7 +243,11 @@ func setup(penguin: RigidBody3D) -> void:
 	model.get_node("penguin_rig/Skeleton3D").add_child(_flap)
 	_fold = LeanFold.new()
 	model.get_node("penguin_rig/Skeleton3D").add_child(_fold)
+	_juice = Juice.new()
+	model.get_node("penguin_rig/Skeleton3D").add_child(_juice)
 	cloth = add_cloth(model, body.skin, body.controls != null, body.racer_id)
+	if not body.did.is_connected(_on_did):
+		body.did.connect(_on_did)
 	anim = Anim.new()
 	anim.setup(model)
 	anim.play("stand")
@@ -436,21 +458,63 @@ func face(direction: Vector3) -> void:
 	reset_cloth()
 
 
+## Elastic volume-preserving squash (-0.35) or stretch (+0.35) impulse.
+func pulse_squash(amount: float) -> void:
+	_sq_v += amount * 14.0
+	_sq = clampf(_sq + amount * 0.35, -0.35, 0.38)
+
+
+func _on_did(what: String) -> void:
+	match what:
+		"jump":
+			pulse_squash(0.28)
+			_mom_pitch_v += 3.2
+		"dive":
+			pulse_squash(0.24)
+			_mom_pitch_v -= 3.5
+		"launched":
+			pulse_squash(0.32)
+			_mom_pitch_v += 4.0
+		"belly":
+			pulse_squash(-0.18)
+		"boost", "start_boost", "edge", "flip":
+			pulse_squash(0.24)
+			_mom_pitch_v += 2.6
+		"hit", "botch":
+			pulse_squash(-0.34)
+			_mom_pitch_v -= 4.5
+		"bonk":
+			pulse_squash(-0.32)
+			_mom_yaw_v += 5.5 * (1.0 if randf() < 0.5 else -1.0)
+		"cheer":
+			pulse_squash(-0.18)
+
+
 func update(delta: float) -> void:
 	var v: Vector3 = body.velocity()
+	var speed_3d := v.length()
+	var speed_h := Vector2(v.x, v.z).length()
 	_face_dir = _face_dir.lerp(body.face_dir, clampf(delta * turn_smooth, 0.0, 1.0)).normalized()
-	# Up on its feet on the grid and after the finish; belly down to race.
-	var standing: bool = body.locked or body.on_foot or (body.finished and v.length() < 2.0)
+	# Up on its feet on the grid and after the finish; belly/butt down to race.
+	var standing: bool = body.locked or body.on_foot or (body.finished and speed_3d < 2.0)
 	_wobble_clock += delta
 	_lean = lerpf(_lean, 0.0 if standing else 1.0, clampf(delta * 7.0, 0.0, 1.0))
 	_turn = lerpf(_turn, body.steer, clampf(delta * lean_smooth, 0.0, 1.0))
+	var prev_hop := _hop
 	_hop = maxf(0.0, _hop - delta / maxf(0.01, hop_time))
+	if prev_hop > 0.78 and _hop <= 0.78:
+		# Snap from brief anticipation crouch into upward stretch at hop launch.
+		pulse_squash(0.18)
+	elif prev_hop > 0.0 and _hop <= 0.0:
+		# Elastic landing squash at the end of a butt <-> belly hop.
+		pulse_squash(-0.15)
 	if body.stunned > 0.0 and not body.tumbling:
 		_spin += delta * 14.0
 	else:
 		_spin = lerpf(wrapf(_spin, -PI, PI), 0.0, clampf(delta * 10.0, 0.0, 1.0))
+	_update_juice(v, speed_3d, speed_h, standing, delta)
 	_move_zap()
-	_play(standing, Vector2(v.x, v.z).length(), delta)
+	_play(standing, speed_h, delta)
 	_tuck = lerpf(_tuck, 1.0 if anim.clip == "tuck" else 0.0, clampf(delta * 12.0, 0.0, 1.0))
 	anim.lean(_turn)
 	_tilt_over(v, standing, delta)
@@ -466,6 +530,102 @@ func update(delta: float) -> void:
 	_update_dust(v, delta)
 
 
+## Updates volume-preserving squash & stretch, anticipation crouch, overlapping-action momentum,
+## and chooses extra poses (wave, celebrate, dizzy, sleep, look-back jump cheers).
+func _update_juice(_v: Vector3, speed_3d: float, speed_h: float, standing: bool, delta: float) -> void:
+	var dt := minf(delta, 0.05)
+	# Landing impact squash proportional to air time.
+	if body.grounded and not _was_grounded and _was_air > 0.14:
+		var hit_sq := -clampf(0.16 + _was_air * 0.24, 0.16, 0.38)
+		pulse_squash(hit_sq)
+		_mom_pitch_v -= clampf(_was_air * 4.0, 1.2, 4.5)
+	if body.grounded:
+		_was_air = 0.0
+	else:
+		_was_air += dt
+	_was_grounded = body.grounded
+
+	# Forward acceleration / braking secondary momentum + steering follow-through.
+	var accel := clampf((speed_3d - _last_speed) / maxf(dt, 0.001), -40.0, 40.0)
+	_last_speed = speed_3d
+	var d_steer := clampf((body.steer - _last_steer) / maxf(dt, 0.001), -25.0, 25.0)
+	_last_steer = body.steer
+
+	# Target squash: anticipation crouch while revving, subtle waddle bounce while running.
+	var target_sq := 0.0
+	var rev_share := clampf(body.rev / maxf(0.01, body.start_late), 0.0, 1.0) if (body.locked and body.rev > 0.0) else 0.0
+	if rev_share > 0.0:
+		target_sq = -0.22 * rev_share
+	elif _hop > 0.78:
+		target_sq = -0.16
+	elif standing and body.grounded and speed_h > 0.35 and not body.locked:
+		target_sq = 0.055 * sin(_wobble_clock * (15.0 if speed_h > run_from else 9.0))
+	var sq_force := (target_sq - _sq) * 190.0 - _sq_v * 14.0
+	_sq_v += sq_force * dt
+	_sq = clampf(_sq + _sq_v * dt, -0.36, 0.38)
+
+	# Sleek forward elongation while boosting or in the high-speed dive pose.
+	var want_fwd := 0.13 if body.boosting > 0.0 else (0.07 if anim != null and anim.clip == "tuck" else 0.0)
+	_speed_stretch = lerpf(_speed_stretch, want_fwd, 1.0 - exp(-8.0 * dt))
+
+	# Underdamped springs for secondary head/torso follow-through.
+	var target_pitch := clampf(accel * 0.007 - body.braking * 0.22, -0.28, 0.24)
+	_mom_pitch_v += ((target_pitch - _mom_pitch) * 120.0 - _mom_pitch_v * 12.0) * dt
+	_mom_pitch = clampf(_mom_pitch + _mom_pitch_v * dt, -0.35, 0.35)
+
+	var target_yaw := clampf(-body.steer * 0.22 - d_steer * 0.014, -0.38, 0.38)
+	_mom_yaw_v += ((target_yaw - _mom_yaw) * 110.0 - _mom_yaw_v * 11.0) * dt
+	_mom_yaw = clampf(_mom_yaw + _mom_yaw_v * dt, -0.45, 0.45)
+
+	if _juice == null:
+		return
+	_juice.standing = 1.0 - _lean
+	_juice.crouch = rev_share
+	_juice.lag_pitch = _mom_pitch
+	_juice.lag_yaw = _mom_yaw
+	_juice.lag_roll = clampf(-d_steer * 0.012, -0.25, 0.25)
+
+	# Pick active extra pose: dizzy, sliding jump-cheer, celebrate, wave, or sleep.
+	var want_mode := ""
+	if _on_shark() or _is_zapped() or body.tumbling or absf(body.flip_angle) > 0.05:
+		_idle_time = 0.0
+	elif body.stunned > 0.0:
+		want_mode = "dizzy"
+		_idle_time = 0.0
+	elif body.cheer_left > 0.0 and not standing:
+		want_mode = "cheer"
+		_juice.cheer_style = int(body.cheer_style)
+		_juice.cheer_t = 1.0 - clampf(body.cheer_left / maxf(0.01, body.cheer_time), 0.0, 1.0)
+		_idle_time = 0.0
+	elif standing:
+		if rev_share > 0.0:
+			_idle_time = 0.0
+		elif body.finished and speed_3d < 1.5:
+			_done_time += dt
+			want_mode = "sleep" if _done_time > 10.0 else "celebrate"
+		elif body.locked:
+			# Wave cheerfully on the start grid before revving!
+			want_mode = "wave"
+			_idle_time = 0.0
+		elif speed_h < 0.25 and body.grounded:
+			_idle_time += dt
+			if _idle_time > 6.5:
+				want_mode = "sleep"
+			elif _idle_time > 2.2 and _idle_time < 4.4:
+				want_mode = "wave"
+		else:
+			if _was_sleeping:
+				pulse_squash(0.24)
+			_idle_time = 0.0
+	else:
+		_idle_time = 0.0
+		_done_time = 0.0
+	if _was_sleeping and want_mode != "sleep":
+		pulse_squash(0.22)
+	_was_sleeping = want_mode == "sleep"
+	_juice.mode = want_mode
+
+
 func _pose() -> void:
 	# Blend "up" from world-up (standing) toward the ground normal (prone) so the belly lies
 	# flat along the slope, then pitch forward onto it.
@@ -475,7 +635,8 @@ func _pose() -> void:
 	var forward := _face_dir - up * _face_dir.dot(up)
 	if forward.length() < 0.01:
 		forward = _face_dir
-	forward = forward.normalized().rotated(up, _spin)
+	var spin_total: float = _spin + (float(_juice.extra_spin) if _juice != null else 0.0)
+	forward = forward.normalized().rotated(up, spin_total)
 	# the clips lay the penguin down: this only lines it up with the ground, and flips it
 	var look := Basis.looking_at(forward, up)
 	var pose := look.rotated(look.x, -_lean * deg_to_rad(prone_lean_deg) - (0.0 if anim != null and anim.tricks else body.flip_angle))
@@ -491,9 +652,24 @@ func _pose() -> void:
 	_tilt_lift = shift.dot(up)
 	_fold.fold = 0.0 if _on_shark() else tilt * lean_fold * (1.0 - _on_base)
 	pose = pose.rotated(forward, tilt)
-	pivot.global_basis = pose.orthonormalized().scaled_local(Vector3.ONE * body.size)
+	# Volume-preserving squash & stretch (anchored so feet/belly stay grounded as it squashes).
+	var body_size: float = float(body.size)
+	var sq_total := clampf(_sq + (float(_juice.extra_squash) if _juice != null else 0.0), -0.36, 0.40)
+	var sy := clampf(1.0 + sq_total, 0.66, 1.40)
+	var sxz := 1.0 / sqrt(sy)
+	var fwd_s := 1.0 + _speed_stretch
+	var scale_vec := Vector3(sxz / sqrt(fwd_s), sy, sxz * fwd_s) * body_size
+	pivot.global_basis = pose.orthonormalized().scaled_local(scale_vec)
+	# Hop arc with brief anticipation dip during the first 22% of a butt <-> belly hop.
+	var hop_lift := 0.0
+	if _hop > 0.78:
+		hop_lift = -0.05 * sin((1.0 - _hop) / 0.22 * PI)
+	elif _hop > 0.0:
+		hop_lift = sin((_hop / 0.78) * PI) * hop_height
+	hop_lift += (float(_juice.extra_hop) if _juice != null else 0.0) * body_size
+	var sq_anchor := GROUND * (sy - 1.0) * 0.48 * body_size
 	# on a slope the capsule's round end sits nearer the surface than its length
-	pivot.position = up * (CAPSULE_HALF * (1.0 - up.y) - (prone_drop + tuck_drop * _tuck) * _lean + _raise + sin(_hop * PI) * hop_height
+	pivot.position = up * (CAPSULE_HALF * (1.0 - up.y) - (prone_drop + tuck_drop * _tuck) * _lean + _raise + hop_lift + sq_anchor
 			# however big it is drawn, it lies on the ground
 			+ _zap_lift() - GROUND * (1.0 - body.size)) + shift
 
@@ -502,7 +678,7 @@ func _pose() -> void:
 func _flap_flippers(v: Vector3, delta: float) -> void:
 	_flap_speed = lerpf(_flap_speed, v.length(), 1.0 - exp(-2.0 * delta / maxf(0.01, sweep_time)))
 	var sliding: bool = (anim.clip == "slide" or anim.clip == "butt_slide") and body.grounded and body.stunned <= 0.0 \
-			and not body.on_foot and not body.locked and body.braking <= 0.1
+			and not body.on_foot and not body.locked and body.braking <= 0.1 and (_juice == null or not _juice.suppress_flap)
 	var step := delta / maxf(0.01, flap_ease)
 	_flap_share = move_toward(_flap_share, smoothstep(0.5, 2.0, _flap_speed) if sliding else 0.0, step)
 	_flap_butt = move_toward(_flap_butt, 1.0 if body.on_butt else 0.0, step)
@@ -632,8 +808,8 @@ func _play(standing: bool, speed: float, delta: float) -> void:
 		clip = "trick_%d" % (body.trick + 1)
 		# the clip keeps step with the flip: forward while held, and on (or back) to level
 		rate = (body.flip_angle - _last_flip) / maxf(delta, 0.001) / TAU * anim.length(clip)
-	elif body.cheer_left > 0.0:
-		clip = "cheer_stand" if standing else "cheer_slide"
+	elif body.cheer_left > 0.0 and standing:
+		clip = "cheer_stand"
 	elif standing:
 		clip = "stand"
 		var line := run_from + (-run_margin if was == "run" else run_margin)
@@ -697,6 +873,14 @@ func _update_dust(v: Vector3, delta: float) -> void:
 		return
 	if _hidden or _is_zapped() or body.riding:
 		return
+	if body.stunned > 0.0 and not body.tumbling:
+		fx.dizzy(body.racer_id, feet + up * 1.45 * size, mine)
+	if _was_sleeping:
+		_sleep_puff -= delta
+		if _sleep_puff <= 0.0:
+			_sleep_puff = 1.9
+			fx.puffs.puff(feet + up * 1.28 * size + ahead * 0.28 * size, up * 0.45 + ahead * 0.12, 0.14 * size,
+					Color(0.92, 0.96, 1.0), up, Vector3.ZERO, mine, 0.0, 1.35, 0)
 	if body.locked:
 		if body.rev > 0.0:
 			fx.spray(body.racer_id, "rev", feet + back * 0.3 * size, back + up * 0.5, Vector3.ZERO,

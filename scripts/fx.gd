@@ -26,6 +26,7 @@ extends Node3D
 const DUST_SHADER := preload("res://shaders/fx_dust.gdshader")
 const PUFF_SHADER := preload("res://shaders/fx_puff.gdshader")
 const Puffs := preload("res://scripts/cloud_puffs.gd")
+const StarbitFx := preload("res://scripts/starbit_fx.gd")
 
 ## Specks in a pinch.
 const SPECKS := 80
@@ -640,6 +641,14 @@ func streaks(power: float, at: Vector3, way: Vector3) -> void:
 	_streak_fresh = GRACE
 	_streak_way = way
 	(_slots["streaks"][0] as Slot).at = at
+
+
+## Starbit burst with glowing line trails when a faster racer bonks another out of the way.
+func bonk(at: Vector3, push: Vector3, velocity := Vector3.ZERO, power := 1.0, mine := false) -> void:
+	var share := 1.0 if mine else _share(_distance(at))
+	if share <= 0.05:
+		return
+	StarbitFx.spawn(self, at, push, velocity, clampf(power, 0.4, 1.5))
 
 
 ## Three tiny puffs that circle above a spun-out racer's head, for as long as it's called.
