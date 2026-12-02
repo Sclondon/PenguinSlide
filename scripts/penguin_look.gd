@@ -115,6 +115,10 @@ const GROUND := 0.7
 ## It walks up to this speed and runs above it, with a margin so it can't flicker.
 @export var run_from: float = 1.5
 @export var run_margin: float = 0.2
+## On the belly: enters the dive pose above this speed and returns to the flapping belly
+## pose below it, with a margin so it can't flicker (m/s).
+@export var dive_pose_speed: float = 26.0
+@export var dive_pose_margin: float = 2.0
 ## The fastest the legs play, so they never blur.
 @export var max_playback: float = 3.4
 ## Waiting on the start line: how far it rocks once the button is held too long.
@@ -439,7 +443,6 @@ func update(delta: float) -> void:
 	var standing: bool = body.locked or body.on_foot or (body.finished and v.length() < 2.0)
 	_wobble_clock += delta
 	_lean = lerpf(_lean, 0.0 if standing else 1.0, clampf(delta * 7.0, 0.0, 1.0))
-	_tuck = lerpf(_tuck, 1.0 if body.tucked else 0.0, clampf(delta * 12.0, 0.0, 1.0))
 	_turn = lerpf(_turn, body.steer, clampf(delta * lean_smooth, 0.0, 1.0))
 	_hop = maxf(0.0, _hop - delta / maxf(0.01, hop_time))
 	if body.stunned > 0.0 and not body.tumbling:
@@ -448,6 +451,7 @@ func update(delta: float) -> void:
 		_spin = lerpf(wrapf(_spin, -PI, PI), 0.0, clampf(delta * 10.0, 0.0, 1.0))
 	_move_zap()
 	_play(standing, Vector2(v.x, v.z).length(), delta)
+	_tuck = lerpf(_tuck, 1.0 if anim.clip == "tuck" else 0.0, clampf(delta * 12.0, 0.0, 1.0))
 	anim.lean(_turn)
 	_tilt_over(v, standing, delta)
 	_flap_flippers(v, delta)
@@ -498,7 +502,7 @@ func _pose() -> void:
 func _flap_flippers(v: Vector3, delta: float) -> void:
 	_flap_speed = lerpf(_flap_speed, v.length(), 1.0 - exp(-2.0 * delta / maxf(0.01, sweep_time)))
 	var sliding: bool = (anim.clip == "slide" or anim.clip == "butt_slide") and body.grounded and body.stunned <= 0.0 \
-			and not body.tucked and not body.on_foot and not body.locked and body.braking <= 0.1
+			and not body.on_foot and not body.locked and body.braking <= 0.1
 	var step := delta / maxf(0.01, flap_ease)
 	_flap_share = move_toward(_flap_share, smoothstep(0.5, 2.0, _flap_speed) if sliding else 0.0, step)
 	_flap_butt = move_toward(_flap_butt, 1.0 if body.on_butt else 0.0, step)
@@ -535,7 +539,7 @@ func _tilt_over(v: Vector3, standing: bool, delta: float) -> void:
 		# another copy's steering is already worked out from how it turns
 		var real: float = body.steer if body.remote else _turning / maxf(body.turn_rate, 0.1)
 		var share := clampf(lean_by_steer * body.steer + lean_by_turn * clampf(real, -1.0, 1.0), -1.0, 1.0)
-		want = lean_most * share * lerpf(lean_slow, 1.0, smoothstep(4.0, maxf(4.1, lean_full_speed), speed)) * (lean_tuck if body.tucked else 1.0)
+		want = lean_most * share * lerpf(lean_slow, 1.0, smoothstep(4.0, maxf(4.1, lean_full_speed), speed)) * (lean_tuck if anim.clip == "tuck" else 1.0)
 	# as quick as it can be without going past and swinging back
 	var quick := 3.9 / maxf(0.02, lean_in_time if absf(want) > absf(_tilt) else lean_out_time)
 	var off := _tilt - want
@@ -645,13 +649,15 @@ func _play(standing: bool, speed: float, delta: float) -> void:
 			rate = clampf(rate, 0.1, max_playback)
 	elif body.on_butt:
 		clip = "butt_slide" if body.grounded else "butt_air"
-	elif body.tucked:
-		clip = "tuck"
 	elif body.braking > 0.1 and body.grounded:
 		clip = "brake"
+	else:
+		var dive_line := dive_pose_speed + (-dive_pose_margin if was == "tuck" else dive_pose_margin)
+		clip = "tuck" if speed > dive_line else "slide"
 	if clip == "brake" or was == "brake":
 		blend = brake_blend
-	if body.grounded and was.begins_with("butt") and clip in ["slide", "tuck", "brake"]:
+	if body.grounded and ((was.begins_with("butt") and clip in ["slide", "tuck", "brake"]) \
+			or (was in ["slide", "tuck", "brake"] and clip == "butt_slide")):
 		_hop = 1.0
 		blend = hop_time * 0.8
 	if was == "tumble" and standing:

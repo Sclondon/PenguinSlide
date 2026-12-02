@@ -61,8 +61,8 @@ const LAYER_FENCE := 4
 		linear_damp = value
 ## Air drag: deceleration = drag * speed^2. Sets the top speed a slope can give.
 @export var drag: float = 0.0048
-## How fast the heading turns at full stick (radians/sec).
-@export var turn_rate: float = 1.8
+## How fast the heading turns at full stick on your butt (radians/sec).
+@export var turn_rate: float = 2.2
 ## Steering reaches full authority at this speed and fades toward zero below it.
 @export var steer_ramp_speed: float = 6.0
 ## The furthest the stick can swing the heading off the way the track runs (degrees).
@@ -187,9 +187,11 @@ const LAYER_FENCE := 4
 @export var paddle_speed: float = 10.0
 
 @export_group("Tuck and jump")
-## Drag and turning while tucked, as fractions of the usual.
-@export var tuck_drag: float = 0.66
-@export var tuck_turn: float = 0.5
+## Belly slide (button held): drag, turning, friction (slickness) and extra acceleration.
+@export var tuck_drag: float = 0.62
+@export var tuck_turn: float = 0.22
+@export var belly_slip: float = 0.45
+@export var belly_accel: float = 3.2
 @export var jump_height: float = 1.8
 ## A button let go this soon after leaving the ice still jumps (seconds).
 @export var coyote_time: float = 0.15
@@ -497,7 +499,7 @@ func place(at: Transform3D, speed := 0.0) -> void:
 		zapped_ago = maxf(zapped_ago, zap_time)
 	arc = false
 	on_foot = false
-	on_butt = false
+	on_butt = true
 	cheer_left = 0.0
 	_mode_clock = 0.0
 	_down_blocked = false
@@ -898,6 +900,11 @@ func _physics_process(delta: float) -> void:
 		did.emit("use")
 		if riding:
 			return
+	if riding and not on_foot and able and not tumbling:
+		if _hold == "tuck" or _hold == "wave":
+			on_butt = false
+		elif _belly_left <= 0.0:
+			on_butt = true
 	tucked = not on_foot and not on_butt and (_hold == "tuck" or _hold == "carried" or _hold == "wave")
 	if not riding:
 		_turn_flip(_hold == "flip", delta)
@@ -976,7 +983,7 @@ func _physics_process(delta: float) -> void:
 	_kick = 0.0
 	surge = move_toward(surge, 1.0 if _surge_left > 0.0 else maxf(bank, slip), delta * 4.0)
 	var k := drag * drag_scale * (butt_drag if on_butt else 1.0) * (ice_drag if ice_left > 0.0 else 1.0) \
-			* (1.0 / (small_speed * small_speed) if small_left > 0.0 else 1.0) * (0.35 if boosting > 0.0 else (tuck_drag if tucked and _hold != "wave" else 1.0))
+			* (1.0 / (small_speed * small_speed) if small_left > 0.0 else 1.0) * (0.35 if boosting > 0.0 else (tuck_drag if not on_butt and _hold != "wave" else 1.0))
 	v -= v * minf(k * speed * delta, 0.5)
 	v -= v * minf(braking * brake_drag * delta, 0.5) * (1.0 if riding else 0.0)
 	var limit := boost_max_speed if boosting > 0.0 else max_speed
@@ -1001,7 +1008,7 @@ func _enter_waves() -> void:
 	if not _on_waves and (grounded or on_foot):
 		_flying = false
 	var free := absf(flip_angle) < 0.05 and _hold != "flip"
-	waving = _on_waves and here and not on_butt and not tumbling and free
+	waving = _on_waves and here and not tumbling and free
 	if waving and (_hold == "tuck" or _hold == "carried"):
 		_hold = "wave"
 	if not here:
@@ -1258,11 +1265,10 @@ func _walk(delta: float, v: Vector3, stick: Vector2, view: Vector3, riding: bool
 var _edge_wait := -1.0
 
 
-## Letting go of a tuck: is that a jump? Always on an old course. On a new track, only at a
-## small jump, with good timing.
+## Letting go of a belly slide: is that a jump? Only at a marked small jump, with good timing.
 func _timed_jump() -> bool:
 	if course == null or not course.has_method("next_jump"):
-		return true
+		return false
 	var found: Vector2 = course.next_jump()
 	if found.x < 0.0:
 		return false
@@ -1283,10 +1289,12 @@ func _use_button(held: bool, cancelled: bool, riding: bool, able: bool, delta: f
 	if cancelled or not able:
 		_hold = "spent" if held else ""
 		_edge_wait = -1.0
+		if not on_foot and riding and not tumbling:
+			on_butt = true
 		return ""
 	if _edge_wait >= 0.0:
 		_edge_wait -= delta
-		if _edge_wait < 0.0 and not on_foot and not on_butt and not waving and not _jumped and (riding or air_time < coyote_time):
+		if _edge_wait < 0.0 and not on_foot and not waving and not _jumped and (riding or air_time < coyote_time):
 			return "jump"
 	_hold_time += delta
 	if pressed:
@@ -1296,25 +1304,30 @@ func _use_button(held: bool, cancelled: bool, riding: bool, able: bool, delta: f
 				and not course.waves_at(track_s, wave_past).is_empty() and absf(flip_angle) < 0.05 and _flying):
 			_hold = "wave"
 			_wave_pressed = true
-		# a bump underfoot isn't a jump: pressing there is still a tuck
+			if not on_foot:
+				on_butt = false
+		# a bump underfoot isn't a jump: pressing there is still a belly slide
 		elif not riding and (_jumped or air_time > coyote_time):
 			_hold = "flip"
 			if absf(flip_angle) < 0.05:
 				trick = (trick + 1) % TRICKS
-		elif on_butt:
-			on_butt = false
-			_hold = "carried"
-			did.emit("belly")
+		elif on_foot:
+			_hold = "foot"
 		else:
-			_hold = "foot" if on_foot else "tuck"
+			if on_butt:
+				on_butt = false
+				did.emit("belly")
+			_hold = "tuck"
 	if released:
 		var was := _hold
 		_hold = ""
+		if (was == "tuck" or was == "wave") and not on_foot:
+			on_butt = true
 		if _jump_lock > 0.0 or _jumped or not (riding or air_time < coyote_time):
 			return ""
 		if was == "foot" and on_foot:
 			return "dive" if riding and _hold_time > tap_time and linear_velocity.length() > dive_min_speed else "jump"
-		if was == "tuck" and not on_foot and not on_butt and _timed_jump():
+		if was == "tuck" and not on_foot and _timed_jump():
 			return "jump"
 	return ""
 
@@ -1337,7 +1350,7 @@ func _land() -> void:
 	var done := flips
 	if turning and flip_angle < flip_grace:
 		# pressed just before touching down: the same as pressing just after
-		_hold = "spent" if on_foot else ("carried" if on_butt else "tuck")
+		_hold = "spent" if on_foot else "tuck"
 		on_butt = false
 		done = 0
 	elif turning or off > land_tolerance:
@@ -1374,9 +1387,10 @@ func _slide(delta: float, v: Vector3) -> Vector3:
 	# down onto the ice would hover over it.
 	if _ground_gap > 0.05:
 		v -= n * minf(_ground_gap * 12.0, 4.0)
+	var on_belly := not on_butt
 	var speed := v.length()
 	if speed > 0.2:
-		var authority := clampf(speed / steer_ramp_speed, 0.0, 1.0) * (tuck_turn if tucked and _hold != "wave" else 1.0) * (ice_turn if ice_left > 0.0 else 1.0)
+		var authority := clampf(speed / steer_ramp_speed, 0.0, 1.0) * (tuck_turn if on_belly else 1.0) * (ice_turn if ice_left > 0.0 else 1.0)
 		v = v.rotated(n, -_steer(v, n, steer) * turn_rate * authority * delta)
 	# The paddle fades out as we reach paddle_speed: it gets a racer going (and back out of
 	# a snowbank) without powering anyone along.
@@ -1387,11 +1401,16 @@ func _slide(delta: float, v: Vector3) -> Vector3:
 		var along := v.dot(forward)
 		if along < paddle_speed:
 			v += forward * paddle_accel * (1.0 - maxf(along, 0.0) / paddle_speed) * delta
+		if on_belly and stunned <= 0.0 and not rough:
+			var dir := v.normalized() if v.length() > 1.0 else forward
+			v += dir * belly_accel * delta
 	var mu := float(surface["friction"])
 	# Ground that could be walked on but is too steep to get up on must not hold a penguin
 	# still on its belly, or it could do neither: there it always slides.
 	if bool(surface["walk"]) and n.y < cos(deg_to_rad(stand_slope_deg)):
 		mu = minf(mu, tan(deg_to_rad(stand_slope_deg)) * 0.6)
+	if on_belly:
+		mu *= belly_slip
 	if ice_left > 0.0:
 		mu *= ice_slip
 	mu += float(surface["brake"]) * braking

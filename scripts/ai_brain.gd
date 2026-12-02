@@ -23,9 +23,6 @@ static var LEVELS := {
 ## time it takes (seconds).
 const FLIP_HOLD := 0.36
 const FLIP_SPARE := 0.25
-## How long it stays on its butt before choosing its belly: this, up to twice as long for
-## the worst (seconds).
-const BUTT_WAIT := 0.5
 ## On foot: aim this far ahead, jump a step when this near, tap for this long, and wait
 ## this long before another jump.
 const FOOT_AHEAD := 5.0
@@ -34,8 +31,8 @@ const TAP := 0.1
 const TAP_REST := 0.9
 ## The platform jump: this far from its edge, between the best and the worst (metres).
 const EDGE_JUMP := [0.35, 1.5]
-const TUCK_MIN := 1.2
-const TUCK_REST := 1.6
+const TUCK_MIN := 0.5
+const TUCK_REST := 0.4
 
 ## 0 (the back marker) to 1 (the one to beat): spreads the field out.
 var skill := 0.5
@@ -57,7 +54,6 @@ var _start_hold := 0.0
 var _edge_jump := 0.8
 var _tap_left := 0.0
 var _tap_rest := 0.0
-var _butt_clock := 0.0
 
 
 func setup(racer_skill: float, difficulty: String, race_node: Node) -> void:
@@ -369,16 +365,6 @@ func _button(penguin: Node3D, delta: float, straight: bool, settings: Dictionary
 					_hold_clock = FLIP_HOLD
 		return _holding
 	_tried_flip = false
-	if penguin.on_butt:
-		_holding = false
-		_hold_clock = 0.0
-		_butt_clock += delta
-		if _butt_clock > BUTT_WAIT * (2.0 - skill) * (1.0 + 0.3 * sin(_seed)):
-			_butt_clock = 0.0
-			_holding = true
-			_hold_clock = TUCK_MIN
-		return _holding
-	_butt_clock = 0.0
 	if _hold_clock <= 0.0 and _holding != straight:
 		_holding = straight
 		_hold_clock = TUCK_MIN if straight else TUCK_REST
