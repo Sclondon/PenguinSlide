@@ -165,7 +165,15 @@ func _show() -> void:
 		"ride_left": 1.0 - node.ride_age / maxf(0.1, race.items.shark_most) if node.riding else 1.0,
 		"ready": 1.0 - race.items.shrink_wait() / race.items.shrink_gap if node.item == "shrimp" else 1.0,
 		"link": link,
+		"speed": node.get_speed() * 3.6 if _dial_shown(mine) else -1.0, "boost": node.boosting > 0.0,
 	})
+
+
+## Not in the countdown or after the finish, or while the dev panel is open.
+func _dial_shown(mine: Dictionary) -> bool:
+	if race.phase != race.Phase.RACING or bool(mine["finished"]):
+		return false
+	return main.dev == null or main.dev.panel == null or not main.dev.panel.open
 
 
 ## What the big button does next. On the waves, it's always the usual tuck, and so it is on

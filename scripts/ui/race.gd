@@ -10,6 +10,7 @@ const ActionButton := preload("res://scripts/ui/action_button.gd")
 const ItemButton := preload("res://scripts/ui/item_button.gd")
 const Minimap := preload("res://scripts/ui/minimap.gd")
 const BigNumber := preload("res://scripts/ui/number.gd")
+const Speedometer := preload("res://scripts/ui/speedometer.gd")
 
 signal steered(push: Vector2)
 signal action_pressed
@@ -30,6 +31,7 @@ var steering: Steering
 var action: ActionButton
 var item: ItemButton
 var big: BigNumber
+var speedo: Speedometer
 var link: Plate
 
 var _live := true
@@ -71,6 +73,9 @@ func build() -> void:
 	link.icon_size = 0.6
 	link.visible = false
 	add_child(link)
+	speedo = Speedometer.new()
+	speedo.visible = false
+	add_child(speedo)
 	big = BigNumber.new()
 	add_child(big)
 	steering = Steering.new()
@@ -116,12 +121,15 @@ func arrange() -> void:
 	place(item, item_at.x - 42, item_at.y - 42, 84, 84)
 	place(steering, 0, 0, whole.x, whole.y)
 	steering.home = Vector2(dish_x, area.end.y - 76.0) * u
+	# just above the steering
+	var dial := Vector2(dish_x, area.end.y - 204.0)
+	place(speedo, dial.x - 42, dial.y - 42, 84, 84)
 	var half := size.x * 0.5
 	steering.zone = Rect2(half if _swapped else 0.0, 0.0, half, size.y)
 
 	# under pause if there's room above the item button, or beside it
 	var map_y := top + 58.0 + 12.0
-	var item_top := item_at.y - 62.0 if not _swapped else area.end.y - 166.0
+	var item_top := item_at.y - 62.0 if not _swapped else dial.y - 54.0
 	var map_x := area.end.x - 112.0
 	var tall := minf(150.0, item_top - map_y)
 	if tall < 120.0:
@@ -141,6 +149,7 @@ func arrange() -> void:
 ##   item: any icon or its file, or null;  count: a number to show, or 0;  ready: 0 to 1;
 ##       out: bool (a tap throws one);  hold: bool (it's held, not tapped)
 ##   riding: bool;  ride_left: 0 to 1. Only the item button and pause work then.
+##   speed: km/h, or -1 to hide the dial;  boost: bool
 ##   can_throw_ahead: bool (pushing up throws one ahead)
 ##   link: "" (fine), "lost" or "back" (reconnecting), or "wait" (for the others)
 func show_race(data: Dictionary) -> void:
@@ -157,6 +166,8 @@ func show_race(data: Dictionary) -> void:
 		item.set_item(data["item"], int(data.get("count", 0)), float(data.get("ready", 1.0)), data.get("out", false))
 	if data.has("item") or data.has("riding"):
 		_ride(data.get("hold", item.hold if not data.has("item") else false), data.get("riding", false), data.get("ride_left", 1.0))
+	if data.has("speed"):
+		speedo.set_speed(float(data["speed"]), data.get("boost", false))
 	if data.has("can_throw_ahead"):
 		steering.set_throw_ahead(data["can_throw_ahead"])
 	if data.has("link"):
@@ -233,6 +244,8 @@ func set_watching(on: bool) -> void:
 		return
 	_watching = on
 	let_go()
+	if on:
+		speedo.set_speed(-1.0, false)
 	for part: Control in [place_sign, steering, action]:
 		part.visible = not on
 	if on:

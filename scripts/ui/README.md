@@ -54,7 +54,7 @@ Add it to a `CanvasLayer`, then call its functions: its parts only exist once it
 
 - **Names:** nothing in the UI can change a player's name.
 - **Race data** (`show_race`, send any of it): `place` (1 to 8); `lap` with `laps`; `action` ("tuck", "jump", "dive" or
-  "trick", and anything else shows tuck) with `held`; `on_foot`; `can_throw_ahead`; `link` ("", "lost", "back" for
+  "trick", and anything else shows tuck) with `held`; `on_foot`; `can_throw_ahead`; `speed` (km/h, or -1 to hide the dial) with `boost`; `link` ("", "lost", "back" for
   reconnecting, or "wait"); and `item` with the things below. **Whatever goes with something is only read alongside it,
   and goes back to normal if it's left out.** On the waves, send "tuck" the whole time.
 - **Items:** `item` is any icon, or its file, or null or "" for none. If the file is missing, the board is bare but still
