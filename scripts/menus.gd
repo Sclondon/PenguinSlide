@@ -159,6 +159,7 @@ func show_standings(cup: RefCounted, my_id: int) -> void:
 	on.set_standings({"race": cup.done, "races": cup.courses.size(), "rows": cup.rows.map(func(row: Dictionary) -> Dictionary:
 		return {"name": str(row["name"]), "look": Link.look_of(str(row["skin"])), "me": int(row["id"]) == my_id,
 				"points": row["points"], "total": row["total"], "was": row["was"]})})
+	on.set_can_go(not main.net.active() or main.net.is_host, main.net.active())
 	show_screen("grand_prix")
 
 
@@ -171,9 +172,12 @@ func show_podium(rows: Array) -> void:
 		Look.prepare(model)
 		Look.dress_model(model, str(row["skin"]))
 		three.append({"name": str(row["name"]), "look": Link.look_of(str(row["skin"])), "model": model})
-	_page("grand_prix").set_podium(three)
+	var on := _page("grand_prix")
+	on.set_podium(three)
+	on.set_can_go(not main.net.active() or main.net.is_host, main.net.active())
 	for one: Dictionary in three:
 		(one["model"].get_node("AnimationPlayer") as AnimationPlayer).play("stand")
+	show_screen("grand_prix")
 
 
 func podium_shown() -> bool:
@@ -209,6 +213,8 @@ func refresh() -> void:
 		"results":
 			on.set_results({"alone": alone, "host": alone or main.net.is_host, "rows": _results.map(func(row: Dictionary) -> Dictionary:
 				return {"name": str(row["name"]), "look": Link.look_of(str(row["skin"])), "time": float(row["time"]), "me": int(row["id"]) == _results_me})})
+		"grand_prix":
+			on.set_can_go(alone or main.net.is_host, not alone)
 
 
 func _problem() -> String:
@@ -228,7 +234,10 @@ func _fill_lobby(on: Control) -> void:
 				"me": int(p["slot"]) == net.slot, "away": bool(p.get("away", false))})
 	# the server doesn't keep who's ready, and only the host knows how fast the rivals are
 	on.set_room({"code": net.code, "players": players, "host": net.is_host, "open": net.is_public, "can_ready": false,
-			"racing": net.racing, "course": Courses.get_course(main.course_id)["name"], "level": main.LEVELS.find(main.level) + 1})
+			"racing": net.racing, "grand_prix": main.lobby_grand_prix,
+			"can_grand_prix": Features.GRAND_PRIX and not Courses.new_tracks().is_empty(),
+			"course": "Grand Prix" if main.lobby_grand_prix else Courses.get_course(main.course_id)["name"],
+			"level": main.LEVELS.find(main.level) + 1})
 
 
 ## The player's own penguin, as it's dressed now, on that screen's stage.
@@ -329,11 +338,10 @@ func _connect_keypad(on: Control) -> void:
 
 
 func _connect_lobby(on: Control) -> void:
-	on.start_pressed.connect(func() -> void: main.sync.host_start(main.course_id, main.level))
+	on.start_pressed.connect(main.start_lobby_race)
 	on.open_changed.connect(func(now: bool) -> void: main.net.set_room({"public": now}))
-	on.course_stepped.connect(func(by: int) -> void:
-		main.set_course(Courses.next_id(main.course_id, by))
-		refresh())
+	on.grand_prix_toggled.connect(main.set_lobby_grand_prix)
+	on.course_stepped.connect(main.step_lobby_course)
 	on.level_picked.connect(_pick_level)
 	on.wardrobe_pressed.connect(_open_wardrobe)
 	on.back.connect(main.leave_room)

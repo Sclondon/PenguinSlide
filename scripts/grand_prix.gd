@@ -50,3 +50,50 @@ func add(results: Array) -> void:
 	now.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a["place"]) < int(b["place"]) if int(a["total"]) == int(b["total"]) else int(a["total"]) > int(b["total"]))
 	rows = now
+
+
+## If a player leaves mid-Grand Prix, a bot keeps their seat for the rest of the cup.
+func make_bot(seat: int) -> void:
+	for entry: Dictionary in grid:
+		if int(entry.get("seat", -1)) == seat and not bool(entry.get("bot", false)):
+			entry["bot"] = true
+			entry["seat"] = -1
+
+
+## Plain JSON-safe snapshot sent by the host at the start of each online Grand Prix race.
+func to_dict() -> Dictionary:
+	var out_totals := {}
+	for k in totals:
+		out_totals[str(k)] = int(totals[k])
+	return {"courses": courses.duplicate(), "done": done, "totals": out_totals, "rows": rows.duplicate(true)}
+
+
+static func from_dict(data: Dictionary, field: Array) -> RefCounted:
+	var cup := new()
+	cup.grid = field.duplicate(true)
+	cup.courses = []
+	for c in data.get("courses", []):
+		cup.courses.append(str(c))
+	cup.done = int(data.get("done", 0))
+	cup.totals = {}
+	var raw_totals: Variant = data.get("totals", {})
+	if raw_totals is Dictionary:
+		for k in raw_totals:
+			cup.totals[int(k)] = int(raw_totals[k])
+	for entry: Dictionary in cup.grid:
+		var id := int(entry["id"])
+		if not cup.totals.has(id):
+			cup.totals[id] = 0
+	cup.rows = []
+	for row: Variant in data.get("rows", []):
+		if row is Dictionary:
+			cup.rows.append({
+				"id": int(row.get("id", 0)),
+				"name": str(row.get("name", "")),
+				"skin": str(row.get("skin", "")),
+				"points": int(row.get("points", 0)),
+				"total": int(row.get("total", 0)),
+				"place": int(row.get("place", 0)),
+				"was": int(row.get("was", 0)),
+			})
+	return cup

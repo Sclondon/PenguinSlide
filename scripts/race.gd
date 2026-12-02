@@ -181,6 +181,13 @@ func setup(ground: Node3D, grid: Array, mine_id: int, host: bool, alone: bool, l
 	items.setup(self)
 	apply_roles()
 	_track_racers(0.0)
+	if track != null and track.has_method(&"watch_chick"):
+		track.watch_chick(racers, my_id)
+
+
+func _exit_tree() -> void:
+	if track != null and is_instance_valid(track) and track.has_method(&"forget_chick"):
+		track.forget_chick()
 
 
 func racer(id: int) -> Dictionary:

@@ -13,6 +13,7 @@ const SLIDE := 0.24
 signal next_pressed
 
 var next: UiButton
+var leave: UiButton
 var race_plate: Plate
 var wait: Plate
 
@@ -52,6 +53,9 @@ func build() -> void:
 		_names.append(plate)
 	next = button("block_a", "i_next", func() -> void: next_pressed.emit())
 	next.icon_size = 0.7
+	leave = button("block_b", "i_leave", func() -> void: back.emit())
+	leave.icon_size = 0.66
+	leave.visible = false
 	wait = Plate.new()
 	wait.board = "row_a"
 	wait.icon = "i_bubble"
@@ -88,9 +92,11 @@ func set_podium(three: Array) -> void:
 	_pick_parts()
 
 
-func set_can_go(on: bool) -> void:
+func set_can_go(on: bool, show_leave := false) -> void:
 	next.visible = on
 	wait.visible = not on
+	leave.visible = show_leave
+	first = next if on else (leave if show_leave else null)
 
 
 func _pick_parts() -> void:
@@ -128,6 +134,7 @@ func _put_rows() -> void:
 func arrange() -> void:
 	if next == null:
 		return
+	place(leave, area.position.x, area.position.y, 64, 64)
 	if wide:
 		place(race_plate, area.end.x - 100, area.position.y + 4, 96, 44)
 		place(next, area.end.x - 92, area.end.y - 88, 88, 84)

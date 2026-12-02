@@ -6,6 +6,7 @@ const TrackData := preload("res://scripts/track/track_data.gd")
 const TrackMap := preload("res://scripts/track/track_map.gd")
 const TrackObjects := preload("res://scripts/track/track_objects.gd")
 const TrackMesh := preload("res://scripts/track/track_mesh.gd")
+const ChickScene := preload("res://scenes/chick.tscn")
 
 ## How far below the lowest track the plain sea is.
 const SEA_BELOW := 14.0
@@ -16,8 +17,11 @@ var sea_level := 0.0
 ## The item bubbles and boost pads (see track_objects.gd for what each has).
 var bubbles: Array = []
 var pads: Array = []
+## The baby penguin watching beside the track (null on dev/test tracks).
+var chick: Node3D
 
 var _mesh: TrackMesh
+var _sea_mat: StandardMaterial3D
 
 
 ## [{id, name, fingerprint, playable, ready}] for each course the game may list, in order:
@@ -45,6 +49,7 @@ func build(course_id: String, path := TrackData.PATH) -> bool:
 	_mesh.add_pads(pads)
 	sea_level = data.bounds.position.y - SEA_BELOW
 	_add_sea()
+	_add_chick()
 	return true
 
 
@@ -147,14 +152,77 @@ func triangles() -> Vector2i:
 	return _mesh.triangles()
 
 
+func set_sea_color(color: Color) -> void:
+	if _sea_mat != null:
+		_sea_mat.albedo_color = color
+
+
+func watch_chick(racers: Array, my_id: int) -> void:
+	if chick != null and is_instance_valid(chick):
+		chick.call(&"watch", racers, my_id)
+
+
+func forget_chick() -> void:
+	if chick != null and is_instance_valid(chick):
+		chick.call(&"forget")
+
+
+func _add_chick() -> void:
+	if not data.sections.is_empty():
+		return
+	var pos := Vector3.ZERO
+	var facing_rad := 0.0
+	var placed := false
+	if not data.chick.is_empty() and data.chick.has("pos"):
+		var raw: Array = data.chick["pos"]
+		if raw.size() >= 3:
+			pos = Vector3(float(raw[0]), float(raw[1]), float(raw[2]))
+			facing_rad = -deg_to_rad(float(data.chick.get("facing", 0.0)))
+			placed = true
+	if not placed and not data.lap.is_empty():
+		for pi: int in data.lap:
+			var p := data.pieces[pi]
+			if p.launch >= 0 or p.n < 2:
+				continue
+			var s := minf(12.0, p.length * 0.5)
+			var idx := mini(p.n - 1, maxi(0, int(round(s / maxf(p.step, 0.01)))))
+			var edge := p.floor_right[idx] + p.soft_right[idx] + 2.2
+			pos = map.surface_point(p.index, s, edge, 0.0)
+			var mid := map.surface_point(p.index, s, 0.0, 0.0)
+			var to_track := mid - pos
+			facing_rad = -atan2(to_track.x, -to_track.z)
+			placed = true
+			break
+	if not placed:
+		return
+	# A plain little shelf under his feet while the stage art is still simple shapes.
+	var stand := MeshInstance3D.new()
+	stand.name = "ChickShelf"
+	var box := BoxMesh.new()
+	box.size = Vector3(2.2, 0.6, 2.2)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.76, 0.78, 0.82)
+	mat.roughness = 0.85
+	box.material = mat
+	stand.mesh = box
+	stand.position = pos + Vector3(0.0, -0.3, 0.0)
+	stand.rotation.y = facing_rad
+	add_child(stand)
+	chick = ChickScene.instantiate()
+	chick.name = "Chick"
+	chick.position = pos
+	chick.rotation.y = facing_rad
+	add_child(chick)
+
+
 func _add_sea() -> void:
 	var sea := MeshInstance3D.new()
 	sea.name = "Sea"
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(3000, 3000)
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.1, 0.28, 0.42)
-	plane.material = material
+	_sea_mat = StandardMaterial3D.new()
+	_sea_mat.albedo_color = Color(0.1, 0.28, 0.42)
+	plane.material = _sea_mat
 	sea.mesh = plane
 	var middle := data.bounds.get_center()
 	sea.position = Vector3(middle.x, sea_level, middle.z)

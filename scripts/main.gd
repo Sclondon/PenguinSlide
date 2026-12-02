@@ -53,6 +53,8 @@ var player_name := GUEST
 ## The player's look: an id from looks.gd.
 var skin := Looks.PLAIN
 var course_id := "bunny"
+## Whether the online lobby is set to run a 4-race Grand Prix instead of a single course.
+var lobby_grand_prix := false
 var level := "normal"
 ## The race controls are the other way round, for left-handed players.
 var swapped := false
@@ -236,10 +238,35 @@ func set_swapped(on: bool) -> void:
 func set_course(id: String) -> void:
 	course_id = id
 	save_settings()
-	if net.active() and net.is_host:
+	if net.active() and net.is_host and not lobby_grand_prix:
 		net.set_room({"course": id})
 	if state != "race" and state != "results":
 		_start_demo()
+
+
+func set_lobby_grand_prix(on: bool) -> void:
+	lobby_grand_prix = on and not Courses.new_tracks().is_empty()
+	if net.active() and net.is_host:
+		net.set_room({"course": Courses.GRAND_PRIX if lobby_grand_prix else course_id})
+	menus.refresh()
+
+
+func step_lobby_course(by: int) -> void:
+	var cur := Courses.GRAND_PRIX if lobby_grand_prix else course_id
+	var next := Courses.next_lobby_id(cur, by)
+	if next == Courses.GRAND_PRIX:
+		set_lobby_grand_prix(true)
+	else:
+		lobby_grand_prix = false
+		set_course(next)
+		menus.refresh()
+
+
+func start_lobby_race() -> void:
+	if lobby_grand_prix:
+		sync.host_start_grand_prix(level)
+	else:
+		sync.host_start(course_id, level)
 
 
 func set_level(value: String) -> void:
@@ -262,9 +289,11 @@ func _ensure_course(id: String) -> void:
 			var which: Array = dev.course() if dev != null else TEST_TRACK
 			track.build(which[0], which[1])
 			world.hide_far()
+			world.set_sky(which[0], track)
 		return
 	if Courses.is_new(id):
 		if track != null and track.data.id == id:
+			world.set_sky(id, track)
 			return
 		_clear_ground()
 		track = Track.new()
@@ -272,8 +301,10 @@ func _ensure_course(id: String) -> void:
 		add_child(track)
 		track.build(id)
 		world.hide_far()
+		world.set_sky(id, track)
 		return
 	if course != null and course.id == id:
+		world.set_sky("")
 		for group: Array in [course.snowmen]:
 			for item: Dictionary in group:
 				item["back"] = 0.0
@@ -285,6 +316,7 @@ func _ensure_course(id: String) -> void:
 	add_child(course)
 	course.build(id, Courses.get_course(id))
 	world.show_far()
+	world.set_sky("")
 	world.dress(course)
 
 
@@ -383,8 +415,12 @@ func start_grand_prix() -> void:
 	_start_alone(grand_prix.next_course(), grand_prix.grid.duplicate(true))
 
 
-## The standings' one button: the next race, then the podium, then the title.
+## The standings' one button: the next race, then the podium, then the title (or lobby online).
 func next_in_grand_prix() -> void:
+	if net.active():
+		if net.is_host:
+			sync.host_next_grand_prix(level)
+		return
 	if grand_prix == null:
 		show_title()
 	elif not grand_prix.over():
@@ -393,6 +429,14 @@ func next_in_grand_prix() -> void:
 		show_title()
 	else:
 		menus.show_podium(grand_prix.rows.slice(0, 3))
+
+
+func show_online_podium() -> void:
+	if grand_prix == null:
+		return
+	state = "results"
+	hud.visible = false
+	menus.show_podium(grand_prix.rows.slice(0, 3))
 
 
 func start_solo() -> void:
@@ -420,11 +464,6 @@ func _start_alone(id: String, grid: Array) -> void:
 
 ## Called by netsync when the host's "start" arrives (and on the host itself).
 func begin_online_race(message: Dictionary) -> void:
-	grand_prix = null
-	course_id = str(message.get("course", course_id))
-	if not Courses.has(course_id):
-		course_id = "bunny"
-	_ensure_course(course_id)
 	var grid: Array = message["grid"]
 	var my_id := -1
 	for entry: Dictionary in grid:
@@ -432,6 +471,17 @@ func begin_online_race(message: Dictionary) -> void:
 		entry["seat"] = int(entry["seat"])
 		if int(entry["seat"]) == net.slot and not bool(entry["bot"]):
 			my_id = int(entry["id"])
+	var gp_data: Variant = message.get("gp", null)
+	if gp_data is Dictionary:
+		grand_prix = GrandPrix.from_dict(gp_data, grid)
+	else:
+		grand_prix = null
+	var race_course := str(message.get("course", course_id))
+	if not Courses.has(race_course):
+		race_course = "bunny"
+	if grand_prix == null:
+		course_id = race_course
+	_ensure_course(race_course)
 	state = "race"
 	_new_race(grid, my_id, net.is_host, false, str(message.get("level", "normal")))
 	online = true
@@ -442,9 +492,12 @@ func begin_online_race(message: Dictionary) -> void:
 
 
 func to_lobby() -> void:
+	grand_prix = null
 	state = "lobby"
 	online = false
-	course_id = net.course if Courses.has(net.course) else course_id
+	lobby_grand_prix = net.course == Courses.GRAND_PRIX
+	if not lobby_grand_prix and Courses.has(net.course):
+		course_id = net.course
 	_start_demo()
 	menus.show_screen("lobby")
 
@@ -563,7 +616,9 @@ func _on_room_changed() -> void:
 	if state == "online" or state == "title":
 		to_lobby()
 	elif state == "lobby":
-		if Courses.has(net.course) and net.course != course_id:
+		var wants_gp: bool = net.course == Courses.GRAND_PRIX
+		lobby_grand_prix = wants_gp
+		if not lobby_grand_prix and Courses.has(net.course) and net.course != course_id:
 			course_id = net.course
 			_start_demo()
 		menus.refresh()

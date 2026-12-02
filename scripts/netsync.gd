@@ -22,6 +22,8 @@ extends Node
 ## nobody time; the host only collects the times.
 
 const Looks := preload("res://scripts/looks.gd")
+const Courses := preload("res://scripts/courses.gd")
+const GrandPrix := preload("res://scripts/grand_prix.gd")
 
 const K_STATE := 83  # S
 const K_JSON := 74   # J
@@ -30,7 +32,7 @@ const SEND_EVERY := 1.0 / 15.0
 const FIELD := 6
 ## Bump when the packets, the courses or the rules of a race change, so a player on an old
 ## page is told to reload.
-const PROTOCOL := 7
+const PROTOCOL := 8
 ## The host starts the countdown without a machine that hasn't built the course by now.
 const LOAD_WAIT := 10.0
 
@@ -117,12 +119,52 @@ func pick_field() -> Array:
 func host_start(course_id: String, level: String) -> void:
 	if not net.is_host:
 		return
+	if course_id == Courses.GRAND_PRIX:
+		host_start_grand_prix(level)
+		return
 	var grid := pick_field()
 	race_no = (race_no + 1) % 250
 	var message := {"t": "start", "n": race_no, "course": course_id, "level": level, "grid": grid, "proto": PROTOCOL}
 	net.set_room({"racing": true, "course": course_id})
 	net.send_json(net.BROADCAST, message)
 	_start(message)
+
+
+## Host: start a 4-race online Grand Prix for everyone in the room.
+func host_start_grand_prix(level: String) -> void:
+	if not net.is_host or Courses.new_tracks().is_empty():
+		return
+	var cup := GrandPrix.new()
+	cup.begin(pick_field())
+	_host_send_gp_race(cup, level)
+
+
+func _host_send_gp_race(cup: RefCounted, level: String) -> void:
+	var next_id: String = cup.next_course()
+	var grid: Array = cup.grid.duplicate(true)
+	race_no = (race_no + 1) % 250
+	var message := {
+		"t": "start", "n": race_no, "course": next_id, "level": level,
+		"grid": grid, "proto": PROTOCOL, "gp": cup.to_dict(),
+	}
+	net.set_room({"racing": true, "course": Courses.GRAND_PRIX})
+	net.send_json(net.BROADCAST, message)
+	_start(message)
+
+
+## Host: advance an online Grand Prix from standings to next race, podium, or back to lobby.
+func host_next_grand_prix(level: String) -> void:
+	if not net.is_host:
+		return
+	if main.grand_prix == null:
+		host_lobby()
+	elif not main.grand_prix.over():
+		_host_send_gp_race(main.grand_prix, level)
+	elif main.menus.podium_shown():
+		host_lobby()
+	else:
+		net.send_json(net.BROADCAST, {"t": "gp_podium", "n": race_no})
+		main.show_online_podium()
 
 
 func _start(message: Dictionary) -> void:
@@ -173,7 +215,8 @@ func on_race_event(kind: String, data: Dictionary) -> void:
 		"over":
 			if net.is_host:
 				net.send_json(net.BROADCAST, {"t": "over", "n": race_no, "rows": data["rows"]})
-				net.set_room({"racing": false})
+				if main.grand_prix == null:
+					net.set_room({"racing": false})
 
 
 func _on_room_changed() -> void:
@@ -188,7 +231,7 @@ func _on_room_changed() -> void:
 			if race.phase == race.Phase.GRID:
 				_go_sent = false
 				_load_wait = LOAD_WAIT - 2.0
-			elif race.phase == race.Phase.OVER:
+			elif race.phase == race.Phase.OVER and main.grand_prix == null:
 				net.set_room({"racing": false})
 	_was_host = net.is_host
 
@@ -198,6 +241,8 @@ func _on_left(seat: int) -> void:
 	if race:
 		race.away_seats.erase(seat)
 		race.make_bot(seat)
+	if main.grand_prix != null:
+		main.grand_prix.make_bot(seat)
 
 
 # ---------------------------------------------------------------- packets
@@ -330,6 +375,9 @@ func _on_message(from: int, message: Dictionary) -> void:
 		"over":
 			if from == net.host_slot:
 				race.show_results(message.get("rows", []))
+		"gp_podium":
+			if from == net.host_slot:
+				main.show_online_podium()
 
 
 ## A player is back after a dropped connection: tell them what they missed.
@@ -342,6 +390,9 @@ func _answer_hello(seat: int, message: Dictionary) -> void:
 	if int(message.get("n", -1)) != race_no:
 		net.send_json(seat, {"t": "lobby"})
 	elif race.phase == race.Phase.OVER:
-		net.send_json(seat, {"t": "over", "n": race_no, "rows": race.results})
+		if main.grand_prix != null and main.menus.podium_shown():
+			net.send_json(seat, {"t": "gp_podium", "n": race_no})
+		else:
+			net.send_json(seat, {"t": "over", "n": race_no, "rows": race.results})
 	elif race.phase >= race.Phase.COUNTDOWN and int(message.get("phase", 0)) == race.Phase.GRID:
 		net.send_json(seat, {"t": "go", "n": race_no, "in": maxf(0.0, race.countdown)})

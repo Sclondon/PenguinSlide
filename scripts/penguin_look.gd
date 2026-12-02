@@ -227,12 +227,16 @@ func setup(penguin: RigidBody3D) -> void:
 	anim.play("stand")
 	zap = ZapLook.new()
 	zap.setup(model.get_node("penguin_rig/Skeleton3D/skeleton"), meshes_of(model))
+	for mesh in meshes_of(model):
+		mesh.layers = 3
+	(model.get_node("penguin_rig/Skeleton3D/skeleton") as MeshInstance3D).layers = 3
 	var head := BoneAttachment3D.new()
 	model.get_node("penguin_rig/Skeleton3D").add_child(head)
 	head.bone_name = "head"
 	var crown_at: Vector3 = KINDS[kind]["crown"]
 	_crown = MeshInstance3D.new()
 	_crown.mesh = Items.mesh("ice_crown_worn")
+	_crown.layers = 3
 	_crown.transform = Transform3D(Basis.from_scale(Vector3.ONE * crown_at.z), Vector3(0.0, crown_at.x, crown_at.y))
 	_crown.visible = false
 	head.add_child(_crown)

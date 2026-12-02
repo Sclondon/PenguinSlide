@@ -13,6 +13,7 @@ const Course := preload("res://scripts/ui/course.gd")
 signal start_pressed
 signal ready_changed(on: bool)
 signal open_changed(on: bool)
+signal grand_prix_toggled(on: bool)
 signal course_stepped(by: int)
 signal level_picked(level: int)
 signal wardrobe_pressed
@@ -22,6 +23,7 @@ var wardrobe: UiButton
 var code_sign: Sign
 var start: UiButton
 var ready_button: UiButton
+var cup: UiButton
 var door: UiButton
 var before: UiButton
 var after: UiButton
@@ -56,6 +58,9 @@ func build() -> void:
 	levels = Levels.new()
 	levels.picked.connect(func(now: int) -> void: level_picked.emit(now))
 	add_child(levels)
+	cup = button("block_d", "i_cup", func() -> void: grand_prix_toggled.emit(not _room.get("grand_prix", false)))
+	cup.icon_size = 0.7
+	cup.visible = false
 	door = button("block_d", "i_open", func() -> void: open_changed.emit(not _room.get("open", false)))
 	door.icon_size = 0.7
 	start = button("play", "i_play", func() -> void: start_pressed.emit())
@@ -100,6 +105,8 @@ func set_room(room: Dictionary) -> void:
 	levels.set_fixed(not host or racing)
 	for part: UiButton in [before, after]:
 		part.visible = host and not racing
+	cup.visible = host and not racing and bool(room.get("can_grand_prix", false))
+	cup.set_picked(bool(room.get("grand_prix", false)))
 	door.icon = "i_open" if room.get("open", false) else "i_lock"
 	door.visible = host
 	start.visible = host and not racing
@@ -154,8 +161,13 @@ func _put_choices(x: float, y: float, across: float, host: bool) -> void:
 	var room := side + 4.0 if host else 10.0
 	place(course_plate, x + room, y + 4.0, across - room * 2.0, 56)
 	if host:
-		place(levels, x + 20, y + 76, across - 124, 62)
-		place(door, x + across - 88, y + 72, 70, 70)
+		if cup.visible:
+			place(levels, x + 12, y + 76, across - 172, 62)
+			place(cup, x + across - 154, y + 72, 70, 70)
+			place(door, x + across - 78, y + 72, 70, 70)
+		else:
+			place(levels, x + 20, y + 76, across - 124, 62)
+			place(door, x + across - 88, y + 72, 70, 70)
 	else:
 		place(levels, x + (across - 190.0) * 0.5, y + 76, 190, 62)
 

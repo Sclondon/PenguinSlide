@@ -75,6 +75,7 @@ const TrackData := preload("res://scripts/track/track_data.gd")
 ## The new looping tracks, after the old courses. (Turned off, they're gone from every list.)
 const NEW_TRACKS := true
 const LAST := "aurora_highway"
+const GRAND_PRIX := "grand_prix"
 
 static var _new := {}
 static var _read := false
@@ -101,6 +102,8 @@ static func has(id: String) -> bool:
 
 ## A course's table. A new track has only its name here: its data is its own.
 static func get_course(id: String) -> Dictionary:
+	if id == GRAND_PRIX:
+		return {"name": "Grand Prix"}
 	if is_new(id):
 		return {"name": new_tracks()[id]}
 	return COURSES[id] if COURSES.has(id) else COURSES["bunny"]
@@ -109,6 +112,16 @@ static func get_course(id: String) -> Dictionary:
 static func next_id(id: String, step := 1) -> String:
 	var ids: Array = ORDER + new_tracks().keys()
 	return ids[posmod(ids.find(id) + step, ids.size())]
+
+
+static func next_lobby_id(id: String, step := 1) -> String:
+	var ids: Array = ORDER + new_tracks().keys()
+	if not new_tracks().is_empty():
+		ids.append(GRAND_PRIX)
+	var at := ids.find(id)
+	if at < 0:
+		at = 0
+	return ids[posmod(at + step, ids.size())]
 
 
 ## A Grand Prix: `count` different new tracks, and Aurora Highway last if it's one of them.

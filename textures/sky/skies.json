@@ -1,0 +1,213 @@
+{
+  "notes": [
+    "Light for each course's sky. First four are Claude's picks; underwater, whale, pirate_ship and magic_castle are Gemini's first passes. None tested on a phone.",
+    "Directions: azimuth is clockwise seen from above, from -Z (0) through +X (90). Elevation is above the horizon. Vector to the sun: (sin az * cos el, sin el, -cos az * cos el), which replaces Mats.TO_SUN. Don't turn the sky (sky_rotation), or the sun won't match.",
+    "Colours are sRGB, 0 to 1, as Color() takes them. They're for the game's Linear tonemap with no adjustments.",
+    "Sky: PanoramaSkyMaterial with filter on and energy_multiplier 1. Set background_mode to BG_SKY.",
+    "Ambient: AMBIENT_SOURCE_COLOR, with REFLECTION_SOURCE_DISABLED, so nothing is lit from the sky picture. Load one sky at a time.",
+    "Sun: the only light with shadows. Keep the game's light_specular 0.15, orthogonal shadows and shadow distance 140.",
+    "Fill: a second DirectionalLight3D with no shadows, light_specular 0 and light_cull_mask 2, so it lights only layer 2. Put the penguins, their clothes and the items on layers 1 and 2 (layers = 3), and the course on layer 1 only.",
+    "Fog: depth fog, with density 1, fog_sky_affect 0 and the game's distances. Its colour is the sky picture's just below the horizon."
+  ],
+  "import": {
+    "size": [2048, 1024],
+    "compress_mode": 0,
+    "compress_mode_name": "Lossless",
+    "mipmaps": false,
+    "detect_3d_compress_to": 0
+  },
+  "skies": {
+    "shiverstone_peak": {
+      "texture": "res://textures/sky/shiverstone_peak.png",
+      "sun": {
+        "azimuth_deg": 30,
+        "elevation_deg": 25,
+        "color": [1, 0.85, 0.66],
+        "energy": 0.42
+      },
+      "ambient": {
+        "color": [0.92, 0.84, 0.92],
+        "energy": 0.6
+      },
+      "fill": {
+        "color": [1, 0.91, 0.92],
+        "energy": 1.3,
+        "elevation_deg": 18
+      },
+      "fog": {
+        "color": [0.95, 0.79, 0.71],
+        "begin": 500,
+        "end": 3200
+      },
+      "sea": [0.42, 0.44, 0.62]
+    },
+    "glacial_pass": {
+      "texture": "res://textures/sky/glacial_pass.png",
+      "sun": {
+        "azimuth_deg": 320,
+        "elevation_deg": 36,
+        "color": [1, 0.97, 0.91],
+        "energy": 0.26
+      },
+      "ambient": {
+        "color": [0.84, 0.91, 1],
+        "energy": 0.56
+      },
+      "fill": {
+        "color": [0.92, 0.96, 1],
+        "energy": 1.2,
+        "elevation_deg": 18
+      },
+      "fog": {
+        "color": [0.64, 0.78, 0.88],
+        "begin": 500,
+        "end": 3200
+      },
+      "sea": [0.25, 0.46, 0.65]
+    },
+    "beach": {
+      "texture": "res://textures/sky/beach.png",
+      "sun": {
+        "azimuth_deg": 40,
+        "elevation_deg": 42,
+        "color": [1, 0.95, 0.82],
+        "energy": 0.28
+      },
+      "ambient": {
+        "color": [0.9, 0.96, 1],
+        "energy": 0.58
+      },
+      "fill": {
+        "color": [1, 0.97, 0.91],
+        "energy": 1.1,
+        "elevation_deg": 18
+      },
+      "fog": {
+        "color": [0.67, 0.89, 0.89],
+        "begin": 500,
+        "end": 3200
+      },
+      "sea": [0.24, 0.68, 0.76]
+    },
+    "aurora_highway": {
+      "texture": "res://textures/sky/aurora_highway.png",
+      "sun": {
+        "azimuth_deg": 48,
+        "elevation_deg": 40,
+        "color": [0.78, 0.87, 1],
+        "energy": 0.3
+      },
+      "ambient": {
+        "color": [0.72, 0.8, 1],
+        "energy": 0.5
+      },
+      "fill": {
+        "color": [0.9, 0.95, 1],
+        "energy": 1.3,
+        "elevation_deg": 18
+      },
+      "fog": {
+        "color": [0.35, 0.48, 0.72],
+        "begin": 500,
+        "end": 3200
+      },
+      "sea": [0.16, 0.27, 0.49]
+    },
+    "underwater": {
+      "texture": "res://textures/sky/underwater.png",
+      "sun": {
+        "azimuth_deg": 20,
+        "elevation_deg": 68,
+        "color": [0.82, 0.98, 1.0],
+        "energy": 0.32
+      },
+      "ambient": {
+        "color": [0.55, 0.85, 0.92],
+        "energy": 0.62
+      },
+      "fill": {
+        "color": [0.85, 0.97, 1.0],
+        "energy": 1.2,
+        "elevation_deg": 18
+      },
+      "fog": {
+        "color": [0.20, 0.54, 0.66],
+        "begin": 500,
+        "end": 3200
+      },
+      "sea": [0.09, 0.34, 0.48]
+    },
+    "whale": {
+      "texture": "res://textures/sky/whale.png",
+      "sun": {
+        "azimuth_deg": 0,
+        "elevation_deg": 82,
+        "color": [1.0, 0.94, 0.88],
+        "energy": 0.3
+      },
+      "ambient": {
+        "color": [0.94, 0.78, 0.80],
+        "energy": 0.64
+      },
+      "fill": {
+        "color": [1.0, 0.92, 0.90],
+        "energy": 1.15,
+        "elevation_deg": 18
+      },
+      "fog": {
+        "color": [0.78, 0.52, 0.56],
+        "begin": 500,
+        "end": 3200
+      },
+      "sea": [0.18, 0.45, 0.50]
+    },
+    "pirate_ship": {
+      "texture": "res://textures/sky/pirate_ship.png",
+      "sun": {
+        "azimuth_deg": 78,
+        "elevation_deg": 16,
+        "color": [1.0, 0.88, 0.68],
+        "energy": 0.38
+      },
+      "ambient": {
+        "color": [0.84, 0.90, 0.88],
+        "energy": 0.58
+      },
+      "fill": {
+        "color": [1.0, 0.93, 0.85],
+        "energy": 1.25,
+        "elevation_deg": 18
+      },
+      "fog": {
+        "color": [0.73, 0.83, 0.75],
+        "begin": 500,
+        "end": 3200
+      },
+      "sea": [0.20, 0.46, 0.49]
+    },
+    "magic_castle": {
+      "texture": "res://textures/sky/magic_castle.png",
+      "sun": {
+        "azimuth_deg": 312,
+        "elevation_deg": 26,
+        "color": [0.95, 0.86, 1.0],
+        "energy": 0.34
+      },
+      "ambient": {
+        "color": [0.74, 0.66, 0.86],
+        "energy": 0.58
+      },
+      "fill": {
+        "color": [0.96, 0.89, 1.0],
+        "energy": 1.28,
+        "elevation_deg": 18
+      },
+      "fog": {
+        "color": [0.64, 0.53, 0.66],
+        "begin": 500,
+        "end": 3200
+      },
+      "sea": [0.24, 0.21, 0.39]
+    }
+  }
+}

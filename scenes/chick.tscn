@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/chick.gd" id="1_chick"]
+[ext_resource type="PackedScene" path="res://models/chick/chick.glb" id="2_model"]
+[ext_resource type="Shader" path="res://shaders/down.gdshader" id="3_down"]
+
+[sub_resource type="ShaderMaterial" id="mat_down"]
+shader = ExtResource("3_down")
+
+[node name="Chick" type="Node3D"]
+physics_interpolation_mode = 2
+script = ExtResource("1_chick")
+down_material = SubResource("mat_down")
+
+[node name="Model" parent="." instance=ExtResource("2_model")]
+
+[node name="OnScreen" type="VisibleOnScreenNotifier3D" parent="."]
+aabb = AABB(-0.45, -0.05, -0.45, 0.9, 0.9, 0.9)
