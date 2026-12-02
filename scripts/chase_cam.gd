@@ -31,14 +31,25 @@ const LAYER_WORLD := 1
 ## The most it looks up and down on a launch (degrees).
 @export var arc_up_deg: float = 12.0
 @export var arc_down_deg: float = 38.0
-## Extra distance at full speed.
+## Extra distance at full speed, and extra pullback while boosting.
 @export var fast_distance: float = 1.2
+@export var boost_distance: float = 0.75
 @export var look_ahead: float = 7.0
 @export var turn_speed: float = 5.5
-@export var base_fov: float = 66.0
-@export var fast_fov: float = 92.0
-@export var full_speed: float = 42.0
-@export var surge_fov: float = 7.0
+@export var base_fov: float = 62.0
+@export var fast_fov: float = 95.0
+@export var full_speed: float = 44.0
+## Non-linear speed curve (> 1 keeps slow speeds calm and opens up dramatically at high speed).
+@export var fov_curve: float = 1.4
+## Extra FOV when belly-sliding fast, boosting / on the shark, surging, or accelerating hard.
+@export var belly_fov: float = 4.5
+@export var boost_fov: float = 13.0
+@export var surge_fov: float = 7.5
+@export var accel_fov: float = 4.5
+## FOV snaps wide fast on speed bursts and relaxes smoothly when slowing down.
+@export var fov_in_speed: float = 9.0
+@export var fov_out_speed: float = 3.8
+@export var max_fov: float = 112.0
 ## Extra for an upright screen, whose view is narrow.
 @export var portrait_fov: float = 8.0
 ## How far below the line of the track it looks (degrees), on a wide and an upright screen.
@@ -71,6 +82,9 @@ var _angle := 0.0
 var _foot := 0.0
 var _wave_rise := 0.0
 var _wave_in := 0.0
+var _last_speed := 0.0
+var _accel_kick := 0.0
+var _boost_reach := 0.0
 var _fresh := true
 
 
@@ -118,7 +132,20 @@ func _process(delta: float) -> void:
 	if speed > 5.0:
 		want = (v / speed).lerp(along, lerpf(0.5, 1.0, eased)).normalized()
 	var fast := clampf(speed / full_speed, 0.0, 1.0)
-	var reach := demo_distance if demo else lerpf(distance + fast_distance * fast, foot_distance, eased)
+	var boosting_now := 1.0 if (target.boosting > 0.0 or target.riding) else 0.0
+	if _fresh:
+		_last_speed = speed
+		_accel_kick = 0.0
+		_boost_reach = boosting_now
+	else:
+		var accel := maxf(0.0, (speed - _last_speed) / maxf(delta, 0.001))
+		_last_speed = speed
+		var want_kick := clampf((accel - 3.0) / 16.0, 0.0, 1.0) if not target.on_foot else 0.0
+		var kick_rate := 10.0 if want_kick > _accel_kick else 4.0
+		_accel_kick = lerpf(_accel_kick, want_kick, 1.0 - exp(-kick_rate * delta))
+		var reach_rate := 8.0 if boosting_now > _boost_reach else 3.5
+		_boost_reach = lerpf(_boost_reach, boosting_now, 1.0 - exp(-reach_rate * delta))
+	var reach := demo_distance if demo else lerpf(distance + fast_distance * fast + boost_distance * _boost_reach, foot_distance, eased)
 	# close enough to see a penguin that has been shrunk
 	if not demo:
 		reach *= lerpf(0.72, 1.0, clampf((target.size - 0.5) * 2.0, 0.0, 1.0))
@@ -151,10 +178,18 @@ func _process(delta: float) -> void:
 	var upright := view.y > view.x
 	if not demo:
 		rotate_object_local(Vector3.RIGHT, -deg_to_rad(portrait_tilt_deg if upright else tilt_deg))
-	var wide := lerpf(base_fov, fast_fov, fast) + surge_fov * maxf(target.surge, 1.0 if target.boosting > 0.0 else 0.0)
+	var fast_curve := pow(fast, fov_curve)
+	var belly_share := smoothstep(12.0, 26.0, speed) if (not target.on_butt and not target.on_foot) else 0.0
+	var wide: float = lerpf(base_fov, fast_fov, fast_curve) \
+			+ belly_fov * belly_share \
+			+ boost_fov * boosting_now \
+			+ surge_fov * float(target.surge) * (1.0 - 0.5 * boosting_now) \
+			+ accel_fov * _accel_kick
+	wide = minf(wide, max_fov)
 	if upright:
-		wide += portrait_fov
-	fov = wide if _fresh else lerpf(fov, wide, clampf(delta * 4.0, 0.0, 1.0))
+		wide = minf(wide + portrait_fov, 118.0)
+	var fov_rate := fov_in_speed if wide > fov else fov_out_speed
+	fov = wide if _fresh else lerpf(fov, wide, 1.0 - exp(-fov_rate * delta))
 	_fresh = false
 	_tidy_rivals(pivot)
 

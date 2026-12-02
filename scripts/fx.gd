@@ -129,17 +129,16 @@ const DUST_BASE := {
 	"glint": 1.0, "turn": 8.0, "solid": 1.0, "shell": 0.0,
 }
 const DUSTS := {
-	# sprays
-	# halfway between the first slide (too subtle) and the second (too much), like its puffs below
-	"slide": {"count": 37, "life": 1.2, "push": [0.4, 1.65], "cone": 34.0, "spread": 1.5, "area": 0.51, "fall": 0.55, "flat": 0.4},
-	"turn": {"count": 37, "life": 1.0, "push": [2.5, 5.2], "cone": 12.5, "spread": 0.9, "area": 0.22, "fall": 1.9},
-	"brake": {"count": 37, "life": 0.9, "push": [1.8, 4.3], "cone": 30.0, "spread": 1.3, "area": 0.22, "fall": 1.7},
-	"tuck": {"count": 34, "life": 1.1, "push": [0.5, 1.3], "cone": 18.0, "spread": 0.7, "area": 0.25, "long": 1.4},
-	"run": {"count": 18, "life": 0.8, "push": [0.5, 1.3], "cone": 30.0},
-	"rev": {"count": 28, "life": 0.9, "push": [1.0, 2.6], "cone": 25.0},
-	"boost": {"count": 44, "life": 1.0, "push": [0.4, 1.2], "cone": 30.0, "spread": 0.8, "area": 0.4, "fall": 0.2, "long": 1.5},
-	"ice_trail": {"count": 44, "life": 1.4, "push": [0.8, 2.2], "cone": 40.0, "spread": 1.4, "area": 0.6, "speck": 1.2},
-	"ball_trail": {"count": 34, "life": 1.0, "push": [0.5, 1.4], "cone": 40.0, "area": 0.5},
+	# sprays (emitted in world space with low carry so the wake stays planted on the track)
+	"slide": {"count": 28, "life": 0.75, "push": [0.6, 2.0], "cone": 28.0, "spread": 1.0, "area": 0.25, "fall": 1.2, "flat": 0.45, "carry": 0.1, "carry_drag": 4.5},
+	"turn": {"count": 34, "life": 0.85, "push": [2.4, 5.0], "cone": 16.0, "spread": 0.9, "area": 0.2, "fall": 1.9, "carry": 0.1, "carry_drag": 4.5},
+	"brake": {"count": 34, "life": 0.75, "push": [1.8, 4.0], "cone": 30.0, "spread": 1.2, "area": 0.22, "fall": 1.7, "carry": 0.12, "carry_drag": 4.5},
+	"tuck": {"count": 34, "life": 0.85, "push": [0.8, 2.4], "cone": 24.0, "spread": 1.1, "area": 0.28, "fall": 0.9, "flat": 0.4, "long": 1.35, "carry": 0.12, "carry_drag": 4.5},
+	"run": {"count": 18, "life": 0.7, "push": [0.5, 1.3], "cone": 30.0, "carry": 0.1, "carry_drag": 4.5},
+	"rev": {"count": 26, "life": 0.75, "push": [1.0, 2.6], "cone": 25.0, "carry": 0.0, "carry_drag": 4.0},
+	"boost": {"count": 42, "life": 0.85, "push": [0.8, 2.2], "cone": 24.0, "spread": 0.9, "area": 0.3, "fall": 0.4, "long": 1.5, "carry": 0.15, "carry_drag": 4.0},
+	"ice_trail": {"count": 36, "life": 0.95, "push": [0.8, 2.2], "cone": 36.0, "spread": 1.2, "area": 0.45, "speck": 1.2, "carry": 0.1, "carry_drag": 4.5},
+	"ball_trail": {"count": 30, "life": 0.8, "push": [0.5, 1.4], "cone": 36.0, "area": 0.4, "carry": 0.1, "carry_drag": 4.5},
 	"streaks": {"count": 18, "life": 0.7, "push": [0.0, 0.1], "spread": 0.2, "area": 0.8, "fall": 0.0, "carry": 0.8,
 			"carry_drag": 0.4, "long": 1.4, "flat": 0.0, "floor": 0.0, "wander": 0.04, "speck": 1.1},
 	# bursts
@@ -187,25 +186,25 @@ const PUFF_BASE := {"step": 0.0, "rate": 0.0, "count": 0, "size": [0.24, 0.4], "
 ## What each effect is made of: the dust's name in DUSTS, and its puffs. "slip" is how fast its
 ## trail slips back, as a share of SLIP.
 const EFFECTS := {
-	# on while something is happening
-	"slide": {"dust": "slide", "puffs": {"step": 0.5, "rate": 39.0, "size": [0.215, 0.35], "push": [0.05, 0.35], "out": [0.2, 0.55], "area": 0.13, "life": [0.675, 0.825], "middle": 0.21}},
-	"turn": {"dust": "turn", "puffs": {"step": 0.72, "rate": 12.0, "size": [0.22, 0.385], "push": [1.1, 2.5], "out": [0.1, 0.5], "area": 0.16, "life": [0.65, 0.8]}},
-	"brake": {"dust": "brake", "slip": 0.45, "puffs": {"step": 1.6, "rate": 73.0, "size": [0.275, 0.465], "push": [0.5, 1.45], "out": [0.35, 1.15], "rise": [0.0, 0.25], "area": 0.17, "life": [0.625, 0.75]}},
-	"tuck": {"dust": "tuck", "slip": 1.2, "puffs": {"step": 0.32, "rate": 20.0, "size": [0.28, 0.44], "push": [0.0, 0.2], "out": [0.05, 0.25], "middle": 0.4}},
-	"rev": {"dust": "rev", "puffs": {"rate": 26.0, "size": [0.2, 0.34], "push": [0.6, 1.6]}},
+	# on while something is happening (world-space Mario Kart style wakes left behind on the track)
+	"slide": {"dust": "slide", "puffs": {"step": 0.85, "rate": 5.0, "size": [0.15, 0.25], "push": [0.4, 1.1], "out": [0.55, 1.2], "rise": [0.15, 0.4], "area": 0.08, "life": [0.35, 0.52], "middle": 0.0, "carry": 0.08}},
+	"turn": {"dust": "turn", "puffs": {"step": 0.65, "rate": 8.0, "size": [0.2, 0.34], "push": [1.2, 2.6], "out": [0.6, 1.4], "rise": [0.25, 0.65], "area": 0.1, "life": [0.42, 0.6], "carry": 0.08}},
+	"brake": {"dust": "brake", "puffs": {"step": 0.65, "rate": 16.0, "size": [0.22, 0.38], "push": [0.8, 1.8], "out": [1.0, 2.2], "rise": [0.2, 0.55], "area": 0.12, "life": [0.42, 0.6], "carry": 0.1}},
+	"tuck": {"dust": "tuck", "puffs": {"step": 0.65, "rate": 6.0, "size": [0.18, 0.3], "push": [0.5, 1.3], "out": [0.7, 1.5], "rise": [0.15, 0.45], "area": 0.09, "life": [0.42, 0.62], "middle": 0.12, "carry": 0.1}},
+	"rev": {"dust": "rev", "puffs": {"rate": 16.0, "size": [0.16, 0.28], "push": [0.8, 1.8], "out": [0.3, 0.7], "rise": [0.15, 0.4], "life": [0.35, 0.5], "carry": 0.0}},
 	"run": {"dust": "run"},
-	"boost": {"dust": "boost", "slip": 1.1, "puffs": {"step": 0.6, "rate": 10.0, "size": [0.24, 0.4], "push": [0.0, 0.3], "out": [0.2, 0.5], "middle": 0.42}},
-	"ice_trail": {"dust": "ice_trail", "puffs": {"step": 0.8, "size": [0.24, 0.4]}},
+	"boost": {"dust": "boost", "puffs": {"step": 0.5, "rate": 8.0, "size": [0.2, 0.34], "push": [0.6, 1.6], "out": [0.5, 1.2], "rise": [0.15, 0.45], "area": 0.1, "life": [0.45, 0.68], "middle": 0.25, "carry": 0.12}},
+	"ice_trail": {"dust": "ice_trail", "puffs": {"step": 0.9, "size": [0.18, 0.3], "life": [0.38, 0.55], "carry": 0.08}},
 	# a snowball's: sizes, speeds and "area" are in shares of its radius. "round" is all round it
-	"ball_trail": {"dust": "ball_trail", "ball": true, "slip": 1.4, "puffs": {"rate": 20.0, "size": [0.6, 1.0], "push": [0.0, 0.3], "out": [0.1, 0.5],
-			"rise": [0.0, 0.2], "area": 0.2, "middle": 0.4}},
+	"ball_trail": {"dust": "ball_trail", "ball": true, "puffs": {"step": 0.85, "rate": 6.0, "size": [0.48, 0.8], "push": [0.3, 0.9], "out": [0.4, 1.0],
+			"rise": [0.15, 0.4], "area": 0.14, "life": [0.4, 0.6], "middle": 0.25, "carry": 0.08}},
 	# once
 	"jump": {"dust": "puff_dust", "puffs": {"count": 14, "size": [0.26, 0.42], "out": [0.8, 1.6], "area": 0.3, "carry": 0.85}},
 	"land": {"dust": "land", "puffs": {"count": 22, "size": [0.29, 0.48], "out": [1.4, 2.2], "area": 0.48, "carry": 0.94, "life": [0.675, 0.825]}},
 	"bump": {"dust": "puff_dust", "puffs": {"count": 8, "size": [0.18, 0.31], "out": [0.35, 1.0], "area": 0.18}},
 	"boost_on": {"dust": "puff_dust", "puffs": {"count": 12, "size": [0.22, 0.37], "out": [0.4, 1.1], "area": 0.24, "carry": 0.92}},
 	# the shark's: its size is given as a "radius"
-	"shark": {"dust": "ball_trail", "ball": true, "slip": 1.2, "puffs": {"rate": 50.0, "size": [0.35, 0.6], "push": [0.1, 0.5], "out": [0.2, 0.6], "middle": 0.3}},
+	"shark": {"dust": "ball_trail", "ball": true, "puffs": {"step": 0.7, "rate": 12.0, "size": [0.3, 0.52], "push": [0.6, 1.5], "out": [0.8, 1.8], "rise": [0.25, 0.6], "life": [0.45, 0.68], "middle": 0.2, "carry": 0.1}},
 	"shark_splash": {"dust": "ball_bounce", "ball": true, "puffs": {"count": 22, "size": [0.4, 0.75], "out": [1.0, 2.2], "push": [0.5, 1.8], "area": 0.6, "carry": 0.0}},
 	"ball_hit": {"dust": "ball_hit", "kind": "snow", "ball": true, "puffs": {"count": 26, "size": [0.7, 1.1], "out": [0.6, 1.5], "push": [0.0, 0.5],
 			"area": 0.75, "carry": 0.6, "life": [0.36, 0.56], "round": true}},
@@ -404,6 +403,7 @@ func setup(spike: Mesh, most := MOST_AMOUNT) -> void:
 	puffs.kept = MY_PUFFS
 	puffs.most = PUFFS * ceili(_most)
 	puffs.life = PUFF_LIFE
+	puffs.carry_drag = 3.5
 	puffs.material = puff_material
 	puffs.process_priority = 101		# after this
 	add_child(puffs)
@@ -576,7 +576,6 @@ func spray(owner_id: int, id: String, at: Vector3, way: Vector3, velocity := Vec
 	slot.radius = _radius_of(about, radius)
 	slot.power = minf(power, 1.0)
 	slot.share = share
-	_follow(slot, ground)
 
 
 ## A foot comes down: a little ring of puffs, and a pinch of dust. `strength` is 0.6 for a walk
@@ -699,7 +698,6 @@ func _process(delta: float) -> void:
 			elif slot.fresh > delta:
 				slot.fresh -= delta
 				slot.at += slot.velocity * delta
-				_follow(slot, Callable())
 				_let_go(slot, delta)
 			elif slot.left > 0.0 and not _warming:
 				slot.left -= delta
@@ -772,27 +770,41 @@ func _go(slot: Slot) -> void:
 				slot.velocity * float(puff["carry"]), slot.mine, 0.0, _between(puff["life"]))
 
 
-## Lets go what a spray owes for this frame. What was due earlier in the frame has already
-## started, so the trail has no gaps in it however few frames there are.
+## Lets go what a spray owes for this frame, directly in world space so the snow spray and puffs
+## stay planted along the path the racer carved instead of moving forward with them.
 func _let_go(slot: Slot, delta: float) -> void:
 	var about := slot.about
-	var trail := slot.trail
 	var speed := slot.velocity.length()
-	var slip := lerpf(SLIP[0], SLIP[1], minf(speed / 35.0, 1.0)) * float(about["slip"])
-	var way := trail_way(trail, slot.way)
-	var side := trail_way(trail, slot.side)
+	var up := slot.up
+	var ahead := slot.velocity.slide(up)
+	if ahead.length_squared() < 0.25:
+		ahead = -slot.way.slide(up)
+	if ahead.length_squared() < 0.0001:
+		ahead = _side_of(up)
+	else:
+		ahead = ahead.normalized()
+	var right := ahead.cross(up).normalized()
+	var side_v := slot.side
+	var side_len := side_v.length()
+	var has_side := side_len > 0.05
+	var lat_dir := side_v / side_len if has_side else right
+
 	var rate := minf(float(about["count"]) * _dust_times, slot.amount) / float(about["life"]) * lerpf(0.55, 1.0, slot.power)
 	rate *= 1.0 if slot.mine else minf(1.0, slot.share * 1.2)
 	slot.owed += rate * delta
 	while slot.owed >= 1.0:
 		slot.owed -= 1.0
 		slot.dust_side = -slot.dust_side
-		var to := side * slot.dust_side
-		# up as well as out, so it's wider and higher than the clouds
-		var push := _near_way(way + to * 2.2 + Vector3.UP * 0.6, float(about["cone"])) * _between(about["push"]) * lerpf(0.75, 1.0, slot.power)
+		var ago := slot.owed / rate
+		var span := 1.0 / rate
+		var to := side_v * slot.dust_side if has_side else Vector3.ZERO
+		var spawn_at := slot.at - slot.velocity * (ago + span) + to + up * 0.05
+		var push_dir := slot.way + (lat_dir * slot.dust_side * 0.9 if has_side else Vector3.ZERO) + up * 0.35
+		var push := _near_way(push_dir, float(about["cone"])) * _between(about["push"]) * lerpf(0.75, 1.0, slot.power)
 		var colours: Array = about["colours"]
-		_write(slot, trail.number, to, Vector3(0.0, 0.0, slip), push, Vector3.UP, _clock - slot.owed / rate, colours[randi() % colours.size()],
-				float(about["dust_share"]), float(about["code"]), float(about["keep"]) * lerpf(0.9, 1.05, slot.power) * lerpf(0.7, 1.0, slot.share), 1.0 / rate)
+		_write(slot, 0, spawn_at, slot.velocity, push, up, maxf(0.01, _clock - ago - span), colours[randi() % colours.size()],
+				float(about["dust_share"]), float(about["code"]), float(about["keep"]) * lerpf(0.9, 1.05, slot.power) * lerpf(0.7, 1.0, slot.share), span)
+
 	var puff: Dictionary = about["puffs"]
 	if puff.is_empty():
 		return
@@ -810,26 +822,20 @@ func _let_go(slot: Slot, delta: float) -> void:
 		slot.owed_puffs -= 1.0
 		slot.puff_side = -slot.puff_side
 		var sign := slot.puff_side
-		var to := side * sign
-		# off both sides, and every so often the middle, so there's no gap down it
-		var middle := randf() < float(puff["middle"]) and to.length() > 0.1
-		var lane := to * (randf_range(-0.4, 0.4) if middle else randf_range(0.55, 1.15))
-		lane += Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-0.6, 1.0)) * float(puff["area"]) * by
-		lane.y = 0.0
+		var ago := slot.owed_puffs / each
+		var base_at := slot.at - slot.velocity * ago
+		var middle := randf() < float(puff["middle"]) and has_side
+		var flank := (side_v * sign * randf_range(0.65, 1.15)) if (has_side and not middle) else (side_v * randf_range(-0.35, 0.35) if has_side else Vector3.ZERO)
+		var jitter := (lat_dir * randf_range(-1.0, 1.0) - ahead * randf_range(-0.4, 0.8)) * float(puff["area"]) * by
+		var world_at := base_at + flank + jitter
 		var lasts := _between(puff["life"]) * (1.0 if own == 1.0 else 0.75)
-		var across := _between(puff["out"]) * by * (signf(lane.x) if absf(lane.x) > 0.05 else sign)
-		# the ones in the middle stay there
-		across *= 0.15 if middle else 1.0
-		var drift := (way + to * (0.0 if middle else 0.5)).normalized() * _between(puff["push"]) + Vector3(across, _between(puff["rise"]), 0.0)
-		# low and wide: they stay under its back
-		drift.y = clampf(drift.y, 0.0, 0.45 * by)
+		var out_dir := (lat_dir * sign) if has_side else (slot.way.slide(up).normalized() if slot.way.slide(up).length_squared() > 0.01 else lat_dir * sign)
+		var out_speed := _between(puff["out"]) * by * (0.2 if middle else 1.0)
+		var drift := slot.way * _between(puff["push"]) * by + out_dir * out_speed + up * _between(puff["rise"]) * by
 		var size := _between(puff["size"]) * by * lerpf(0.78, 1.06, slot.power) * lerpf(0.6, 1.0, slot.share)
-		# inside the track: it ends up half of drift x lasts farther out
-		var most := maxf(slot.room - size * 0.6, 0.0)
-		lane.x = clampf(lane.x, -most, most)
-		drift.x = clampf(drift.x, (-most - lane.x) * 2.0 / lasts, (most - lane.x) * 2.0 / lasts)
-		puffs.puff(lane, drift, size, puff.get("colour", about["puff"]), Vector3.UP, Vector3(0.0, 0.0, slip), slot.mine and not about["ball"],
-				slot.owed_puffs / each, lasts, trail.number)
+		var carried := slot.velocity * float(puff.get("carry", 0.08))
+		puffs.puff(world_at, drift, size, puff.get("colour", about["puff"]), up, carried, slot.mine and not about["ball"],
+				ago, lasts, 0)
 
 
 ## A direction in the world as (right, up, back) along a trail.

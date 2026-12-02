@@ -99,11 +99,11 @@ const GROUND := 0.7
 ## Tricks reach this far below where the body would be lying: near the ground it's drawn
 ## that much higher.
 @export var trick_reach: float = 0.28
-## The flash while it's protected: flashes a second at most, the share of pixels gone at the
-## middle of one, and the share of each that isn't solid.
+## The flash while it's protected: flashes a second at most, the share of pixels gone while
+## blinked on, and the share of each cycle that is dithered (the rest is completely solid).
 @export var flash_rate: float = 2.8
 @export var flash_peak: float = 0.5
-@export var flash_share: float = 0.6
+@export var flash_share: float = 0.45
 ## Over this long at the end it can only get more solid (seconds).
 @export var flash_end: float = 0.12
 @export var clip_blend: float = 0.15
@@ -682,7 +682,7 @@ func _update_dust(v: Vector3, delta: float) -> void:
 	var back := -ahead
 	var right := ahead.cross(up).normalized()
 	var size: float = body.size
-	var feet: Vector3 = body.global_position - up * GROUND * size
+	var feet: Vector3 = body.get_global_transform_interpolated().origin - up * GROUND * size
 	var kind: String = Fx.kind_of(str(body.surface.get("look", "track_ice")))
 	var air := _air_for
 	_air_for = 0.0 if body.grounded else _air_for + delta
@@ -720,8 +720,10 @@ func _update_dust(v: Vector3, delta: float) -> void:
 			fx.spray(body.racer_id, "rev", feet + back * 0.3 * size, back + up * 0.5, flat, 0.5, mine, kind, right * 0.15 * size, up)
 		return
 	if not boosting:
-		fx.spray(body.racer_id, "slide", feet + back * 0.2 * size, back + up * 0.3, flat, speed / spray_full_speed, mine, kind,
-				right * 0.4 * size, up)
+		var style := "slide" if body.on_butt else "tuck"
+		var width := 0.36 if body.on_butt else 0.44
+		fx.spray(body.racer_id, style, feet + back * 0.25 * size, back * 0.6 + up * 0.35, flat, speed / spray_full_speed, mine, kind,
+				right * width * size, up)
 	if body.braking > 0.1:
 		fx.spray(body.racer_id, "brake", feet + back * 0.2 * size, back * 0.2 + up * 0.5, flat, body.braking, mine, kind,
 				right * 0.7 * size, up)
@@ -794,7 +796,7 @@ func _move_flash(delta: float) -> void:
 	var before := _flash_phase
 	_flash_phase += rate * delta
 	_note_peak(before, _flash_phase)
-	flash = flash_peak * _pulse(_flash_phase) * clampf(left / maxf(0.01, flash_end), 0.0, 1.0)
+	flash = flash_peak * _pulse(_flash_phase) if left > flash_end else 0.0
 
 
 func _move_ice_flash(delta: float) -> void:
@@ -814,7 +816,7 @@ func _move_ice_flash(delta: float) -> void:
 
 
 func _pulse(phase: float) -> float:
-	return clampf(1.0 - absf(fposmod(phase, 1.0) - 0.5) / maxf(0.01, flash_share * 0.5), 0.0, 1.0)
+	return 1.0 if absf(fposmod(phase, 1.0) - 0.5) < flash_share * 0.5 else 0.0
 
 
 func _note_peak(before: float, now: float) -> void:
@@ -831,7 +833,7 @@ func _wear() -> void:
 		want = "ice" if flash <= 0.0 else "ice_flash"
 	elif zap.playing():
 		want = "zap"
-	elif body.safe_left > 0.0 and not body.riding:
+	elif body.safe_left > 0.0 and not body.riding and flash > 0.0:
 		want = "flash"
 	var meshes := meshes_of(model)
 	if want != _worn:
@@ -851,8 +853,8 @@ func _wear() -> void:
 					mesh.material_override = null
 	if want == "flash" or want == "ice_flash":
 		for mesh: MeshInstance3D in meshes:
-			if mesh.visible:
-				mesh.set_instance_shader_parameter(&"flash", flash)
+			if mesh.visible and mesh.material_override is ShaderMaterial:
+				(mesh.material_override as ShaderMaterial).set_shader_parameter(&"flash", flash_peak)
 
 
 ## While it's ice, instead of whatever is on its head.

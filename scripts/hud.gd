@@ -55,6 +55,8 @@ var _board: Control
 var _map := {}
 var _map_of := 0
 var _streaks := 0.0
+var _boost_fx := 0.0
+var _steer_fx := 0.0
 var _clock := 0.0
 
 
@@ -94,6 +96,8 @@ func screen_size() -> Vector2:
 func set_race(node: Node) -> void:
 	race = node
 	_streaks = 0.0
+	_boost_fx = 0.0
+	_steer_fx = 0.0
 	pad.clear()
 	clear_message()
 	screen.place_sign.place = 0
@@ -119,10 +123,25 @@ func _process(delta: float) -> void:
 		return
 	_clock += delta
 	var mine: Dictionary = race.mine()
-	var surge: float = 0.0 if mine.is_empty() else mine["node"].surge
+	var want_streaks := 0.0
+	var want_boost := 0.0
+	var want_steer := 0.0
+	if not mine.is_empty() and race.phase == race.Phase.RACING and not bool(mine["finished"]) and not main.paused:
+		var node: Node3D = mine["node"]
+		if not node.on_foot and not node.locked:
+			var speed: float = node.get_speed()
+			var speed_part := smoothstep(26.0, 46.0, speed) * 0.72
+			var boosting_now := 1.0 if (node.boosting > 0.0 or node.riding) else 0.0
+			var surge_part := maxf(float(node.surge) * 0.85, boosting_now)
+			want_streaks = clampf(maxf(speed_part, surge_part), 0.0, 1.0)
+			want_boost = boosting_now
+			want_steer = float(node.steer)
 	var before := _streaks
-	_streaks = lerpf(_streaks, surge, clampf(delta * 8.0, 0.0, 1.0))
-	if maxf(before, _streaks) > 0.05:
+	var rate := 10.0 if want_streaks > _streaks else 4.5
+	_streaks = lerpf(_streaks, want_streaks, 1.0 - exp(-rate * delta))
+	_boost_fx = lerpf(_boost_fx, want_boost, 1.0 - exp(-8.0 * delta))
+	_steer_fx = lerpf(_steer_fx, want_steer, 1.0 - exp(-6.0 * delta))
+	if maxf(before, _streaks) > 0.02:
 		_board.queue_redraw()
 	if screen.visible == main.paused:
 		screen.visible = not main.paused
@@ -189,16 +208,53 @@ func _next_action(node: Node3D) -> String:
 	return "tuck"
 
 
-## Faint lines rushing out from the middle while we are gaining speed.
+## Tapered radial speed lines around the edges of the screen at high speed and on boosts.
 func _draw_streaks() -> void:
-	if _streaks <= 0.05:
+	if _streaks <= 0.02:
 		return
 	var size := _board.size
-	var centre := size * Vector2(0.5, 0.45)
-	var reach := size.length() * 0.5
-	for k in 18:
-		var angle := TAU * (float(k) + 0.3 * sin(float(k) * 7.0)) / 18.0
-		var t := fposmod(_clock * 2.2 + float(k) * 0.37, 1.0)
-		var out := Vector2.from_angle(angle)
-		var start := centre + out * reach * (0.6 + 0.4 * t)
-		_board.draw_line(start, start + out * reach * 0.12, Color(1, 1, 1, 0.35 * _streaks * (1.0 - t)), 3.0, true)
+	if size.x < 10.0 or size.y < 10.0:
+		return
+	var centre := Vector2(size.x * (0.5 - _steer_fx * 0.045), size.y * 0.44)
+	var rx := size.x * 0.56
+	var ry := size.y * 0.56
+	var px := clampf(minf(size.x, size.y) / 720.0, 0.6, 1.8)
+	var core_tint := Color(1.0, 1.0, 1.0).lerp(Color(1.0, 0.96, 0.78), _boost_fx * 0.65)
+	var edge_tint := Color(0.68, 0.9, 1.0).lerp(Color(1.0, 0.84, 0.42), _boost_fx * 0.55)
+	const COUNT := 36
+	for k in COUNT:
+		var fk := float(k)
+		var h1 := fposmod(sin(fk * 12.9898 + 4.1414) * 43758.5453, 1.0)
+		var h2 := fposmod(sin(fk * 78.233 + 1.618) * 24634.6345, 1.0)
+		var h3 := fposmod(sin(fk * 39.425 + 7.21) * 19283.7465, 1.0)
+		var hero := (k % 3) == 0
+		# Fade in more lines smoothly as intensity builds so lower speeds feel sleek, not busy.
+		if not hero and h3 > _streaks * 1.15:
+			continue
+		var angle := TAU * (fk + (h1 - 0.5) * 0.55) / float(COUNT)
+		var cycle_speed := lerpf(3.4, 6.4, h2) * (1.0 + 0.35 * _boost_fx)
+		var t := fposmod(_clock * cycle_speed + h1 * 1.7 + h3, 1.0)
+		var fade := sin(t * PI)
+		if fade <= 0.02:
+			continue
+		var dir := Vector2.from_angle(angle)
+		var rim := Vector2(dir.x * rx, dir.y * ry)
+		var rim_len := rim.length()
+		var out := rim / maxf(rim_len, 1.0)
+		var perp := Vector2(-out.y, out.x)
+		# Elliptical inner clear zone tightens slightly on boosts without covering the penguin.
+		var inner_frac := lerpf(0.66, 0.54, _streaks) - 0.05 * _boost_fx + (0.04 if not hero else -0.02)
+		var travel := t * t
+		var tip_r := rim_len * (inner_frac + 0.52 * travel)
+		var streak_len := rim_len * (lerpf(0.28, 0.46, h3) if hero else lerpf(0.18, 0.32, h2)) * (0.85 + 0.3 * _streaks + 0.15 * _boost_fx)
+		var tail_r := tip_r + streak_len
+		var tip := centre + out * tip_r
+		var tail := centre + out * tail_r
+		var half_w := (lerpf(3.2, 5.8, h2) if hero else lerpf(1.8, 3.4, h1)) * px * (0.75 + 0.4 * _streaks)
+		var alpha := fade * _streaks * (0.48 if hero else 0.34) * (1.0 + 0.25 * _boost_fx)
+		if hero:
+			var halo_w := half_w * 1.65
+			var halo_col := Color(edge_tint.r, edge_tint.g, edge_tint.b, alpha * 0.55)
+			_board.draw_colored_polygon(PackedVector2Array([tip, tail + perp * halo_w, tail - perp * halo_w]), halo_col)
+		var main_col := Color(core_tint.r, core_tint.g, core_tint.b, minf(alpha, 0.78))
+		_board.draw_colored_polygon(PackedVector2Array([tip, tail + perp * half_w, tail - perp * half_w]), main_col)

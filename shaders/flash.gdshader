@@ -16,8 +16,10 @@ uniform bool two_sided = false;
 // How many squares of the pattern fit across the screen's short side, so they are as big on
 // a phone of any resolution. It is fixed to the screen, so it doesn't crawl over the body.
 uniform float squares_across = 195.0;
-// The share of pixels left out, 0 to 0.5. Each penguin has its own.
-instance uniform float flash : hint_range(0.0, 0.5) = 0.0;
+// The share of pixels left out, 0 to 0.5. Plain uniform (not instance uniform): WebGL 2 clamps
+// the shared instance buffer to 16 KB, and penguin_look.gd toggles the flash material on/off
+// cleanly for each blink.
+uniform float flash : hint_range(0.0, 0.5) = 0.5;
 
 const float BAYER[16] = {
 	0.0, 8.0, 2.0, 10.0,
