@@ -11,6 +11,7 @@ const Pine := preload("res://scripts/pine_tree.gd")
 
 var _track_pts: PackedVector3Array = PackedVector3Array()
 var _track_r: PackedFloat32Array = PackedFloat32Array()
+var _sea_y := -14.0
 
 
 func build(map: RefCounted, busy_pieces: Dictionary = {}) -> void:
@@ -18,8 +19,10 @@ func build(map: RefCounted, busy_pieces: Dictionary = {}) -> void:
 	if data == null:
 		return
 	var stage_id := str(data.id)
+	_sea_y = data.bounds.position.y - 16.0
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(stage_id + "_scenery_v2")
+	rng.seed = hash(stage_id + "_scenery_v3")
+	_build_stage_base(stage_id, data.bounds)
 
 	# 1. Pre-sample EVERY track piece every 5m so we can guarantee zero clipping anywhere on the course.
 	_track_pts = PackedVector3Array()
@@ -114,12 +117,12 @@ func build(map: RefCounted, busy_pieces: Dictionary = {}) -> void:
 
 
 ## Returns true if `pos` keeps at least `radius` horizontal clearance from EVERY track ribbon
-## within `vert_margin` vertically (prevents clipping into splits, loops, overpasses, and hairpins).
+## within `vert_margin` above OR anywhere below `pos.y` (so tall plinths never poke through lower decks!).
 func _is_clear(pos: Vector3, radius: float, vert_margin: float) -> bool:
 	var n := _track_pts.size()
 	for i in n:
 		var tp := _track_pts[i]
-		if absf(pos.y - tp.y) > vert_margin:
+		if tp.y > pos.y + vert_margin:
 			continue
 		var dx := pos.x - tp.x
 		var dz := pos.z - tp.z
@@ -148,6 +151,72 @@ func _arch_clear(center: Vector3, right: Vector3, span: float, _pi: int) -> bool
 	return true
 
 
+## Builds a massive grounded island / mountain / iceberg base rising out of the sea beneath the course
+## so stages sit on real worlds (like the concept art!) instead of floating over empty ocean.
+func _build_stage_base(stage_id: String, bounds: AABB) -> void:
+	if stage_id in ["aurora_highway", "underwater", "whale"]:
+		return
+	var mid := bounds.get_center()
+	var rx := maxf(bounds.size.x * 0.56, 75.0)
+	var rz := maxf(bounds.size.z * 0.56, 75.0)
+	var base_y := bounds.position.y - 4.0
+	var top_col := Color(0.92, 0.82, 0.56) # Golden beach sand
+	var side_col := Color(0.76, 0.62, 0.40)
+	var dome_h := 3.5
+	if stage_id == "shiverstone_peak":
+		top_col = Color(0.94, 0.96, 0.99)
+		side_col = Color(0.72, 0.52, 0.36)
+		dome_h = 6.0
+	elif stage_id == "glacial_pass":
+		top_col = Color(0.84, 0.94, 1.0)
+		side_col = Color(0.32, 0.62, 0.88)
+		dome_h = 7.0
+	elif stage_id == "magic_castle":
+		top_col = Color(0.46, 0.44, 0.56)
+		side_col = Color(0.28, 0.26, 0.38)
+		dome_h = 6.0
+	elif stage_id == "pirate_ship":
+		top_col = Color(0.46, 0.30, 0.18)
+		side_col = Color(0.28, 0.18, 0.10)
+		dome_h = 2.0
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const SEGS := 28
+	var top_c := Vector3(mid.x, base_y + dome_h, mid.z)
+	for i in SEGS:
+		var a0 := float(i) / SEGS * TAU
+		var a1 := float(i + 1) / SEGS * TAU
+		var w0 := 0.92 + 0.12 * sin(a0 * 5.0) + 0.06 * cos(a0 * 3.0)
+		var w1 := 0.92 + 0.12 * sin(a1 * 5.0) + 0.06 * cos(a1 * 3.0)
+		var p0 := Vector3(mid.x + cos(a0) * rx * w0, base_y, mid.z + sin(a0) * rz * w0)
+		var p1 := Vector3(mid.x + cos(a1) * rx * w1, base_y, mid.z + sin(a1) * rz * w1)
+		var b0 := Vector3(mid.x + cos(a0) * rx * w0 * 1.18, _sea_y - 6.0, mid.z + sin(a0) * rz * w0 * 1.18)
+		var b1 := Vector3(mid.x + cos(a1) * rx * w1 * 1.18, _sea_y - 6.0, mid.z + sin(a1) * rz * w1 * 1.18)
+		st.set_color(top_col); st.add_vertex(p0)
+		st.set_color(top_col); st.add_vertex(top_c)
+		st.set_color(top_col); st.add_vertex(p1)
+		st.set_color(side_col); st.add_vertex(p0)
+		st.set_color(side_col); st.add_vertex(p1)
+		st.set_color(side_col.darkened(0.25)); st.add_vertex(b0)
+		st.set_color(side_col); st.add_vertex(p1)
+		st.set_color(side_col.darkened(0.25)); st.add_vertex(b1)
+		st.set_color(side_col.darkened(0.25)); st.add_vertex(b0)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = "StageIslandBase"
+	mi.mesh = st.commit()
+	mi.material_override = _mat(Color.WHITE, 0.88, true)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func _plinth_xform(base: Vector3, radius: float, yaw: float) -> Transform3D:
+	# Always stretches solidly all the way down below sea level so no plinth EVER floats!
+	var h := maxf(12.0, base.y - _sea_y + 6.0)
+	return Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(radius, h, radius)), base + Vector3.DOWN * 0.35)
+
+
 # ---------------------------------------------------------------- per-stage builders
 
 func _build_shiverstone(sides: Array[Dictionary], edges: Array[Dictionary], rng: RandomNumberGenerator) -> void:
@@ -164,18 +233,18 @@ func _build_shiverstone(sides: Array[Dictionary], edges: Array[Dictionary], rng:
 		var sp: Dictionary = spots[idx]
 		var base: Vector3 = sp["pos"] as Vector3
 		var yaw := rng.randf() * TAU
-		# Snow-capped rock ledge underneath every roadside group
-		var pr := rng.randf_range(3.6, 5.4)
-		plinths.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(pr, 9.5, pr)), base + Vector3.DOWN * 0.4))
+		# Tall grounded snow-capped rock pillar reaching all the way down to sea level!
+		var pr := rng.randf_range(4.8, 7.6)
+		plinths.append(_plinth_xform(base, pr, yaw))
 
 		if idx % 9 == 4:
 			# Cozy alpine timber chalet with snow-dusted steep roof on scenic overlooks!
 			var look_b := Basis.looking_at(-(sp["right"] as Vector3) * float(sp["side"]), Vector3.UP)
-			cabin_walls.append(Transform3D(look_b.scaled(Vector3(3.8, 2.8, 3.2)), base + Vector3.UP * 1.1))
-			cabin_roofs.append(Transform3D(look_b.scaled(Vector3(4.6, 2.2, 4.0)), base + Vector3.UP * 2.5))
+			cabin_walls.append(Transform3D(look_b.scaled(Vector3(4.8, 3.6, 4.0)), base + Vector3.UP * 1.4))
+			cabin_roofs.append(Transform3D(look_b.scaled(Vector3(5.8, 2.8, 4.8)), base + Vector3.UP * 3.2))
 		else:
-			# Natural 1-2 tree alpine pine grove
-			var sc := rng.randf_range(0.85, 1.35)
+			# Lush bold alpine pine grove (bigger, richer silhouettes!)
+			var sc := rng.randf_range(1.25, 1.95)
 			tree_xforms.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc), base + Vector3.DOWN * 0.5))
 			if idx % 3 == 0:
 				var off := (sp["fwd"] as Vector3) * rng.randf_range(-2.2, 2.2) + (sp["right"] as Vector3) * float(sp["side"]) * 1.4
@@ -186,7 +255,7 @@ func _build_shiverstone(sides: Array[Dictionary], edges: Array[Dictionary], rng:
 				rock_xforms.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(rsc, rsc * 0.7, rsc * 0.9)), base + roff + Vector3.DOWN * 0.3))
 				rock_cols.append(Color(0.88, 0.92, 0.97) if idx % 4 == 0 else Color(0.54, 0.59, 0.69))
 
-	_add_multimesh("SnowPlinths", _plinth_mesh(), _mat(Color(0.84, 0.90, 0.96), 0.88), plinths)
+	_add_multimesh("SnowPlinths", _plinth_mesh(), _mat(Color(0.76, 0.56, 0.38), 0.88), plinths)
 	var pine := Pine.new()
 	pine.height = 10.5
 	pine.droop = 0.65
@@ -224,24 +293,25 @@ func _build_glacial(sides: Array[Dictionary], edges: Array[Dictionary], arches: 
 		var sp: Dictionary = spots[idx]
 		var base: Vector3 = sp["pos"] as Vector3
 		var yaw := rng.randf() * TAU
-		var pr := rng.randf_range(3.4, 5.2)
-		plinths.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(pr, 10.5, pr)), base + Vector3.DOWN * 0.5))
+		var pr := rng.randf_range(4.8, 7.2)
+		plinths.append(_plinth_xform(base, pr, yaw))
 
 		if idx % 3 == 0:
-			var sc := rng.randf_range(0.75, 1.15)
+			var sc := rng.randf_range(1.15, 1.75)
 			pine_xforms.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc), base + Vector3.DOWN * 0.4))
 		else:
-			# Dramatic 3-shard glowing crystal cluster!
+			# Dramatic giant 3-shard glowing violet & sapphire crystal cluster!
 			for k in 3:
-				var h := rng.randf_range(6.5, 14.5) * (1.0 if k == 0 else rng.randf_range(0.45, 0.72))
-				var r := rng.randf_range(1.1, 2.2) * (1.0 if k == 0 else 0.7)
+				var h := rng.randf_range(9.5, 19.0) * (1.0 if k == 0 else rng.randf_range(0.50, 0.78))
+				var r := rng.randf_range(1.6, 3.0) * (1.0 if k == 0 else 0.72)
 				var ang := yaw + float(k) * 2.1
 				var lean := Basis(Vector3.UP, ang) * Basis(Vector3.RIGHT, 0.06 if k == 0 else rng.randf_range(0.22, 0.40))
 				var off := Vector3(cos(ang), 0.0, sin(ang)) * (0.0 if k == 0 else 1.2)
 				spires.append(Transform3D(lean.scaled(Vector3(r, h, r)), base + off + Vector3.DOWN * 0.8))
-				spire_cols.append(Color(0.50, 0.86, 1.0).lerp(Color(0.86, 0.97, 1.0), rng.randf()))
+				# Concept art 06_glacial_pass: dramatic glowing deep violet & sapphire crystal caverns!
+				spire_cols.append(Color(0.58, 0.18, 1.0).lerp(Color(0.16, 0.46, 1.0), rng.randf()))
 
-	_add_multimesh("GlacierPlinths", _plinth_mesh(), _mat(Color(0.68, 0.84, 0.95), 0.65), plinths)
+	_add_multimesh("GlacierPlinths", _plinth_mesh(), _mat(Color(0.68, 0.86, 0.98), 0.60), plinths)
 	var pine := Pine.new()
 	pine.height = 9.0
 	pine.droop = 0.8
@@ -254,10 +324,10 @@ func _build_glacial(sides: Array[Dictionary], edges: Array[Dictionary], arches: 
 	pine.tips = Color(0.90, 0.97, 1.0)
 	_add_multimesh("GlacierPines", pine.simple().mesh(1), Pine.needle_material(), pine_xforms)
 
-	var crystal_mat := _mat(Color.WHITE, 0.20, true)
+	var crystal_mat := _mat(Color.WHITE, 0.18, true)
 	crystal_mat.emission_enabled = true
-	crystal_mat.emission = Color(0.26, 0.62, 0.90)
-	crystal_mat.emission_energy_multiplier = 0.34
+	crystal_mat.emission = Color(0.42, 0.24, 0.96)
+	crystal_mat.emission_energy_multiplier = 0.55
 	_add_multimesh("IceSpires", _crystal_mesh(), crystal_mat, spires, spire_cols)
 
 	# Glowing crystal edge beacons along turns
@@ -291,16 +361,16 @@ func _build_beach(sides: Array[Dictionary], edges: Array[Dictionary], rng: Rando
 		var sp: Dictionary = spots[idx]
 		var base: Vector3 = sp["pos"] as Vector3
 		var yaw := rng.randf() * TAU
-		# Warm sandy reef mound under every palm & umbrella so nothing floats over the ocean
-		var pr := rng.randf_range(3.5, 5.2)
-		plinths.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(pr, 9.5, pr)), base + Vector3.DOWN * 0.3))
+		# Warm grounded sandbar pillar reaching all the way down to the island floor!
+		var pr := rng.randf_range(4.8, 7.0)
+		plinths.append(_plinth_xform(base, pr, yaw))
 
 		if idx % 4 == 0:
 			var b := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, rng.randf_range(-0.14, 0.14))
-			umb.append(Transform3D(b.scaled(Vector3.ONE * rng.randf_range(1.15, 1.45)), base))
+			umb.append(Transform3D(b.scaled(Vector3.ONE * rng.randf_range(1.5, 1.95)), base))
 			umb_cols.append(umb_pal[idx % umb_pal.size()])
 		else:
-			var sc := rng.randf_range(0.9, 1.4)
+			var sc := rng.randf_range(1.35, 1.95)
 			var lean := Basis(Vector3.RIGHT, rng.randf_range(0.12, 0.26))
 			var b := Basis(Vector3.UP, yaw) * lean
 			var tbase := base + Vector3.DOWN * 0.4
@@ -315,6 +385,14 @@ func _build_beach(sides: Array[Dictionary], edges: Array[Dictionary], rng: Rando
 	_add_multimesh("PalmCrowns", _palm_crown_mesh(), _mat(Color(0.22, 0.70, 0.28), 0.72), crowns)
 	_add_multimesh("BeachUmbrellas", _umbrella_mesh(), _mat(Color.WHITE, 0.58, true), umb, umb_cols)
 	_add_multimesh("SandRocks", _rock_mesh(), _mat(Color(0.80, 0.68, 0.50), 0.9), rocks)
+
+	# Concept art 07_beach: sturdy wooden stilt pillars supporting the elevated waterslide chute!
+	var stilts: Array[Transform3D] = []
+	for i in range(0, edges.size(), 2):
+		var ep: Dictionary = edges[i]
+		var top: Vector3 = (ep["pos"] as Vector3) + Vector3.DOWN * 0.5
+		stilts.append(Transform3D(Basis.from_scale(Vector3(0.45, 22.0, 0.45)), top + Vector3.DOWN * 22.0))
+	_add_multimesh("BeachStilts", _pillar_mesh(), _mat(Color(0.56, 0.36, 0.20), 0.88), stilts)
 
 	# Tropical tiki/wooden marker posts along edges
 	var posts: Array[Transform3D] = []
@@ -578,26 +656,25 @@ func _add_multimesh(title: String, mesh: Mesh, material: Material, xforms: Array
 	add_child(mi)
 
 
-## Grounded sculpted cliff/mound plinth (flat rounded top at y=0, tapering down to y=-1) so props never float.
+## Grounded sculpted cliff/mound plinth (completely flat top at y=0, broad solid base at y=-1)
+## so scaling Y down to sea level NEVER creates upward spikes or floating cones!
 func _plinth_mesh() -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs := 7
-	var top := Vector3(0.0, 0.12, 0.0)
-	var bot := Vector3(0.0, -1.0, 0.0)
+	var segs := 8
+	var top := Vector3(0.0, 0.0, 0.0)
 	for i in segs:
 		var a0 := float(i) / segs * TAU
 		var a1 := float(i + 1) / segs * TAU
-		var r0 := 0.92 + 0.14 * sin(a0 * 3.0)
-		var r1 := 0.92 + 0.14 * sin(a1 * 3.0)
+		var r0 := 0.94 + 0.12 * sin(a0 * 3.0)
+		var r1 := 0.94 + 0.12 * sin(a1 * 3.0)
 		var p0 := Vector3(cos(a0) * r0, 0.0, sin(a0) * r0)
 		var p1 := Vector3(cos(a1) * r1, 0.0, sin(a1) * r1)
-		var m0 := Vector3(cos(a0) * r0 * 0.72, -0.55, sin(a0) * r0 * 0.72)
-		var m1 := Vector3(cos(a1) * r1 * 0.72, -0.55, sin(a1) * r1 * 0.72)
+		var b0 := Vector3(cos(a0) * r0 * 1.38, -1.0, sin(a0) * r0 * 1.38)
+		var b1 := Vector3(cos(a1) * r1 * 1.38, -1.0, sin(a1) * r1 * 1.38)
 		st.add_vertex(p0); st.add_vertex(top); st.add_vertex(p1)
-		st.add_vertex(p0); st.add_vertex(p1); st.add_vertex(m0)
-		st.add_vertex(p1); st.add_vertex(m1); st.add_vertex(m0)
-		st.add_vertex(m0); st.add_vertex(m1); st.add_vertex(bot)
+		st.add_vertex(p0); st.add_vertex(p1); st.add_vertex(b0)
+		st.add_vertex(p1); st.add_vertex(b1); st.add_vertex(b0)
 	st.generate_normals()
 	return st.commit()
 

@@ -39,48 +39,56 @@ const LAP_LINE := Color(0.9, 0.18, 0.2)
 ## A stripe down both sides of each way of a split.
 const WAYS: Array[Color] = [Color(0.95, 0.5, 0.2), Color(0.25, 0.7, 0.4), Color(0.6, 0.4, 0.85)]
 
-## Per-stage colour palettes so every stage's track surface harmonizes with its skybox & scenery.
+## Per-stage colour palettes & architectural skirt styles matching each stage's concept art!
 const PALETTES := {
 	"shiverstone_peak": {
-		"ice": Color(0.76, 0.86, 0.96), "rough": Color(0.54, 0.46, 0.40), "walk": Color(0.86, 0.88, 0.92),
-		"hills": Color(0.62, 0.78, 0.94), "hills_dip": Color(0.36, 0.52, 0.72),
-		"edge": Color(0.92, 0.94, 0.98), "under": Color(0.46, 0.48, 0.58), "roof": Color(0.58, 0.66, 0.78),
+		"ice": Color(0.24, 0.72, 0.76), "rough": Color(0.68, 0.50, 0.34), "walk": Color(0.92, 0.95, 0.98),
+		"hills": Color(0.22, 0.68, 0.78), "hills_dip": Color(0.14, 0.48, 0.60),
+		"edge": Color(0.97, 0.98, 1.0), "under": Color(0.76, 0.56, 0.38), "cliff_bot": Color(0.46, 0.32, 0.22),
+		"roof": Color(0.68, 0.52, 0.38), "cliff_drop": 30.0, "cliff_out": 4.2,
 	},
 	"glacial_pass": {
-		"ice": Color(0.46, 0.78, 0.95), "rough": Color(0.36, 0.54, 0.72), "walk": Color(0.78, 0.90, 0.98),
-		"hills": Color(0.38, 0.72, 0.94), "hills_dip": Color(0.18, 0.42, 0.68),
-		"edge": Color(0.76, 0.92, 1.0), "under": Color(0.22, 0.36, 0.56), "roof": Color(0.32, 0.56, 0.76),
+		"ice": Color(0.66, 0.90, 0.98), "rough": Color(0.34, 0.56, 0.80), "walk": Color(0.88, 0.96, 1.0),
+		"hills": Color(0.52, 0.84, 0.98), "hills_dip": Color(0.26, 0.56, 0.86),
+		"edge": Color(0.94, 0.98, 1.0), "under": Color(0.42, 0.72, 0.94), "cliff_bot": Color(0.16, 0.38, 0.68),
+		"roof": Color(0.28, 0.44, 0.76), "cliff_drop": 32.0, "cliff_out": 4.6,
 	},
 	"beach": {
-		"ice": Color(0.94, 0.85, 0.60), "rough": Color(0.78, 0.64, 0.42), "walk": Color(0.74, 0.56, 0.36),
-		"hills": Color(0.34, 0.80, 0.84), "hills_dip": Color(0.18, 0.58, 0.68),
-		"edge": Color(0.98, 0.92, 0.74), "under": Color(0.68, 0.52, 0.36), "roof": Color(0.76, 0.62, 0.42),
+		"ice": Color(0.38, 0.84, 0.92), "rough": Color(0.92, 0.80, 0.52), "walk": Color(0.72, 0.52, 0.32),
+		"hills": Color(0.32, 0.82, 0.90), "hills_dip": Color(0.18, 0.64, 0.78),
+		"edge": Color(0.96, 0.42, 0.32), "edge_alt": Color(0.98, 0.80, 0.22),
+		"under": Color(0.88, 0.46, 0.28), "cliff_bot": Color(0.72, 0.34, 0.22),
+		"roof": Color(0.82, 0.60, 0.36), "cliff_drop": 0.0, "cliff_out": 0.0,
 	},
 	"aurora_highway": {
-		"ice": Color(0.28, 0.84, 0.78), "rough": Color(0.48, 0.36, 0.76), "walk": Color(0.74, 0.86, 0.96),
-		"hills": Color(0.42, 0.66, 0.94), "hills_dip": Color(0.52, 0.30, 0.78),
-		"edge": Color(0.64, 0.96, 0.92), "under": Color(0.18, 0.20, 0.42), "roof": Color(0.34, 0.40, 0.68),
-		"glow": Color(0.12, 0.28, 0.30),
+		"ice": Color(0.26, 0.86, 0.80), "rough": Color(0.48, 0.36, 0.78), "walk": Color(0.76, 0.88, 0.98),
+		"hills": Color(0.42, 0.68, 0.96), "hills_dip": Color(0.52, 0.30, 0.80),
+		"edge": Color(0.66, 0.96, 0.94), "under": Color(0.22, 0.24, 0.52), "cliff_bot": Color(0.12, 0.14, 0.32),
+		"roof": Color(0.34, 0.40, 0.70), "glow": Color(0.14, 0.30, 0.34), "cliff_drop": 0.0, "cliff_out": 0.0,
 	},
 	"underwater": {
-		"ice": Color(0.28, 0.76, 0.84), "rough": Color(0.78, 0.72, 0.54), "walk": Color(0.84, 0.78, 0.62),
-		"hills": Color(0.22, 0.68, 0.82), "hills_dip": Color(0.10, 0.40, 0.58),
-		"edge": Color(0.66, 0.88, 0.86), "under": Color(0.16, 0.38, 0.48), "roof": Color(0.22, 0.52, 0.64),
+		"ice": Color(0.26, 0.78, 0.86), "rough": Color(0.82, 0.74, 0.54), "walk": Color(0.86, 0.80, 0.62),
+		"hills": Color(0.22, 0.70, 0.84), "hills_dip": Color(0.10, 0.42, 0.60),
+		"edge": Color(0.68, 0.90, 0.88), "under": Color(0.24, 0.46, 0.54), "cliff_bot": Color(0.12, 0.26, 0.36),
+		"roof": Color(0.22, 0.52, 0.64), "cliff_drop": 22.0, "cliff_out": 3.5,
 	},
 	"whale": {
 		"ice": Color(0.94, 0.72, 0.74), "rough": Color(0.80, 0.54, 0.58), "walk": Color(0.94, 0.86, 0.82),
 		"hills": Color(0.96, 0.76, 0.78), "hills_dip": Color(0.76, 0.48, 0.56),
-		"edge": Color(0.96, 0.90, 0.84), "under": Color(0.56, 0.34, 0.44), "roof": Color(0.78, 0.52, 0.58),
+		"edge": Color(0.96, 0.90, 0.84), "under": Color(0.64, 0.36, 0.44), "cliff_bot": Color(0.42, 0.22, 0.30),
+		"roof": Color(0.78, 0.52, 0.58), "cliff_drop": 18.0, "cliff_out": 2.8,
 	},
 	"pirate_ship": {
-		"ice": Color(0.68, 0.48, 0.30), "rough": Color(0.48, 0.32, 0.20), "walk": Color(0.76, 0.58, 0.38),
-		"hills": Color(0.62, 0.44, 0.28), "hills_dip": Color(0.42, 0.28, 0.16),
-		"edge": Color(0.82, 0.66, 0.36), "under": Color(0.34, 0.22, 0.14), "roof": Color(0.46, 0.32, 0.22),
+		"ice": Color(0.70, 0.48, 0.28), "rough": Color(0.50, 0.32, 0.18), "walk": Color(0.78, 0.58, 0.36),
+		"hills": Color(0.64, 0.44, 0.26), "hills_dip": Color(0.44, 0.28, 0.16),
+		"edge": Color(0.86, 0.68, 0.34), "under": Color(0.44, 0.28, 0.16), "cliff_bot": Color(0.26, 0.16, 0.10),
+		"roof": Color(0.46, 0.32, 0.22), "cliff_drop": 22.0, "cliff_out": 1.6,
 	},
 	"magic_castle": {
-		"ice": Color(0.78, 0.74, 0.88), "rough": Color(0.64, 0.56, 0.66), "walk": Color(0.86, 0.82, 0.76),
-		"hills": Color(0.66, 0.58, 0.88), "hills_dip": Color(0.44, 0.34, 0.68),
-		"edge": Color(0.88, 0.80, 0.62), "under": Color(0.36, 0.34, 0.48), "roof": Color(0.46, 0.38, 0.62),
+		"ice": Color(0.80, 0.76, 0.90), "rough": Color(0.64, 0.56, 0.68), "walk": Color(0.88, 0.84, 0.78),
+		"hills": Color(0.68, 0.60, 0.90), "hills_dip": Color(0.44, 0.34, 0.70),
+		"edge": Color(0.90, 0.80, 0.58), "under": Color(0.56, 0.52, 0.64), "cliff_bot": Color(0.32, 0.28, 0.42),
+		"roof": Color(0.46, 0.38, 0.62), "cliff_drop": 26.0, "cliff_out": 2.4,
 	},
 }
 
@@ -556,16 +564,43 @@ func _side_strip(p: Piece, a: Row, b: Row, side: int) -> void:
 	var from := a.right if side > 0 else a.left
 	var to := b.right if side > 0 else b.left
 	var none := from[0].distance_squared_to(from[2]) < 0.0004 and to[0].distance_squared_to(to[2]) < 0.0004
+	if none:
+		return
+	var edge_col: Color = _pal.get("edge", EDGE)
+	if _pal.has("edge_alt") and (int(floorf((a.s + b.s) * 0.05)) % 2 == 1):
+		edge_col = _pal["edge_alt"]
 	for k in 3:
-		# beside another way's floor there is no edge at all, only the two floors
-		if none:
-			break
-		var colour: Color = _pal.get("edge", EDGE) if k < 2 else _pal.get("under", UNDER)
+		var colour: Color = edge_col if k < 2 else _pal.get("under", UNDER)
 		if side > 0:
 			_quad(_drawn, from[k], from[k + 1], to[k], to[k + 1], colour)
 		else:
 			_quad(_drawn, from[k + 1], from[k], to[k + 1], to[k], colour)
 		_edges.append_array([from[k], to[k], from[k + 1], from[k + 1], to[k], to[k + 1]])
+	# Sculpted faceted cliff/iceberg/hull/viaduct wall plunging down from the track rim (concept art!).
+	var drop := float(_pal.get("cliff_drop", 0.0))
+	if drop > 1.0:
+		var out_d := float(_pal.get("cliff_out", 3.0))
+		var out_a := (from[2] - from[0])
+		out_a.y = 0.0
+		out_a = out_a.normalized() if out_a.length_squared() > 0.001 else Vector3.RIGHT * float(side)
+		var out_b := (to[2] - to[0])
+		out_b.y = 0.0
+		out_b = out_b.normalized() if out_b.length_squared() > 0.001 else Vector3.RIGHT * float(side)
+		# Subtle rocky faceting variation along the cliff face
+		var fac_a := 1.0 + 0.24 * sin(a.s * 0.27 + float(p.index) * 1.9)
+		var fac_b := 1.0 + 0.24 * sin(b.s * 0.27 + float(p.index) * 1.9)
+		var mid_a := from[3] + out_a * (out_d * 0.55 * fac_a) + Vector3.DOWN * (drop * 0.42)
+		var mid_b := to[3] + out_b * (out_d * 0.55 * fac_b) + Vector3.DOWN * (drop * 0.42)
+		var bot_a := from[3] + out_a * (out_d * 1.15 * fac_a) + Vector3.DOWN * drop
+		var bot_b := to[3] + out_b * (out_d * 1.15 * fac_b) + Vector3.DOWN * drop
+		var c_top: Color = _pal.get("under", UNDER)
+		var c_bot: Color = _pal.get("cliff_bot", c_top.darkened(0.35))
+		if side > 0:
+			_quad(_drawn, from[3], mid_a, to[3], mid_b, c_top)
+			_quad(_drawn, mid_a, bot_a, mid_b, bot_b, c_bot)
+		else:
+			_quad(_drawn, mid_a, from[3], mid_b, to[3], c_top)
+			_quad(_drawn, bot_a, mid_a, bot_b, mid_b, c_bot)
 
 
 ## An unseen fence on each lip, leaning in, that only racers meet. It stops below a roof,
