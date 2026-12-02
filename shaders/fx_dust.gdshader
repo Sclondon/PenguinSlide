@@ -18,18 +18,16 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabl
 
 #include "fx_path.gdshaderinc"
 
-const int KINDS = 40;
-// seconds it lasts; how fast it spreads (m/s); how far round it starts (m); how fast it falls (m/s2)
-uniform vec4 moves[KINDS];
-// how soon the push dies down; share of the racer's speed it's given; how soon that dies down;
-// how flat the spread is (0 all round, 1 only along the ground)
-uniform vec4 slows[KINDS];
-// speck size (a share of the usual); how much longer than wide; how far it wanders (m); 1 if it stays above the ground
-uniform vec4 looks[KINDS];
-// share that glint; how fast they turn (radians a second); how solid; 1 if it starts as a shell
-uniform vec4 glints[KINDS];
-// for each ground, what it multiplies glints.x and moves.w by, how far it ignores the light
-uniform vec4 grounds[10];
+// Each effect's numbers, one column each, in a texture (lists of uniforms would be too many for
+// phones). Row 0: seconds it lasts; how fast it spreads (m/s); how far round it starts (m); how
+// fast it falls (m/s2). Row 1: how soon the push dies down; share of the racer's speed it's
+// given; how soon that dies down; how flat the spread is (0 all round, 1 only along the ground).
+// Row 2: speck size (a share of the usual); how much longer than wide; how far it wanders (m); 1
+// if it stays above the ground. Row 3: share that glint; how fast they turn (radians a second);
+// how solid; 1 if it starts as a shell. Row 4, one column for each ground: what it multiplies the
+// glints and the fall by, and how far it ignores the light.
+uniform sampler2D dust_table : filter_nearest, repeat_disable;
+
 
 // the course's light. Compatibility draws colours as they are, so nothing here is converted
 uniform vec4 light_tint : source_color = vec4(1.0);
@@ -64,11 +62,11 @@ void vertex() {
 	bool ring = INSTANCE_CUSTOM.x < 0.0;
 	int code = max(int(abs(INSTANCE_CUSTOM.x) + 0.5) - 1, 0);	// 0 in the program for things that are not instanced
 	int kind = code % 64;
-	vec4 ground = grounds[code / 64];
-	vec4 move = moves[kind];
-	vec4 slow = slows[kind];
-	vec4 shape = looks[kind];
-	vec4 shine = glints[kind];
+	vec4 ground = texelFetch(dust_table, ivec2(code / 64, 4), 0);
+	vec4 move = texelFetch(dust_table, ivec2(kind, 0), 0);
+	vec4 slow = texelFetch(dust_table, ivec2(kind, 1), 0);
+	vec4 shape = texelFetch(dust_table, ivec2(kind, 2), 0);
+	vec4 shine = texelFetch(dust_table, ivec2(kind, 3), 0);
 
 	int trail = MODEL_MATRIX[2].x > 1.5 ? int(MODEL_MATRIX[2].x - 0.5) : 0;
 	vec3 up = trail > 0 ? vec3(0.0) : vec3(MODEL_MATRIX[2].x, 0.0, MODEL_MATRIX[2].y);

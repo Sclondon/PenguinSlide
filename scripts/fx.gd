@@ -339,6 +339,9 @@ var _trail_at := PackedVector4Array()
 var _trail_up := PackedVector4Array()
 var _trail_side := PackedVector4Array()
 var _trails_moved := false
+## The same, as the shaders read them (fx_path.gdshaderinc).
+var _trail_image: Image
+var _trail_texture: ImageTexture
 var _tuned := {}
 var _most := 1.0
 ## Whole times more pinches and puffs than usual, to allow for the amounts.
@@ -895,10 +898,24 @@ func _bend(at: Vector3, trail: Trail, ground: Callable) -> float:
 
 func _send_trails() -> void:
 	_trails_moved = false
-	for material: ShaderMaterial in [dust_material, puff_material]:
-		material.set_shader_parameter(&"trail_at", _trail_at)
-		material.set_shader_parameter(&"trail_up", _trail_up)
-		material.set_shader_parameter(&"trail_side", _trail_side)
+	var data := PackedFloat32Array()
+	data.resize(TRAILS * POINTS * 12)
+	for k in TRAILS * POINTS:
+		var i := k * 12
+		for part in 3:
+			var v: Vector4 = [_trail_at, _trail_up, _trail_side][part][k]
+			data[i + part * 4] = v.x
+			data[i + part * 4 + 1] = v.y
+			data[i + part * 4 + 2] = v.z
+			data[i + part * 4 + 3] = v.w
+	if _trail_image == null:
+		_trail_image = Image.create_from_data(POINTS * 3, TRAILS, false, Image.FORMAT_RGBAF, data.to_byte_array())
+		_trail_texture = ImageTexture.create_from_image(_trail_image)
+		for material: ShaderMaterial in [dust_material, puff_material]:
+			material.set_shader_parameter(&"trail_points", _trail_texture)
+	else:
+		_trail_image.set_data(POINTS * 3, TRAILS, false, Image.FORMAT_RGBAF, data.to_byte_array())
+		_trail_texture.update(_trail_image)
 
 
 func _run_streaks(delta: float) -> void:
@@ -1101,15 +1118,20 @@ func _send_tables() -> void:
 		lists[2][k] = Vector4(d["speck"], d["long"], d["wander"], d["floor"])
 		lists[3][k] = Vector4(d["glint"], d["turn"], d["solid"], d["shell"])
 		k += 1
-	for n in 4:
-		dust_material.set_shader_parameter([&"moves", &"slows", &"looks", &"glints"][n], lists[n])
 	var grounds := PackedVector4Array()
-	grounds.resize(MOST_KINDS)
+	grounds.resize(MOST_DUSTS)
 	k = 0
 	for kind: String in KINDS:
 		grounds[k] = Vector4(KINDS[kind]["glint"], KINDS[kind]["fall"], KINDS[kind]["glow"], 0.0)
 		k += 1
-	dust_material.set_shader_parameter(&"grounds", grounds)
+	lists.append(grounds)
+	# one texture, as the shader reads it: a row for each list
+	var data := PackedFloat32Array()
+	for list in lists:
+		for v in list:
+			data.append_array([v.x, v.y, v.z, v.w])
+	var table := Image.create_from_data(MOST_DUSTS, lists.size(), false, Image.FORMAT_RGBAF, data.to_byte_array())
+	dust_material.set_shader_parameter(&"dust_table", ImageTexture.create_from_image(table))
 
 
 func _work_out(id: String, kind: String) -> Dictionary:
