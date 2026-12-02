@@ -14,6 +14,12 @@ uniform vec3 primary_col : source_color = vec3(0.90, 0.24, 0.24);
 uniform vec3 accent_col : source_color = vec3(0.98, 0.96, 0.90);
 // Subtle plush feather/fabric fuzziness (0 = off, 0.06 = soft downy feathers).
 uniform float fuzz_amount = 0.06;
+// Live penguin facial expressions (enabled only on penguin body materials).
+uniform bool has_face = false;
+uniform float beak_open : hint_range(0.0, 1.0) = 0.0;
+// 0=normal, 1=happy (^ ^), 2=focused/determined, 3=surprised/panic (O O), 4=sleepy (- -)
+uniform int eye_expr = 0;
+uniform float blink : hint_range(0.0, 1.0) = 0.0;
 // 1.0 = crisp cel shading, 0.0 = upgraded smooth stylized shading.
 uniform float cel_mode : hint_range(0.0, 1.0) = 1.0;
 uniform vec3 shade : source_color = vec3(0.54, 0.60, 0.78);
@@ -81,12 +87,88 @@ vec3 apply_pattern(vec3 raw, vec2 uv) {
 }
 
 void vertex() {
+	if (has_face && beak_open > 0.001 && UV.x >= 0.75 && UV.x <= 0.97 && UV.y >= 0.19 && UV.y < 0.34) {
+		float tip_t = smoothstep(0.76, 0.93, UV.x);
+		float mouth_v = 0.274 + tip_t * 0.015;
+		float lower_m = smoothstep(mouth_v - 0.008, mouth_v + 0.012, UV.y);
+		float upper_m = 1.0 - smoothstep(mouth_v - 0.012, mouth_v + 0.006, UV.y);
+		VERTEX += NORMAL * ((0.085 * lower_m + 0.025 * upper_m) * beak_open * tip_t);
+	}
 	model_pos = VERTEX;
+}
+
+vec3 apply_face(vec3 col, vec2 uv) {
+	if (!has_face || uv.x < 0.75 || uv.x > 0.97) {
+		return col;
+	}
+	// Expressive cartoon eyes (UV box x in 0.75..0.97, y in 0.0..0.19).
+	if (uv.y < 0.19) {
+		vec2 ep = (uv - vec2(0.86, 0.095)) / vec2(0.078, 0.064);
+		vec3 lid_col = texture(albedo_tex, vec2(0.28, 0.14)).rgb;
+		if (eye_expr == 1) {
+			// Joyful curved ^ ^ smiling eyes!
+			float curve_y = -0.18 + ep.x * ep.x * 0.58;
+			float line_m = 1.0 - smoothstep(0.16, 0.28, abs(ep.y - curve_y));
+			float span = 1.0 - smoothstep(0.72, 0.92, abs(ep.x));
+			float smile = line_m * span;
+			vec3 warm_lid = mix(lid_col, vec3(0.95, 0.88, 0.86), 0.16);
+			return mix(warm_lid, vec3(0.05, 0.05, 0.07), smile);
+		} else if (eye_expr == 2) {
+			// Focused / determined angled brow + sharp glint!
+			float brow = -0.14 + abs(ep.x) * 0.34;
+			if (ep.y < brow) {
+				float rim = 1.0 - smoothstep(0.0, 0.16, brow - ep.y);
+				return mix(lid_col, vec3(0.04, 0.04, 0.06), rim * 0.85);
+			}
+			// Crisp bright catchlight lower-center
+			float glint = 1.0 - smoothstep(0.18, 0.30, length(ep - vec2(0.18, 0.12)));
+			return mix(col, vec3(1.0, 0.99, 0.96), glint * 0.95);
+		} else if (eye_expr == 3) {
+			// Surprised / panic wide white cartoon eyes (O O) with tiny dark pupil!
+			float r = length(ep);
+			vec3 sclera = vec3(0.97, 0.98, 1.0);
+			float pupil = 1.0 - smoothstep(0.26, 0.35, length(ep - vec2(0.0, 0.04)));
+			float glint = 1.0 - smoothstep(0.09, 0.15, length(ep - vec2(0.14, -0.12)));
+			float edge = smoothstep(0.84, 1.02, r);
+			vec3 eye_c = mix(sclera, vec3(0.05, 0.05, 0.07), pupil);
+			eye_c = mix(eye_c, vec3(1.0), glint);
+			return mix(eye_c, vec3(0.06, 0.06, 0.08), edge * 0.8);
+		} else if (eye_expr == 4) {
+			// Sleepy / dozing closed curved u u eyes!
+			float curve_y = 0.18 - ep.x * ep.x * 0.42;
+			float line_m = 1.0 - smoothstep(0.14, 0.25, abs(ep.y - curve_y));
+			float span = 1.0 - smoothstep(0.70, 0.90, abs(ep.x));
+			return mix(lid_col, vec3(0.05, 0.05, 0.07), line_m * span);
+		} else if (blink > 0.01) {
+			// Smooth natural blink closing from top & bottom toward center.
+			float open_half = max(0.0, 1.0 - blink);
+			if (abs(ep.y) > open_half) {
+				float lash = 1.0 - smoothstep(0.0, 0.22, abs(ep.y) - open_half);
+				return mix(lid_col, vec3(0.04, 0.04, 0.06), lash * 0.85);
+			}
+		}
+	} else if (uv.y < 0.34 && beak_open > 0.02) {
+		// Opened beak mouth interior + cute pink tongue!
+		float tip_t = clamp((uv.x - 0.76) / 0.17, 0.0, 1.0);
+		float mouth_v = 0.274 + tip_t * 0.015;
+		float half_gap = beak_open * 0.032 * smoothstep(0.02, 0.42, tip_t) * (1.0 - smoothstep(0.86, 1.02, tip_t));
+		float dy = uv.y - mouth_v;
+		if (abs(dy) < half_gap) {
+			vec3 inside = vec3(0.30, 0.05, 0.09);
+			vec3 tongue = vec3(0.92, 0.38, 0.46);
+			float tongue_m = smoothstep(-0.002, half_gap * 0.45, dy) * (1.0 - smoothstep(0.25, 0.78, tip_t));
+			vec3 mouth_c = mix(inside, tongue, tongue_m * 0.9);
+			float lip = smoothstep(half_gap * 0.72, half_gap, abs(dy));
+			return mix(mouth_c, col * 0.42, lip * 0.8);
+		}
+	}
+	return col;
 }
 
 void fragment() {
 	vec3 raw = texture(albedo_tex, UV).rgb * tint;
 	vec3 base = apply_pattern(raw, UV);
+	base = apply_face(base, UV);
 	// Subtle plush downy fuzziness texture (fades out at distance so it never shimmers).
 	if (fuzz_amount > 0.001) {
 		vec3 fp = model_pos * 95.0;

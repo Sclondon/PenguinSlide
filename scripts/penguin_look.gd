@@ -174,6 +174,14 @@ var _idle_time := 0.0
 var _done_time := 0.0
 var _sleep_puff := 0.0
 var _was_sleeping := false
+## Live per-penguin body material for independent eye expressions, blinking, and opening beak.
+var _face_mat: ShaderMaterial
+var _beak_open := 0.0
+var _chirp_left := 0.0
+var _blink_wait := 2.4
+var _blink_t := 0.0
+var _pop_scale := 0.0
+var _was_tricking := false
 ## The way up it was last posed by, for the cloth too.
 var _up := Vector3.UP
 var _wind := Vector3.ZERO
@@ -353,19 +361,25 @@ static func _make_goggles_material(tex: Texture2D, style_idx := 0) -> ShaderMate
 static func set_cel_shading(on: bool) -> void:
 	cel_shading = on
 	var v := 1.0 if on else 0.0
+	var live: Array[ShaderMaterial] = []
 	for m: ShaderMaterial in _cel_mats:
 		if is_instance_valid(m):
 			m.set_shader_parameter(&"cel_mode", v)
+			live.append(m)
+	_cel_mats = live
 
 
 ## Harmonizes the cool painted shadow tint and rim colour with the current stage skybox.
 static func set_stage_light(shadow_col: Color, rim_col: Color) -> void:
 	_stage_shade = shadow_col
 	_stage_rim = rim_col
+	var live: Array[ShaderMaterial] = []
 	for m: ShaderMaterial in _cel_mats:
 		if is_instance_valid(m):
 			m.set_shader_parameter(&"shade", shadow_col)
 			m.set_shader_parameter(&"rim_color", rim_col)
+			live.append(m)
+	_cel_mats = live
 
 
 ## One copy of the body's material for each colour, shared by every penguin of it. Called
@@ -572,25 +586,53 @@ func _on_did(what: String) -> void:
 		"jump":
 			pulse_squash(0.28)
 			_mom_pitch_v += 3.2
+			_chirp_left = maxf(_chirp_left, 0.28)
 		"dive":
 			pulse_squash(0.24)
 			_mom_pitch_v -= 3.5
 		"launched":
 			pulse_squash(0.32)
 			_mom_pitch_v += 4.0
+			_chirp_left = maxf(_chirp_left, 0.55)
 		"belly":
 			pulse_squash(-0.18)
-		"boost", "start_boost", "edge", "flip":
+		"trick":
+			pulse_squash(0.34)
+			_pop_scale = 0.28
+			_mom_pitch_v += 3.0
+			_chirp_left = maxf(_chirp_left, 0.45)
+			_burst_trick_sparkles()
+		"boost", "start_boost", "edge":
 			pulse_squash(0.24)
 			_mom_pitch_v += 2.6
+			_chirp_left = maxf(_chirp_left, 0.35)
+		"flip":
+			pulse_squash(0.30)
+			_pop_scale = 0.24
+			_mom_pitch_v += 2.8
+			_chirp_left = maxf(_chirp_left, 0.45)
+			_burst_trick_sparkles()
+		"fish":
+			_chirp_left = maxf(_chirp_left, 0.22)
 		"hit", "botch":
 			pulse_squash(-0.34)
 			_mom_pitch_v -= 4.5
+			_chirp_left = maxf(_chirp_left, 0.5)
 		"bonk":
 			pulse_squash(-0.32)
 			_mom_yaw_v += 5.5 * (1.0 if randf() < 0.5 else -1.0)
+			_chirp_left = maxf(_chirp_left, 0.45)
 		"cheer":
 			pulse_squash(-0.18)
+			_chirp_left = maxf(_chirp_left, 0.55)
+
+
+func _burst_trick_sparkles() -> void:
+	if _hidden or not is_instance_valid(Fx.shared):
+		return
+	var pos: Vector3 = body.get_global_transform_interpolated().origin
+	var v: Vector3 = body.velocity()
+	Fx.shared.burst("trick_pop", pos, _up, body.controls != null, "light", v, body.size, _up)
 
 
 func update(delta: float) -> void:
@@ -616,6 +658,8 @@ func update(delta: float) -> void:
 	else:
 		_spin = lerpf(wrapf(_spin, -PI, PI), 0.0, clampf(delta * 10.0, 0.0, 1.0))
 	_update_juice(v, speed_3d, speed_h, standing, delta)
+	_update_face(delta)
+	_pop_scale = move_toward(_pop_scale, 0.0, delta * 1.65)
 	_move_zap()
 	_play(standing, speed_h, delta)
 	_tuck = lerpf(_tuck, 1.0 if anim.clip == "tuck" else 0.0, clampf(delta * 12.0, 0.0, 1.0))
@@ -740,6 +784,79 @@ func _update_juice(_v: Vector3, speed_3d: float, speed_h: float, standing: bool,
 	_juice.mode = want_mode
 
 
+## Gives this penguin its own body ShaderMaterial so its eyes and beak animate independently.
+func _bind_face_mat() -> void:
+	if model == null:
+		return
+	var skel := model.get_node_or_null("penguin_rig/Skeleton3D")
+	if skel == null:
+		return
+	var body_mesh := skel.get_node_or_null("penguin") as MeshInstance3D
+	if body_mesh == null:
+		return
+	var cur := body_mesh.get_surface_override_material(0) as ShaderMaterial
+	if cur == null:
+		return
+	if _face_mat == null or _face_mat.get_shader_parameter(&"albedo_tex") != cur.get_shader_parameter(&"albedo_tex"):
+		_face_mat = cur.duplicate() as ShaderMaterial
+		_face_mat.set_shader_parameter(&"has_face", true)
+		_cel_mats.append(_face_mat)
+	body_mesh.set_surface_override_material(0, _face_mat)
+
+
+## Drives live cartoon eye expressions, natural blinking, and 3D opening beak from gameplay state.
+func _update_face(delta: float) -> void:
+	if _face_mat == null or not is_instance_valid(_face_mat):
+		return
+	_chirp_left = maxf(0.0, _chirp_left - delta)
+	var mode: String = _juice.mode if _juice != null else ""
+	var tricking: bool = not body.grounded and absf(body.flip_angle) > 0.05
+	var expr := 0
+	var want_beak := 0.0
+	if _was_sleeping or mode == "sleep":
+		expr = 4
+		# Gentle rhythmic snore breath
+		want_beak = maxf(0.0, sin(_wobble_clock * 1.65)) * 0.38
+	elif body.stunned > 0.0 or body.tumbling or mode == "dizzy" or mode == "air_panic":
+		expr = 3
+		# Wide-eyed panic squawk!
+		want_beak = 0.72 + 0.28 * absf(sin(_wobble_clock * 13.0))
+	elif tricking or mode == "cheer" or mode == "celebrate" or mode == "wave" or mode == "air_star" or body.boosting > 0.0:
+		expr = 1
+		# Joyful open-beak cheer / trick shout!
+		if mode == "cheer" or mode == "celebrate" or tricking:
+			want_beak = 0.65 + 0.30 * absf(sin(_wobble_clock * 11.0))
+		elif mode == "wave":
+			want_beak = 0.42 + 0.22 * absf(sin(_wobble_clock * 7.5))
+		else:
+			want_beak = 0.58
+	elif mode == "air_focus" or (body.locked and body.rev > 0.0) or (anim != null and anim.clip == "tuck"):
+		expr = 2
+		want_beak = 0.16 if (body.locked and body.rev > body.start_late * 0.5) else 0.0
+	else:
+		expr = 0
+		want_beak = 0.0
+	if _chirp_left > 0.0:
+		want_beak = maxf(want_beak, clampf(_chirp_left * 3.2, 0.0, 0.88))
+	_beak_open = lerpf(_beak_open, want_beak, clampf(delta * 18.0, 0.0, 1.0))
+
+	# Natural randomized blinking when eyes are in normal mode.
+	var blink_val := 0.0
+	if expr == 0:
+		if _blink_t > 0.0:
+			_blink_t = maxf(0.0, _blink_t - delta)
+			var u := 1.0 - _blink_t / 0.14
+			blink_val = sin(clampf(u, 0.0, 1.0) * PI)
+		else:
+			_blink_wait -= delta
+			if _blink_wait <= 0.0:
+				_blink_t = 0.14
+				_blink_wait = 2.2 + fposmod(float(body.racer_id) * 1.37 + _wobble_clock * 0.91, 3.4)
+	_face_mat.set_shader_parameter(&"eye_expr", expr)
+	_face_mat.set_shader_parameter(&"blink", blink_val)
+	_face_mat.set_shader_parameter(&"beak_open", _beak_open)
+
+
 func _pose() -> void:
 	# Blend "up" from world-up (standing) toward the ground normal (prone), or follow tunnel/rail up.
 	var g_up: Vector3 = body.tunnel_up if body.in_tunnel else body.ground_normal
@@ -772,7 +889,8 @@ func _pose() -> void:
 	var sy := clampf(1.0 + sq_total, 0.66, 1.40)
 	var sxz := 1.0 / sqrt(sy)
 	var fwd_s := 1.0 + _speed_stretch
-	var scale_vec := Vector3(sxz / sqrt(fwd_s), sy, sxz * fwd_s) * body_size
+	var pop_s := 1.0 + _pop_scale * sin(clampf(_pop_scale / 0.28, 0.0, 1.0) * PI * 0.85)
+	var scale_vec := Vector3(sxz / sqrt(fwd_s), sy, sxz * fwd_s) * (body_size * pop_s)
 	pivot.global_basis = pose.orthonormalized().scaled_local(scale_vec)
 	# Hop arc with brief anticipation dip during the first 22% of a butt <-> belly hop.
 	var hop_lift := 0.0
@@ -1009,6 +1127,14 @@ func _update_dust(v: Vector3, delta: float) -> void:
 	if body.grinding:
 		fx.spray(body.racer_id, "boost", feet + back * 0.2 * size, back * 0.8 + up * 0.4, flat, 1.0, mine, "light", right * 0.18 * size, up)
 		return
+	var tricking: bool = not body.grounded and absf(body.flip_angle) > 0.05
+	if tricking and not _was_tricking and body.remote:
+		_pop_scale = 0.26
+		_burst_trick_sparkles()
+	_was_tricking = tricking
+	if tricking:
+		fx.spray(2000 + body.racer_id, "trick_sparkle", body.get_global_transform_interpolated().origin,
+				up * 0.5 + back * 0.5, v, 1.0, mine, "light", right * 0.32 * size, up)
 	if boosting:
 		if boost_started:
 			fx.burst("boost_on", feet + back * 0.6 * size, up, mine, kind, flat, size, up)
@@ -1169,6 +1295,7 @@ func _wear_crown(on: bool) -> void:
 		return
 	_crown.visible = on
 	dress_model(model, body.skin)
+	_bind_face_mat()
 	if not on:
 		return
 	var skeleton := model.get_node("penguin_rig/Skeleton3D")
@@ -1210,6 +1337,7 @@ static func _soft_quad() -> QuadMesh:
 func _dress() -> void:
 	prepare(model)
 	dress_model(model, body.skin)
+	_bind_face_mat()
 
 	_label = Label3D.new()
 	_label.text = body.display_name

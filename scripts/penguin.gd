@@ -1523,8 +1523,10 @@ func _use_button(held: bool, cancelled: bool, riding: bool, able: bool, delta: f
 			if _trick_target <= flip_angle + 0.35:
 				trick = (trick + 1) % TRICKS
 				_trick_target = (floorf(flip_angle / TAU) + 1.0) * TAU
+				did.emit("trick")
 			elif _trick_target - flip_angle < TAU * 1.15:
 				_trick_target += TAU
+				did.emit("trick")
 			_hold = "flip"
 		elif on_foot:
 			_hold = "foot"
