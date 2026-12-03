@@ -44,8 +44,14 @@ static func bubbles(map: RefCounted) -> Array:
 static func pads(map: RefCounted) -> Array:
 	var out: Array = []
 	for p in map.data.pieces:
+		var all_pads: Array = []
 		for spot: Dictionary in p.pads:
-			var s := float(spot["at"]) * float(p.length)
+			all_pads.append(spot)
+		for feat: Dictionary in p.features:
+			if str(feat.get("kind", "")) == "pad":
+				all_pads.append(feat)
+		for spot: Dictionary in all_pads:
+			var s := float(spot.get("at", 0.5)) * float(p.length)
 			var lat := float(spot.get("lat", 0.0))
 			if map.wave_at(p.index, s):
 				push_error("%s has a boost pad on its hills" % p.id)

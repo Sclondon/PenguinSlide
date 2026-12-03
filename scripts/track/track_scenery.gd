@@ -23,6 +23,7 @@ func build(map: RefCounted, busy_pieces: Dictionary = {}) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(stage_id + "_scenery_v3")
 	_build_stage_base(stage_id, data.bounds)
+	_build_props(map)
 
 	# 1. Pre-sample EVERY track piece every 5m so we can guarantee zero clipping anywhere on the course.
 	_track_pts = PackedVector3Array()
@@ -966,3 +967,102 @@ func _pennant_mesh() -> Mesh:
 	st.add_vertex(Vector3(0.0, -1.0, 0.0))
 	st.generate_normals()
 	return st.commit()
+
+
+# ---------------------------------------------------------------- props put by hand
+
+## The props a piece can be given by hand (its `props`, from the level editor), each drawn with
+## one of the stages' own meshes.
+const PROP_KINDS: Array[String] = ["pine", "rock", "cabin", "flag", "crystal", "arch", "palm", "umbrella", "kelp", "coral", "barrel", "tower"]
+
+
+## Every piece's hand-put props: at its share `at` of the piece, `side` metres right of the middle,
+## turned `yaw` degrees from the track's heading, `scale` times the stage's size. Off the floor,
+## each stands on a plinth down to the sea, as the stages' own scenery does.
+func _build_props(map: RefCounted) -> void:
+	var groups := {}
+	for p in map.data.pieces:
+		if p.launch >= 0 or p.n < 2:
+			continue
+		for prop: Dictionary in p.props:
+			var kind := str(prop.get("kind", "pine"))
+			var s := clampf(float(prop.get("at", 0.5)), 0.0, 1.0) * float(p.length)
+			var side := float(prop.get("side", 0.0))
+			var sc := maxf(float(prop.get("scale", 1.0)), 0.05)
+			var h2: Vector2 = map._heading(p, s)
+			var fwd := Vector3(h2.x, 0.0, h2.y).normalized()
+			if fwd.length_squared() < 0.01:
+				fwd = Vector3.FORWARD
+			var lim: Vector2 = map.limits(p.index, s)
+			var base: Vector3
+			if side >= lim.x and side <= lim.y:
+				base = map.surface_point(p.index, s, side, 0.0)
+			else:
+				var right := fwd.cross(Vector3.UP).normalized()
+				base = map.surface_point(p.index, s, 0.0, 0.0) + right * side
+				_prop_part(groups, "plinth", _plinth_xform(base, 2.6 * sc, 0.0))
+			var b := Basis.looking_at(fwd, Vector3.UP).rotated(Vector3.UP, deg_to_rad(float(prop.get("yaw", 0.0))))
+			match kind:
+				"pine":
+					_prop_part(groups, "pine", Transform3D(b.scaled(Vector3.ONE * 1.5 * sc), base + Vector3.DOWN * 0.5))
+				"rock":
+					_prop_part(groups, "rock", Transform3D(b.scaled(Vector3(1.8, 1.3, 1.6) * sc), base + Vector3.DOWN * 0.3))
+				"cabin":
+					_prop_part(groups, "cabin", Transform3D(b.scaled(Vector3(4.8, 3.6, 4.0) * sc), base + Vector3.UP * 1.4 * sc))
+					_prop_part(groups, "cabin_roof", Transform3D(b.scaled(Vector3(5.8, 2.8, 4.8) * sc), base + Vector3.UP * 3.2 * sc))
+				"flag":
+					_prop_part(groups, "flag", Transform3D(b.scaled(Vector3.ONE * sc), base))
+				"crystal":
+					_prop_part(groups, "crystal", Transform3D(b.scaled(Vector3(1.6, 6.0, 1.6) * sc), base + Vector3.DOWN * 0.8))
+				"arch":
+					_prop_part(groups, "arch", Transform3D(b.scaled(Vector3(9.0, 9.0, 1.5) * sc), base + Vector3.DOWN * 0.5))
+				"palm":
+					_prop_part(groups, "palm", Transform3D(b.scaled(Vector3.ONE * 1.4 * sc), base))
+					_prop_part(groups, "palm_crown", Transform3D(b.scaled(Vector3.ONE * 1.4 * sc), base + Vector3.UP * 6.8 * 1.4 * sc))
+				"umbrella":
+					_prop_part(groups, "umbrella", Transform3D(b.scaled(Vector3.ONE * 1.7 * sc), base))
+				"kelp":
+					_prop_part(groups, "kelp", Transform3D(b.scaled(Vector3(1.1, 6.0, 1.1) * sc), base + Vector3.DOWN * 1.2))
+				"coral":
+					_prop_part(groups, "coral", Transform3D(b.scaled(Vector3.ONE * 1.6 * sc), base + Vector3.DOWN * 0.2))
+				"barrel":
+					_prop_part(groups, "barrel", Transform3D(b.scaled(Vector3.ONE * 1.3 * sc), base + Vector3.UP * 0.5 * sc))
+				"tower":
+					_prop_part(groups, "tower", Transform3D(b.scaled(Vector3(2.2, 12.0, 2.2) * sc), base + Vector3.DOWN * 1.5))
+					_prop_part(groups, "tower_roof", Transform3D(b.scaled(Vector3(2.75, 4.6, 2.75) * sc), base + Vector3.UP * (12.0 * sc - 1.5)))
+	if groups.is_empty():
+		return
+	var looks := {
+		"plinth": [_plinth_mesh, _mat(Color(0.62, 0.52, 0.44), 0.9)],
+		"rock": [_rock_mesh, _mat(Color(0.6, 0.63, 0.7), 0.88)],
+		"cabin": [_box_mesh, _mat(Color(0.58, 0.38, 0.22), 0.85)],
+		"cabin_roof": [_roof_mesh, _mat(Color(0.92, 0.95, 0.99), 0.78)],
+		"flag": [_flag_mesh, _mat(Color(0.95, 0.34, 0.24), 0.68)],
+		"crystal": [_crystal_mesh, _mat(Color(0.7, 0.9, 1.0), 0.4)],
+		"arch": [_arch_mesh, _mat(Color(0.78, 0.74, 0.82), 0.86)],
+		"palm": [_palm_trunk_mesh, _mat(Color(0.62, 0.44, 0.26), 0.88)],
+		"palm_crown": [_palm_crown_mesh, _mat(Color(0.22, 0.70, 0.28), 0.72)],
+		"umbrella": [_umbrella_mesh, _mat(Color(0.96, 0.42, 0.36), 0.58)],
+		"kelp": [_kelp_mesh, _mat(Color(0.3, 0.62, 0.36), 0.72)],
+		"coral": [_coral_mesh, _mat(Color(0.98, 0.52, 0.58), 0.65)],
+		"barrel": [_barrel_mesh, _mat(Color(0.6, 0.4, 0.24), 0.8)],
+		"tower": [_pillar_mesh, _mat(Color(0.84, 0.80, 0.76), 0.86)],
+		"tower_roof": [_cone_mesh, _mat(Color(0.42, 0.46, 0.78), 0.62)],
+	}
+	for part: String in groups:
+		var xforms: Array[Transform3D] = []
+		xforms.assign(groups[part])
+		if part == "pine":
+			var pine := Pine.new()
+			pine.height = 10.5
+			pine.snow = 0.6
+			_add_multimesh("Props_pine", pine.simple().mesh(0), Pine.needle_material(), xforms)
+		else:
+			var look: Array = looks[part]
+			_add_multimesh("Props_" + part, (look[0] as Callable).call(), look[1], xforms)
+
+
+static func _prop_part(groups: Dictionary, part: String, xform: Transform3D) -> void:
+	if not groups.has(part):
+		groups[part] = []
+	(groups[part] as Array).append(xform)

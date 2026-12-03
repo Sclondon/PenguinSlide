@@ -9,12 +9,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, "models", "penguin")
 
 GENTOO_VARIANTS = [
-    ("penguin_gentoo.png",   (0.135, 0.145, 0.165)),  # Rich charcoal-black Gentoo
-    ("penguin_blue_1.png",   (0.115, 0.185, 0.305)),  # Deep slate-navy Gentoo
-    ("penguin_blue_2.png",   (0.165, 0.265, 0.420)),  # Arctic cobalt Gentoo
-    ("penguin_green_1.png",  (0.115, 0.265, 0.195)),  # Deep spruce-green Gentoo
-    ("penguin_teal_1.png",   (0.105, 0.285, 0.305)),  # Deep ocean-teal Gentoo
-    ("penguin_purple_1.png", (0.215, 0.160, 0.265)),  # Soft dusty plum-slate Gentoo
+    ("penguin_gentoo.png",   (0.175, 0.172, 0.185)),  # Soft matte charcoal Gentoo (matches 20_gentoo_penguin.jpg)
+    ("penguin_blue_1.png",   (0.135, 0.205, 0.325)),  # Deep slate-navy Gentoo
+    ("penguin_blue_2.png",   (0.185, 0.285, 0.440)),  # Arctic cobalt Gentoo
+    ("penguin_green_1.png",  (0.135, 0.285, 0.215)),  # Deep spruce-green Gentoo
+    ("penguin_teal_1.png",   (0.125, 0.305, 0.325)),  # Deep ocean-teal Gentoo
+    ("penguin_purple_1.png", (0.235, 0.180, 0.285)),  # Soft dusty plum-slate Gentoo
 ]
 
 
@@ -28,12 +28,12 @@ def paint_gentoo(filename, coat_rgb):
     img = bpy.data.images.new(filename, width=W, height=H, alpha=False)
     pixels = [0.0] * (W * H * 4)
 
-    belly_rgb = (0.965, 0.960, 0.945)
-    patch_rgb = (0.980, 0.980, 0.970)
-    eye_rgb   = (0.065, 0.065, 0.075)
-    bill_rgb  = (0.945, 0.355, 0.185)   # Vivid Gentoo orange-red bill sides
-    bill_dark = (0.115, 0.110, 0.125)   # Tapered black top culmen like Emperor
-    foot_rgb  = (0.945, 0.485, 0.275)
+    belly_rgb = (0.968, 0.962, 0.945)
+    patch_rgb = (0.985, 0.982, 0.972)
+    eye_rgb   = (0.080, 0.078, 0.088)
+    bill_rgb  = (0.850, 0.345, 0.195)   # Warm terracotta-orange Gentoo lower bill (matches 20_gentoo_penguin.jpg)
+    bill_dark = (0.235, 0.232, 0.255)   # Soft slate-charcoal upper culmen
+    foot_rgb  = (0.880, 0.430, 0.245)
 
     for y in range(H):
         v = 1.0 - y / float(H - 1)
@@ -74,9 +74,9 @@ def paint_gentoo(filename, coat_rgb):
                 uu = u if u < 0.75 else (1.0 - u) * 0.5
                 r, g, b = coat_rgb
 
-                # Clean white belly starting below dark throat
-                chest_top = 0.355 + 0.055 * smoothstep(0.0, 0.22, uu)
-                belly_edge = 0.225 + 0.045 * math.sin((v - 0.36) * 4.2) + 0.03 * smoothstep(0.68, 0.86, v)
+                # Clean white belly starting smoothly below dark throat (matches 20_gentoo_penguin.jpg)
+                chest_top = 0.365 + 0.042 * smoothstep(0.0, 0.22, uu)
+                belly_edge = 0.218 + 0.042 * math.sin((v - 0.36) * 4.0) + 0.03 * smoothstep(0.68, 0.86, v)
                 if v > 0.84:
                     w_belly = smoothstep(0.835, 0.86, v)
                 else:
@@ -87,15 +87,18 @@ def paint_gentoo(filename, coat_rgb):
                 g = g * (1.0 - w_belly) + belly_rgb[1] * w_belly
                 b = b * (1.0 - w_belly) + belly_rgb[2] * w_belly
 
-                # Iconic Gentoo white crown headband REACHING ALL THE WAY DOWN TO THE EYES!
-                # Arches from right at the eye (uu ~ 0.12..0.28, v ~ 0.24..0.285) over the crown (uu ~ 0.28..0.44, v ~ 0.0..0.15)
-                band_u = 0.36 - 0.20 * smoothstep(0.04, 0.275, v)
-                # Wider teardrop ear-patch right behind/above the eye, smoothly tapering over the crown
-                band_half_w = 0.052 + 0.055 * smoothstep(0.11, 0.23, v) * (1.0 - smoothstep(0.255, 0.295, v))
-                in_band_u = 1.0 - smoothstep(band_half_w - 0.009, band_half_w + 0.009, abs(uu - band_u))
-                in_band_v = (1.0 - smoothstep(0.268, 0.292, v)) * smoothstep(0.008, 0.032, v)
-                crown_bridge = (1.0 - smoothstep(0.06, 0.095, v)) * (1.0 - smoothstep(0.075, 0.10, abs(uu - 0.36)))
-                w_patch = max(in_band_u * in_band_v, crown_bridge)
+                # Iconic Gentoo white bonnet headband matching 20_gentoo_penguin.jpg:
+                # 1. Sleek continuous thin white ribbon arching cleanly across the top of the crown (uu=0..0.32)
+                crown_v = 0.052 + 0.075 * smoothstep(0.0, 0.28, uu)
+                crown_half = 0.022 + 0.016 * smoothstep(0.14, 0.28, uu)
+                crown_band = (1.0 - smoothstep(crown_half - 0.006, crown_half + 0.006, abs(v - crown_v))) * (1.0 - smoothstep(0.28, 0.34, uu))
+                # 2. Smooth swept-back white ear-patch right behind/above each eye (uu ~ 0.19..0.34, v ~ 0.11..0.245)
+                pu = (uu - 0.255) / 0.078
+                pv = (v - 0.182) / 0.068
+                ear_lobe = 1.0 - smoothstep(0.84, 1.04, math.sqrt(pu * pu + pv * pv))
+                # Keep the lower front edge clean above the eye
+                ear_lobe *= (1.0 - smoothstep(0.238, 0.258, v)) * smoothstep(0.145, 0.175, uu)
+                w_patch = max(crown_band, ear_lobe)
                 r = r * (1.0 - w_patch) + patch_rgb[0] * w_patch
                 g = g * (1.0 - w_patch) + patch_rgb[1] * w_patch
                 b = b * (1.0 - w_patch) + patch_rgb[2] * w_patch

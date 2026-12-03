@@ -27,11 +27,15 @@ static var wind: Dictionary = CourseWind.BREEZE.duplicate()
 ## name for the cloth, zap and jellies, how far below the body its tricks reach, the line it
 ## leans round, and where its ice crown goes on its head bone: y, z and its scale.
 const KINDS := [
-	{"file": "", "cloth": "first", "trick_reach": 0.28, "lean_axis": 0.250, "crown": Vector3(0.4791, -0.3152, 1.0)},
+	{"file": "gentoo", "cloth": "gentoo", "trick_reach": 0.28, "lean_axis": 0.250, "crown": Vector3(0.4791, -0.3152, 1.0)},
 	{"file": "emperor", "cloth": "emperor", "trick_reach": 0.38, "lean_axis": 0.268, "crown": Vector3(0.5234, -0.2825, 0.791)},
 	{"file": "magellanic", "cloth": "magellanic", "trick_reach": 0.28, "lean_axis": 0.325, "crown": Vector3(0.4439, -0.2657, 0.862)},
 	{"file": "macaroni", "cloth": "macaroni", "trick_reach": 0.32, "lean_axis": 0.233, "crown": Vector3(0.4005, -0.3312, 0.954)},
 	{"file": "chinstrap", "cloth": "chinstrap", "trick_reach": 0.28, "lean_axis": 0.308, "crown": Vector3(0.4453, -0.2786, 0.876)},
+	{"file": "adelie", "cloth": "adelie", "trick_reach": 0.28, "lean_axis": 0.300, "crown": Vector3(0.4460, -0.2800, 0.880)},
+	{"file": "little_blue", "cloth": "little_blue", "trick_reach": 0.24, "lean_axis": 0.290, "crown": Vector3(0.3900, -0.2600, 0.820)},
+	{"file": "king", "cloth": "king", "trick_reach": 0.36, "lean_axis": 0.270, "crown": Vector3(0.5100, -0.2850, 0.800)},
+	{"file": "royal", "cloth": "royal", "trick_reach": 0.32, "lean_axis": 0.233, "crown": Vector3(0.4005, -0.3312, 0.954)},
 ]
 ## The macaroni's crest, one for each kind of headwear. They wear the body's colours.
 const CRESTS: Array[StringName] = [&"crest", &"crest_tucked_hat", &"crest_tucked_band"]
@@ -112,8 +116,8 @@ const GROUND := 0.7
 ## Into and out of the brake, where the flippers move furthest.
 @export var brake_blend: float = 0.22
 ## The ground speed each clip's feet match at normal playback (m/s).
-@export var walk_clip_speed: float = 0.6
-@export var run_clip_speed: float = 1.344
+@export var walk_clip_speed: float = 1.15
+@export var run_clip_speed: float = 2.45
 ## It walks up to this speed and runs above it, with a margin so it can't flicker.
 @export var run_from: float = 1.5
 @export var run_margin: float = 0.2
@@ -122,7 +126,7 @@ const GROUND := 0.7
 @export var dive_pose_speed: float = 26.0
 @export var dive_pose_margin: float = 2.0
 ## The fastest the legs play, so they never blur.
-@export var max_playback: float = 3.4
+@export var max_playback: float = 1.95
 ## Waiting on the start line: how far it rocks once the button is held too long.
 @export var wobble: float = 0.22
 @export var turn_smooth: float = 12.0
@@ -210,6 +214,8 @@ var shark: Node3D
 var _last_flip := 0.0
 var _hidden := false
 var _wobble_clock := 0.0
+var _waddle_phase := 0.0
+var _waddle_amp := 0.0
 const FLASH := preload("res://shaders/flash.gdshader")
 const CEL := preload("res://shaders/penguin_cel.gdshader")
 const GOGGLES_CEL := preload("res://shaders/goggles_cel.gdshader")
@@ -407,7 +413,7 @@ static func load_colours() -> void:
 	var sample: Node = preload("res://models/penguin/penguin.glb").instantiate()
 	var base: BaseMaterial3D = sample.get_node("penguin_rig/Skeleton3D/penguin").mesh.surface_get_material(0)
 	for k in Looks.COLOURS.size():
-		var file_name := "penguin_gentoo" if Looks.COLOURS[k] == "" else Looks.COLOURS[k]
+		var file_name := "penguin_gentoo" + Looks.COLOURS[k].trim_prefix("penguin")
 		var path := COLOUR_PATH % file_name
 		var tex: Texture2D = load(path) if ResourceLoader.exists(path) else base.albedo_texture
 		_colour_made[k] = make_cel_material(tex, false)
@@ -767,15 +773,22 @@ func _update_juice(_v: Vector3, speed_3d: float, speed_h: float, standing: bool,
 	var d_steer := clampf((body.steer - _last_steer) / maxf(dt, 0.001), -25.0, 25.0)
 	_last_steer = body.steer
 
-	# Target squash: anticipation crouch while revving, subtle waddle bounce while running.
+	# Target squash: anticipation crouch while revving, cute bouncy waddle hop while walking/running!
+	var waddling: bool = standing and bool(body.grounded) and speed_h > 0.25 and not bool(body.locked) and not bool(body.grinding)
+	var want_amp := clampf((speed_h - 0.2) / 2.2, 0.35, 1.0) if waddling else 0.0
+	_waddle_amp = lerpf(_waddle_amp, want_amp, 1.0 - exp(-10.0 * dt))
+	if _waddle_amp > 0.01:
+		var cadence := lerpf(5.6, 8.8, clampf(speed_h / 3.4, 0.0, 1.0))
+		_waddle_phase = fmod(_waddle_phase + dt * cadence, TAU)
 	var target_sq := 0.0
 	var rev_share := clampf(body.rev / maxf(0.01, body.start_late), 0.0, 1.0) if (body.locked and body.rev > 0.0) else 0.0
 	if rev_share > 0.0:
 		target_sq = -0.22 * rev_share
 	elif _hop > 0.78:
 		target_sq = -0.16
-	elif standing and body.grounded and speed_h > 0.35 and not body.locked:
-		target_sq = 0.055 * sin(_wobble_clock * (15.0 if speed_h > run_from else 9.0))
+	elif _waddle_amp > 0.02:
+		# Soft plant squash at footfall, perky stretch at the peak of each little waddle bounce!
+		target_sq = (absf(sin(_waddle_phase)) - 0.42) * 0.16 * _waddle_amp
 	var sq_force := (target_sq - _sq) * 190.0 - _sq_v * 14.0
 	_sq_v += sq_force * dt
 	_sq = clampf(_sq + _sq_v * dt, -0.36, 0.38)
@@ -799,7 +812,7 @@ func _update_juice(_v: Vector3, speed_3d: float, speed_h: float, standing: bool,
 	_juice.crouch = rev_share
 	_juice.lag_pitch = _mom_pitch
 	_juice.lag_yaw = _mom_yaw
-	_juice.lag_roll = clampf(-d_steer * 0.012, -0.25, 0.25)
+	_juice.lag_roll = clampf(-d_steer * 0.012 + sin(_waddle_phase) * 0.14 * _waddle_amp, -0.30, 0.30)
 
 	# Pick active extra pose: dizzy, sliding jump-cheer, celebrate, wave, or sleep.
 	var want_mode := ""
@@ -952,6 +965,10 @@ func _pose() -> void:
 	_tilt_lift = shift.dot(up)
 	_fold.fold = 0.0 if _on_shark() else tilt * lean_fold * (1.0 - _on_base)
 	pose = pose.rotated(forward, tilt)
+	if _waddle_amp > 0.01:
+		# Playful side-to-side penguin waddle rock + tiny forward bob synchronized with each step!
+		pose = pose.rotated(forward, sin(_waddle_phase) * 0.15 * _waddle_amp)
+		pose = pose.rotated(pose.x, (absf(sin(_waddle_phase)) - 0.5) * 0.08 * _waddle_amp)
 	# Volume-preserving squash & stretch (anchored so feet/belly stay grounded as it squashes).
 	var body_size: float = float(body.size)
 	var sq_total := clampf(_sq + (float(_juice.extra_squash) if _juice != null else 0.0), -0.36, 0.40)
@@ -968,6 +985,9 @@ func _pose() -> void:
 	elif _hop > 0.0:
 		hop_lift = sin((_hop / 0.78) * PI) * hop_height
 	hop_lift += (float(_juice.extra_hop) if _juice != null else 0.0) * body_size
+	if _waddle_amp > 0.01:
+		# Cute bouncy lift on every footstep!
+		hop_lift += absf(sin(_waddle_phase)) * 0.085 * _waddle_amp * body_size
 	var sq_anchor := GROUND * (sy - 1.0) * 0.48 * body_size
 	# on a slope the capsule's round end sits nearer the surface than its length
 	pivot.position = up * (CAPSULE_HALF * (1.0 - up.y) - (prone_drop + tuck_drop * _tuck) * _lean + _raise + hop_lift + sq_anchor

@@ -33,7 +33,7 @@ const SIZE := 0.38
 const RADIUS := 1.80
 ## Each kind's circle, wide enough to clear it, its clothes and its lean (metres). Set `radius`
 ## from this, and pass the same number to orbit_point().
-const RADII := {"first": 1.80, "emperor": 1.90, "magellanic": 1.65, "macaroni": 1.70, "chinstrap": 1.70}
+const RADII := {"first": 1.80, "gentoo": 1.76, "emperor": 1.90, "magellanic": 1.65, "macaroni": 1.70, "chinstrap": 1.70, "adelie": 1.72, "little_blue": 1.55, "king": 1.88, "royal": 1.76}
 const HEIGHT := -0.10
 const BOB := 0.05
 const DIP := 0.16

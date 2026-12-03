@@ -262,9 +262,9 @@ const LAYER_FENCE := 4
 @export var jump_late: float = 0.08
 
 @export_group("Boost pads")
-@export var boost_accel: float = 20.0
-@export var boost_max_speed: float = 64.0
-@export var pad_time: float = 1.1
+@export var boost_accel: float = 11.5
+@export var boost_max_speed: float = 56.0
+@export var pad_time: float = 0.85
 
 @export_group("Spin-out")
 @export var stun_time: float = 1.333
@@ -970,10 +970,10 @@ func boost_jump(fwd: Vector3, up: Vector3, launch_v: float, kick_v: float, boost
 	_boost_jump_cool = 0.65
 	var f := fwd.normalized()
 	var u := up.normalized()
-	var spd := maxf(linear_velocity.length() + kick_v, 34.0)
+	var spd := maxf(linear_velocity.length() + kick_v, 24.0)
 	# Lift slightly off the ramp deck so floor adhesion never eats the takeoff impulse!
 	global_position += u * 0.45
-	linear_velocity = f * minf(spd, boost_max_speed + 6.0) + u * launch_v
+	linear_velocity = f * minf(spd, boost_max_speed) + u * launch_v
 	_prev_intended_h = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
 	_last_v = linear_velocity
 	grounded = false
@@ -992,7 +992,7 @@ func boost_ring(fwd: Vector3, kick_v: float, boost_secs: float) -> void:
 	var f := fwd.normalized() if fwd.length_squared() > 0.01 else face_dir
 	var cur := linear_velocity
 	var horiz := cur.slide(Vector3.UP)
-	var spd := clampf(horiz.length() + kick_v, 32.0, boost_max_speed + 8.0)
+	var spd := clampf(horiz.length() + kick_v, 22.0, boost_max_speed)
 	linear_velocity = f * spd + Vector3.UP * maxf(cur.y, 2.5 if not grounded else 0.0)
 	_prev_intended_h = Vector3(linear_velocity.x, 0.0, linear_velocity.z)
 	_last_v = linear_velocity

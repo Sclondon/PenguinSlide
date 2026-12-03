@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://bmmejpafyjd13"]
 
 [ext_resource type="Script" uid="uid://d1llmlf1l0w0x" path="res://scripts/penguin.gd" id="1_peng"]
-[ext_resource type="PackedScene" path="res://models/penguin/penguin.glb" id="2_model"]
+[ext_resource type="PackedScene" path="res://models/penguin/penguin_gentoo.glb" id="2_model"]
 
 [sub_resource type="PhysicsMaterial" id="phys_mat"]
 friction = 0.0

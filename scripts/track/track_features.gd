@@ -55,9 +55,16 @@ func build(map: RefCounted, next_bubble_id: int) -> void:
 	var data = map.data
 	used_pieces = {}
 	_next_bubble = next_bubble_id
-	# Set pieces placed by hand first, on whichever piece they were put on.
+	# Set pieces placed by hand first, on whichever piece they were put on (multiple per piece supported!).
 	for p in data.pieces:
-		if p.launch < 0 and p.set_piece in KINDS and p.n >= 2:
+		if p.launch >= 0 or p.n < 2:
+			continue
+		if not p.features.is_empty():
+			for feat: Dictionary in p.features:
+				var fk := str(feat.get("kind", ""))
+				if fk in KINDS:
+					_place(p, fk, feat)
+		elif p.set_piece in KINDS:
 			_place(p, p.set_piece)
 	var first_lap_piece: int = int(data.lap[0]) if not data.lap.is_empty() else -1
 	var candidates: Array = []
@@ -65,7 +72,7 @@ func build(map: RefCounted, next_bubble_id: int) -> void:
 		if pi == first_lap_piece:
 			continue # Keep start line & opening stretch completely clean and readable.
 		var p = data.pieces[pi]
-		if p.launch >= 0 or p.wave_count > 0 or p.n < 6 or p.length < 34.0 or p.set_piece != "":
+		if p.launch >= 0 or p.wave_count > 0 or p.n < 6 or p.length < 34.0 or p.set_piece != "" or not p.features.is_empty():
 			continue
 		candidates.append(p)
 	if candidates.is_empty():
@@ -105,8 +112,6 @@ func build(map: RefCounted, next_bubble_id: int) -> void:
 			continue
 		_place(p, "ramp")
 		jump_count += 1
-
-	_upgrade_jumps(data)
 
 	# 4. Grind rails (2 per stage, on dedicated pieces, cleanly off to one side).
 	var rail_count := 0
@@ -157,14 +162,19 @@ func _upgrade_jumps(data) -> void:
 
 
 ## Puts one set piece of a kind (see KINDS) on a piece, sized to it, and marks the piece used.
-func _place(p, kind: String) -> void:
+## A hand-placed one (the piece's set_piece) takes any of its set_place numbers; the rest, and
+## every automatic one, are the kind's own.
+func _place(p, kind: String, custom_put: Variant = null) -> void:
 	var data = _map.data
 	var min_w := _min_half_width(p)
+	var length := float(p.length)
+	var put: Dictionary = custom_put if custom_put is Dictionary else (p.set_place if p.set_piece == kind else {})
 	match kind:
 		"loop":
-			var from_s: float = float(p.length) * 0.16
-			var to_s: float = float(p.length) * 0.84
-			var radius := clampf(min_w * 0.72, 6.2, 8.0)
+			var span := _span(put, length, length * 0.16, length * 0.84)
+			var from_s: float = span.x
+			var to_s: float = span.y
+			var radius := float(put.get("height", clampf(min_w * 0.72, 6.2, 8.0)))
 			tunnels.append({"piece": p.index, "from_s": from_s, "to_s": to_s, "radius": radius})
 			used_pieces[p.index] = "tunnel"
 			_build_tunnel_mesh(p, from_s, to_s, radius)
@@ -172,10 +182,11 @@ func _place(p, kind: String) -> void:
 			var c_pos := _tunnel_point(p.index, mid_s, PI, radius, 1.05)
 			extra_bubbles.append(_make_bubble(data.id, _next_bubble + extra_bubbles.size(), p.index, mid_s, 0.0, c_pos, true))
 		"shortcut":
-			var lat := minf(min_w * 0.50, 5.0)
-			var from_s: float = float(p.length) * 0.10
-			var to_s: float = float(p.length) * 0.88
-			var lift := 3.6
+			var lat := float(put.get("lat", minf(min_w * 0.50, 5.0)))
+			var span := _span(put, length, length * 0.10, length * 0.88)
+			var from_s: float = span.x
+			var to_s: float = span.y
+			var lift := float(put.get("height", 3.6))
 			var half_w := 1.7
 			shortcuts.append({"piece": p.index, "from_s": from_s, "to_s": to_s, "lat": lat, "lift": lift, "half_width": half_w})
 			used_pieces[p.index] = "shortcut"
@@ -189,42 +200,59 @@ func _place(p, kind: String) -> void:
 			var h2: Vector2 = _map._heading(p, to_s - 2.0)
 			var end_fwd := Vector3(h2.x, 0.0, h2.y).slide(end_up).normalized()
 			boost_jumps.append({"piece": p.index, "s": to_s - 2.0, "lat": lat, "pos": end_pos, "forward": end_fwd,
-					"up": end_up, "half_w": half_w * 1.15, "half_l": 4.2, "boost": 1.25, "launch": 15.5, "kick": 11.0})
+					"up": end_up, "half_w": half_w * 1.15, "half_l": 4.2, "boost": 0.70, "launch": 10.5, "kick": 5.5})
 			_build_boost_jump_mesh(end_pos, end_fwd, end_up, half_w * 1.9, 6.8, 1.55)
 		"ramp":
-			var js: float = float(p.length) * 0.42
-			var pos: Vector3 = _map.surface_point(p.index, js, 0.0, 0.0)
-			var up: Vector3 = _map.normal(p.index, js, 0.0)
+			var js: float = clampf(float(put.get("at", 0.42)) * length, 0.0, length)
+			var lat := float(put.get("lat", 0.0))
+			var ramp_long := float(put.get("length", 9.6))
+			var rise := float(put.get("height", 2.35))
+			var pos: Vector3 = _map.surface_point(p.index, js, lat, 0.0)
+			var up: Vector3 = _map.normal(p.index, js, lat)
 			var h2: Vector2 = _map._heading(p, js)
 			var fwd := Vector3(h2.x, 0.0, h2.y).slide(up).normalized()
-			boost_jumps.append({"piece": p.index, "s": js + 2.2, "lat": 0.0, "pos": pos, "forward": fwd,
-					"up": up, "half_w": 3.4, "half_l": 4.8, "boost": 1.4, "launch": 18.0, "kick": 13.0})
-			_build_boost_jump_mesh(pos, fwd, up, 5.8, 9.6, 2.35)
-			var ring_s := minf(float(p.length) - 5.0, js + 16.0)
-			var rpos: Vector3 = _map.surface_point(p.index, ring_s, 0.0, 6.2)
+			boost_jumps.append({"piece": p.index, "s": js + 2.2, "lat": lat, "pos": pos, "forward": fwd,
+					"up": up, "half_w": 3.4, "half_l": ramp_long * 0.5, "boost": 0.75, "launch": 11.5, "kick": 6.0})
+			_build_boost_jump_mesh(pos, fwd, up, 5.8, ramp_long, rise)
+			var ring_s := minf(length - 5.0, js + 16.0)
+			var rpos: Vector3 = _map.surface_point(p.index, ring_s, lat, 6.2)
 			var rh2: Vector2 = _map._heading(p, ring_s)
 			var rfwd := Vector3(rh2.x, 0.0, rh2.y).normalized()
-			_add_boost_ring(p.index, ring_s, 0.0, rpos, rfwd, 3.3, 1.35, 12.0)
+			_add_boost_ring(p.index, ring_s, lat, rpos, rfwd, 3.3, 0.65, 5.0)
 			used_pieces[p.index] = "jump"
 		"rail_left", "rail_right":
 			var side := -1.0 if kind == "rail_left" else 1.0
-			var lat := side * minf(min_w * 0.46, 4.4)
-			rails.append(_build_rail(p, float(p.length) * 0.16, float(p.length) * 0.82, lat, 0.92))
+			var lat := float(put.get("lat", side * minf(min_w * 0.46, 4.4)))
+			var span := _span(put, length, length * 0.16, length * 0.82)
+			rails.append(_build_rail(p, span.x, span.y, lat, float(put.get("height", 0.92))))
 			used_pieces[p.index] = "rail"
 		"belt":
-			var from_s: float = float(p.length) * 0.16
-			var to_s: float = minf(float(p.length) * 0.84, from_s + 36.0)
+			var from_s: float = length * 0.16
+			var span := _span(put, length, from_s, minf(length * 0.84, from_s + 36.0))
+			var lat := float(put.get("lat", 0.0))
 			var half_w := minf(2.9, min_w * 0.38)
-			water_belts.append({"piece": p.index, "from_s": from_s, "to_s": to_s, "lat": 0.0, "half_w": half_w, "accel": 24.0})
-			_build_water_belt_mesh(p, from_s, to_s, 0.0, half_w)
+			water_belts.append({"piece": p.index, "from_s": span.x, "to_s": span.y, "lat": lat, "half_w": half_w, "accel": 14.0})
+			_build_water_belt_mesh(p, span.x, span.y, lat, half_w)
 			used_pieces[p.index] = "belt"
 		"ring":
-			var rs: float = float(p.length) * 0.55
-			var rpos: Vector3 = _map.surface_point(p.index, rs, 0.0, 2.5)
+			var rs: float = clampf(float(put.get("at", 0.55)) * length, 0.0, length)
+			var lat := float(put.get("lat", 0.0))
+			var rpos: Vector3 = _map.surface_point(p.index, rs, lat, float(put.get("height", 2.5)))
 			var rh2: Vector2 = _map._heading(p, rs)
 			var rfwd := Vector3(rh2.x, 0.0, rh2.y).normalized()
-			_add_boost_ring(p.index, rs, 0.0, rpos, rfwd, 3.1, 1.3, 12.5)
+			_add_boost_ring(p.index, rs, lat, rpos, rfwd, 3.1, 0.70, 5.5)
 			used_pieces[p.index] = "ring"
+
+
+## From and to (metres) of a set piece along its piece: the kind's own unless `put` has its
+## middle (`at`, a share of the length) or its `length`; kept on the piece.
+static func _span(put: Dictionary, length: float, from_s: float, to_s: float) -> Vector2:
+	if not put.has("at") and not put.has("length"):
+		return Vector2(from_s, to_s)
+	var mid := float(put.get("at", (from_s + to_s) * 0.5 / maxf(length, 0.001))) * length
+	var half := float(put.get("length", to_s - from_s)) * 0.5
+	var a := clampf(mid - half, 0.5, maxf(length - 1.5, 0.5))
+	return Vector2(a, clampf(mid + half, a + 1.0, maxf(length - 0.5, a + 1.0)))
 
 
 ## Finds a grind rail close enough to snap onto (returns {rail, index, dist} or {}).

@@ -22,17 +22,17 @@ uniform int eye_expr = 0;
 uniform float blink : hint_range(0.0, 1.0) = 0.0;
 // 1.0 = crisp cel shading, 0.0 = upgraded smooth stylized shading.
 uniform float cel_mode : hint_range(0.0, 1.0) = 1.0;
-uniform vec3 shade : source_color = vec3(0.54, 0.60, 0.78);
+uniform vec3 shade : source_color = vec3(0.58, 0.64, 0.80);
 uniform vec3 rim_color : source_color = vec3(0.95, 0.98, 1.0);
-uniform float wrap = 0.08;
+uniform float wrap = 0.06;
 uniform float core_cut = 0.68;
-uniform float core_gain = 0.09;
-uniform float flatness = 0.62;
-uniform float rim_gain = 0.24;
-uniform float rim_width = 0.20;
-uniform float highlight = 0.08;
+uniform float core_gain = 0.0;
+uniform float flatness = 0.85;
+uniform float rim_gain = 0.0;
+uniform float rim_width = 0.16;
+uniform float highlight = 0.0;
 uniform float gloss = 28.0;
-uniform float outline = 0.32;
+uniform float outline = 0.28;
 
 varying vec3 model_pos;
 
@@ -204,9 +204,8 @@ void fragment() {
 		float near_fade = 1.0 - smoothstep(0.6, 2.2, fw);
 		float n1 = hash3(floor(fp)) - 0.5;
 		float n2 = hash3(floor(fp * 0.5 + 13.7)) - 0.5;
-		float grain = (n1 * 0.65 + n2 * 0.35) * near_fade * fuzz_amount * 2.2;
-		float velvet = pow(1.0 - clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 2.1) * fuzz_amount * 1.1;
-		base = clamp(base * (1.0 + grain) + vec3(velvet * 0.45), vec3(0.0), vec3(1.0));
+		float grain = (n1 * 0.65 + n2 * 0.35) * near_fade * fuzz_amount * 1.4;
+		base = clamp(base * (1.0 + grain), vec3(0.0), vec3(1.0));
 	}
 	float luma = dot(base, vec3(0.299, 0.587, 0.114));
 	base = clamp(mix(vec3(luma), base, 1.06), vec3(0.0), vec3(1.0));
@@ -221,27 +220,23 @@ void light() {
 	float facing = (ndl + wrap) / (1.0 + wrap);
 	float amount = facing * smoothstep(0.12, 0.55, reach);
 
-	float lit_cel = cel_cut(amount, 0.04);
-	float core_cel = cel_cut(amount, core_cut) * lit_cel;
-	vec3 tone_cel = mix(shade * 0.36, vec3(0.92), lit_cel) + vec3(core_cel * core_gain);
+	// Crisp matte 2-band Wind Waker cel shading: one clean lit band + one cool-tinted shadow band, zero glossy shine!
+	float lit_cel = cel_cut(amount, 0.08);
+	vec3 tone_cel = mix(shade * 0.58, vec3(0.96), lit_cel);
 
 	float half_lam = pow(clamp(ndl * 0.5 + 0.5, 0.0, 1.0), 1.35) * mix(0.25, 1.0, reach);
-	float smooth_core = smoothstep(0.55, 0.95, max(ndl, 0.0)) * reach * 0.10;
-	vec3 tone_smooth = mix(shade * 0.42, vec3(0.96), half_lam) + vec3(smooth_core);
+	vec3 tone_smooth = mix(shade * 0.52, vec3(0.96), half_lam);
 
 	vec3 tone = mix(tone_smooth, tone_cel, cel_mode);
 	float strength = mix(reach, 1.0, flatness * cel_mode + 0.25 * (1.0 - cel_mode));
 	DIFFUSE_LIGHT += tone * strength * LIGHT_COLOR / PI;
 
-	float graze = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float rim_cel = cel_cut(graze, 1.0 - rim_width) * smoothstep(-0.15, 0.28, ndl) * smoothstep(0.1, 0.4, reach);
-	float rim_smooth = pow(graze, 2.8) * smoothstep(-0.2, 0.45, ndl) * reach * 0.8;
-	float rim = mix(rim_smooth, rim_cel, cel_mode);
-
-	float ndh = max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0);
-	float spec_cel = cel_cut(pow(ndh, gloss), 0.5) * lit_cel;
-	float spec_smooth = pow(ndh, gloss * 0.55) * half_lam * 0.55;
-	float spec = mix(spec_smooth, spec_cel, cel_mode);
-
-	SPECULAR_LIGHT += (rim * rim_gain * rim_color + spec * highlight) * strength * LIGHT_COLOR / PI;
+	// Only apply subtle specular/rim if explicitly dialed up (default 0.0 = pure matte Wind Waker finish).
+	if ((rim_gain > 0.001 || highlight > 0.001) && cel_mode < 0.99) {
+		float graze = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		float rim_smooth = pow(graze, 2.8) * smoothstep(-0.2, 0.45, ndl) * reach * 0.6;
+		float ndh = max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0);
+		float spec_smooth = pow(ndh, gloss * 0.55) * half_lam * 0.4;
+		SPECULAR_LIGHT += (rim_smooth * rim_gain * rim_color + spec_smooth * highlight) * (1.0 - cel_mode) * strength * LIGHT_COLOR / PI;
+	}
 }

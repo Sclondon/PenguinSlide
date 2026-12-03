@@ -45,6 +45,13 @@ const TYPES = ['start', 'slide', 'walk', 'wave', 'launch'];
 const r3 = x => Math.round(x * 1000) / 1000;
 const r5 = x => Math.round(x * 100000) / 100000;
 
+const widened = (p, q, side) => {
+  const more = p.widen?.[side] || 0, len = p.length;
+  if (!more) return 0;
+  const k = Math.max(0, Math.min(1, Math.min(q.s, len - q.s) / Math.min(20, len / 2)));
+  return more * k * k * (3 - 2 * k);
+};
+
 function convert(id) {
   const missing = [], problems = [];
   const lack = (where, what) => missing.push(`${where}: ${what}`);
@@ -131,10 +138,14 @@ function convert(id) {
       patches: p.patches || [], roof: p.roof || [], raised: !!p.raised, open_edge: p.open_edge || '',
       obstacles: p.obstacles || [],
       profile: p.profile || null, profile_numbers: p.profile_numbers || null, bank_side: p.bank_side || '', edge_left: p.edge_left || null, edge_right: p.edge_right || null,
-      half_left: line.map(q => r3(q.hw_left ?? q.hw)), half_right: line.map(q => r3(q.hw_right ?? q.hw)),
+      // widen: {left, right}, metres more (or less) on each side in the middle, back to the
+      // table's width over 20 m at each end so the joints still meet (the level editor's)
+      half_left: line.map(q => r3((q.hw_left ?? q.hw) + widened(p, q, 'left'))), half_right: line.map(q => r3((q.hw_right ?? q.hw) + widened(p, q, 'right'))),
       relief: p.relief || [], best_line: p.best_line || null,
       waves: p.waves || null, bubbles: p.bubbles || [], pads: p.pads || [], jumps: p.jumps || [],
-      ...(p.set_piece ? { set_piece: p.set_piece } : {}) };
+      ...(p.set_piece ? { set_piece: p.set_piece } : {}), ...(p.set_place ? { set_place: p.set_place } : {}),
+      ...(p.features?.length ? { features: p.features } : {}),
+      ...(p.props?.length ? { props: p.props } : {}) };
   });
 
   const aprons = shape({ c, pieces, joints: c.joints, names: joints, lapJoint, lack, bad });

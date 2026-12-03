@@ -29,8 +29,10 @@ const Account := preload("res://scripts/account.gd")
 
 const GrandPrix := preload("res://scripts/grand_prix.gd")
 const Track := preload("res://scripts/track/track.gd")
+const CustomTrackCompiler := preload("res://scripts/track/custom_track_compiler.gd")
 const Koth := preload("res://scripts/koth.gd")
 const LobbyPlaza := preload("res://scripts/lobby_plaza.gd")
+const TundraHuddle := preload("res://scripts/tundra_huddle.gd")
 const TrackMaker := preload("res://scripts/track_maker.gd")
 const Ghost := preload("res://scripts/ghost.gd")
 ## With `track` after a `--` on the command line, only the track core's small test course.
@@ -79,6 +81,7 @@ var settings_path := SETTINGS
 var race: Node3D
 var koth: Node3D
 var lobby_plaza: Node3D
+var tundra: Node3D
 var track_maker: CanvasLayer
 ## The level editor's test drive (`-- --drive=<course data file> --course=<id>`, not on the web): one
 ## solo race on that course from that file, and nothing saved to the player's settings.
@@ -384,6 +387,9 @@ func _clear_ground() -> void:
 	if lobby_plaza != null:
 		lobby_plaza.free()
 		lobby_plaza = null
+	if tundra != null:
+		tundra.free()
+		tundra = null
 	if race != null:
 		race.free()
 		race = null
@@ -564,6 +570,9 @@ func _start_alone(id: String, grid: Array, with_ghost := false) -> void:
 	if lobby_plaza != null:
 		lobby_plaza.free()
 		lobby_plaza = null
+	if tundra != null:
+		tundra.free()
+		tundra = null
 	_ensure_course(id)
 	var me := 0
 	for entry: Dictionary in grid:
@@ -666,6 +675,24 @@ func open_plaza() -> void:
 	cam.demo = false
 
 
+func open_tundra() -> void:
+	grand_prix = null
+	online = false
+	_time_trial = false
+	_clear_ground()
+	world.hide_far()
+	tundra = TundraHuddle.new()
+	tundra.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(tundra)
+	tundra.begin(skin, player_name, controls, cam)
+	state = "race"
+	menus.show_screen("")
+	hud.visible = true
+	hud.set_free_mode("plaza")
+	cam.demo = false
+	controls.enabled = true
+
+
 func _read_drive() -> void:
 	if OS.has_feature("web"):
 		return
@@ -690,17 +717,22 @@ func open_track_maker() -> void:
 	if track_maker != null:
 		return
 	menus.show_screen("")
+	_clear_ground()
+	world.hide_far()
 	track_maker = TrackMaker.new()
 	add_child(track_maker)
 	track_maker.closed.connect(func() -> void:
 		if track_maker != null:
 			track_maker.queue_free()
 			track_maker = null
+		cam.make_current()
+		_start_demo()
 		menus.show_screen("course"))
 	track_maker.test_drive.connect(func(cdef: Dictionary) -> void:
 		if track_maker != null:
 			track_maker.queue_free()
 			track_maker = null
+		cam.make_current()
 		_start_custom_test_drive(cdef))
 
 
@@ -708,13 +740,22 @@ func _start_custom_test_drive(cdef: Dictionary) -> void:
 	grand_prix = null
 	_time_trial = false
 	_clear_ground()
-	course = Course.new()
-	course.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(course)
-	course.build("custom", cdef)
-	world.show_far()
-	world.set_sky("")
-	world.dress(course)
+	if cdef.has("pieces"):
+		var data := CustomTrackCompiler.compile(cdef)
+		track = Track.new()
+		track.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(track)
+		track.build_from(Track.prepare_data(data))
+		world.hide_far()
+		world.set_sky(track.data.stage, track)
+	else:
+		course = Course.new()
+		course.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(course)
+		course.build("custom", cdef)
+		world.show_far()
+		world.set_sky("")
+		world.dress(course)
 	state = "race"
 	online = false
 	var grid := [{"id": 0, "seat": 0, "name": player_name, "skin": skin, "bot": false}]

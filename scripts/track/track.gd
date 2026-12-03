@@ -52,13 +52,16 @@ func build(course_id: String, path := TrackData.PATH) -> bool:
 ## The slow part of build(), the course's data and its shapes, without touching a node: it can
 ## run on a worker thread (the level editor's). `only`: just those pieces' shapes (numbers),
 ## for a preview of them; empty for all. {} when the course isn't there.
-static func prepare(course_id: String, path := TrackData.PATH, only: Array = []) -> Dictionary:
-	var loaded := TrackData.load_course(course_id, path)
+static func prepare_data(loaded: RefCounted, only: Array = []) -> Dictionary:
 	if loaded == null:
 		return {}
 	var shaped := TrackMesh.new()
 	shaped.shape(TrackMap.new(loaded), only)
 	return {"data": loaded, "map": shaped.map, "mesh": shaped}
+
+
+static func prepare(course_id: String, path := TrackData.PATH, only: Array = []) -> Dictionary:
+	return prepare_data(TrackData.load_course(course_id, path), only)
 
 
 ## The rest of build(), from a whole prepare().

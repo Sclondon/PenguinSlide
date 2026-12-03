@@ -216,8 +216,12 @@ static func face(on: CanvasItem, look: Dictionary, middle: Vector2, wide: float,
 		var icon_sz := Vector2(wide, wide * 1.04)
 		on.draw_texture_rect(GENTOO_HEAD, Rect2(middle - icon_sz * 0.5 + Vector2(0.0, 0.6 * scale), icon_sz), false, GENTOO_TINTS[ci])
 	else:
-		var tint := Color(0.86, 0.68, 1.0) if ci == 5 else Color.WHITE
-		piece(on, "head_%s_%d" % [kind, mini(ci, 4)], at, scale, tint)
+		var head_key := "head_%s_%d" % [kind, mini(ci, 4)]
+		if Atlas.PIECES.has(head_key):
+			var tint := Color(0.86, 0.68, 1.0) if ci == 5 else Color.WHITE
+			piece(on, head_key, at, scale, tint)
+		else:
+			_draw_custom_head(on, kind, ci, middle, wide * 0.44)
 	if plain:
 		if Atlas.PIECES.has("on_%s_bare" % kind):
 			piece(on, "on_%s_bare" % kind, at, scale)
@@ -228,6 +232,71 @@ static func face(on: CanvasItem, look: Dictionary, middle: Vector2, wide: float,
 		var name := "on_%s_%s" % [kind, part]
 		if Atlas.PIECES.has(name):
 			piece(on, name, at, scale)
+
+
+static func _draw_custom_head(on: CanvasItem, kind: String, ci: int, c: Vector2, r: float) -> void:
+	var coat := Color(0.14, 0.14, 0.16)
+	var beak := Color(0.24, 0.24, 0.28)
+	if kind == "adelie":
+		coat = Color(0.14, 0.14, 0.16); beak = Color(0.82, 0.34, 0.22)
+	elif kind == "little_blue":
+		coat = Color(0.35, 0.42, 0.54); beak = Color(0.26, 0.28, 0.32)
+	elif kind == "king":
+		coat = Color(0.13, 0.13, 0.15); beak = Color(0.20, 0.19, 0.22)
+	elif kind == "royal":
+		coat = Color(0.30, 0.27, 0.30); beak = Color(0.86, 0.45, 0.21)
+	if ci == 1:
+		coat = coat.lerp(Color(0.26, 0.38, 0.56), 0.38)
+	elif ci == 2:
+		coat = coat.lerp(Color(0.22, 0.36, 0.64), 0.45)
+	elif ci == 3:
+		coat = coat.lerp(Color(0.24, 0.42, 0.36), 0.40)
+	elif ci == 4:
+		coat = coat.lerp(Color(0.20, 0.42, 0.48), 0.42)
+	elif ci == 5:
+		coat = coat.lerp(Color(0.42, 0.28, 0.54), 0.42)
+	# Head silhouette
+	on.draw_circle(c, r * 1.06, DARK)
+	on.draw_circle(c, r, coat)
+	if kind == "royal":
+		# White cheeks / face
+		on.draw_circle(c + Vector2(-r * 0.30, r * 0.14), r * 0.48, Color(0.97, 0.96, 0.92))
+		on.draw_circle(c + Vector2(r * 0.30, r * 0.14), r * 0.48, Color(0.97, 0.96, 0.92))
+		on.draw_circle(c + Vector2(0.0, r * 0.32), r * 0.55, Color(0.97, 0.96, 0.92))
+	elif kind == "little_blue":
+		# Real-life Little Blue: slate-blue around eyes, soft white chin starting below the beak
+		on.draw_circle(c + Vector2(0.0, r * 0.56), r * 0.52, Color(0.97, 0.96, 0.92))
+	elif kind == "king":
+		# Vivid tangerine-orange ear patches + golden throat
+		on.draw_circle(c + Vector2(-r * 0.72, r * 0.10), r * 0.32, Color(0.98, 0.52, 0.14))
+		on.draw_circle(c + Vector2(r * 0.72, r * 0.10), r * 0.32, Color(0.98, 0.52, 0.14))
+		on.draw_circle(c + Vector2(0.0, r * 0.62), r * 0.44, Color(0.99, 0.74, 0.26))
+	if kind == "royal":
+		# Spiky golden-orange eyebrow crests
+		for s: float in [-1.0, 1.0]:
+			var pts := PackedVector2Array([
+				c + Vector2(s * r * 0.08, -r * 0.22),
+				c + Vector2(s * r * 0.75, -r * 0.92),
+				c + Vector2(s * r * 1.12, -r * 0.46),
+				c + Vector2(s * r * 0.52, -r * 0.34),
+			])
+			on.draw_colored_polygon(pts, Color(0.99, 0.72, 0.20))
+	# Eyes (with bright white eye-ring for Adelie!)
+	for s: float in [-1.0, 1.0]:
+		var ep := c + Vector2(s * r * 0.38, -r * 0.04)
+		if kind == "adelie":
+			on.draw_circle(ep, r * 0.22, Color(0.98, 0.98, 0.96))
+		on.draw_circle(ep, r * 0.13, Color(0.10, 0.09, 0.11) if kind != "royal" else Color(0.32, 0.07, 0.09))
+	# Beak
+	var bp := PackedVector2Array([
+		c + Vector2(-r * 0.24, r * 0.14),
+		c + Vector2(r * 0.24, r * 0.14),
+		c + Vector2(0.0, r * 0.44),
+	])
+	on.draw_colored_polygon(bp, beak)
+	if kind == "king":
+		on.draw_circle(c + Vector2(-r * 0.12, r * 0.20), r * 0.07, Color(0.96, 0.46, 0.24))
+		on.draw_circle(c + Vector2(r * 0.12, r * 0.20), r * 0.07, Color(0.96, 0.46, 0.24))
 
 
 # ---------------------------------------------------------------- cords and lines

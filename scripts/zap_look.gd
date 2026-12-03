@@ -30,7 +30,7 @@ const EASE := 0.05
 const STEADY: Array[Vector2] = [Vector2(0.0, 0.5)]
 const STEADY_EASE := 0.2
 ## How far under its middle each kind's star goes (metres). The ground is GROUND under it.
-const REACH := {"first": 0.970, "emperor": 1.133, "magellanic": 0.859, "macaroni": 0.914, "chinstrap": 0.930}
+const REACH := {"first": 0.970, "gentoo": 0.945, "emperor": 1.133, "magellanic": 0.859, "macaroni": 0.914, "chinstrap": 0.930, "adelie": 0.925, "little_blue": 0.780, "king": 1.110, "royal": 0.960}
 const GROUND := 0.7
 
 static var reduce_flashes := false

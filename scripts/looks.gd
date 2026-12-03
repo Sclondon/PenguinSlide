@@ -8,7 +8,7 @@ const COLOURS: Array[String] = ["", "penguin_blue_1", "penguin_blue_2", "penguin
 ## Mesh names; "" is nothing.
 const HEADS: Array[String] = ["", "hat", "goggles", "earmuffs"]
 const BODIES: Array[String] = ["", "scarf", "jumper", "cape"]
-const KINDS: Array[String] = ["ours", "emperor", "magellanic", "macaroni", "chinstrap"]
+const KINDS: Array[String] = ["ours", "emperor", "magellanic", "macaroni", "chinstrap", "adelie", "little_blue", "king", "royal"]
 ## Exact per-accessory colour/pattern/alt-style palettes (each accessory has its own unique basics, patterns & alt styles!).
 ## pattern: 0=Classic, 1=Solid basic, 2=Stripes, 3=Nordic diamonds, 4=Polka/stars,
 ##          5=Quilted puffer, 6=Tartan plaid, 7=Checkered flag, 8=Varsity colorblock, 9=Aurora shimmer

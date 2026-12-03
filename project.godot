@@ -11,22 +11,20 @@ config_version=5
 [application]
 
 config/name="Fish & Slips"
+run/main_scene="res://scenes/main.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Penguin Slide"
-config/custom_user_dir_name.web="godot/app_userdata/Penguin Slide"
-run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
+config/custom_user_dir_name.web="godot/app_userdata/Penguin Slide"
 
 [debug]
 
-gdscript/warnings/integer_division=0
 gdscript/warnings/unused_variable=0
+gdscript/warnings/integer_division=0
 
 [display]
 
-window/size/viewport_width=1152
-window/size/viewport_height=648
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
@@ -111,8 +109,8 @@ pointing/emulate_touch_from_mouse=true
 
 [physics]
 
-common/physics_interpolation=true
 3d/physics_engine="Jolt Physics"
+common/physics_interpolation=true
 
 [rendering]
 

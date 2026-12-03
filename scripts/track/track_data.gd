@@ -92,6 +92,14 @@ class Piece extends RefCounted:
 	## A set piece chosen in the level editor: "" lets track_features.gd choose, "none" keeps the
 	## piece clear, or one of TrackFeatures.KINDS.
 	var set_piece := ""
+	## Where and how big a hand-placed set piece is (the level editor's): {at (share of the
+	## length, its middle), lat, length, height (metres)}; any left out are the kind's own.
+	var set_place := {}
+	## Hand-placed set pieces (any number per piece): [{kind, at, lat, length, height}].
+	var features: Array = []
+	## Props put by hand beside it (the level editor's): [{kind, at (share), side (metres right of
+	## the middle), scale, yaw (degrees)}]. TrackScenery draws them.
+	var props: Array = []
 	var lap := true
 	var launch := -1
 	var next := PackedInt32Array()
@@ -216,6 +224,12 @@ static func list(path := PATH) -> Array:
 	return out
 
 
+static func from_dict(c: Dictionary) -> RefCounted:
+	var made: RefCounted = new()
+	made._fill(c)
+	return made
+
+
 static func load_course(course_id: String, path := PATH) -> RefCounted:
 	if path == PATH and APART.has(course_id):
 		path = APART[course_id]
@@ -286,6 +300,9 @@ func _add_piece(d: Dictionary) -> void:
 		p.set(key, str(d[key]))
 	p.lap = d["lap"]
 	p.set_piece = str(d.get("set_piece", ""))
+	p.set_place = d.get("set_place", {})
+	p.features = d.get("features", [])
+	p.props = d.get("props", [])
 	p.next = PackedInt32Array(d["next"])
 	for key: String in ["from", "to", "split", "way"]:
 		p.set(key, int(d[key]))

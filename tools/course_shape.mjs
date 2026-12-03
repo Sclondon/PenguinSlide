@@ -54,7 +54,8 @@ function edgeOf(p, side, bad) {
   const e = p[`edge_${side}`] || (p.open_edge === side || p.open_edge === 'both' ? 'drop' : 'wall');
   const kind = typeof e === 'string' ? e : e.type;
   if (!EDGES[kind]) { bad(`${p.id}: unknown edge "${kind}"`); return { ...EDGES.wall, kind: 'wall' }; }
-  return { ...EDGES[kind], ...(e.width !== undefined && kind === 'soft' ? { soft: e.width } : {}), kind };
+  // height: how high the edge stands (its lip), in place of the kind's own (the level editor's)
+  return { ...EDGES[kind], ...(e.width !== undefined && kind === 'soft' ? { soft: e.width } : {}), ...(typeof e.height === 'number' ? { lip: e.height } : {}), kind };
 }
 
 export function shape({ c, pieces, names, lapJoint, lack, bad }) {
