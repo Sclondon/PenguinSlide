@@ -18,7 +18,7 @@ func build(map: RefCounted, busy_pieces: Dictionary = {}) -> void:
 	var data = map.data
 	if data == null:
 		return
-	var stage_id := str(data.id)
+	var stage_id := str(data.stage)
 	_sea_y = data.bounds.position.y - 16.0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(stage_id + "_scenery_v3")

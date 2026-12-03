@@ -89,6 +89,9 @@ class Piece extends RefCounted:
 	var index := 0
 	var id := ""
 	var type := "slide"
+	## A set piece chosen in the level editor: "" lets track_features.gd choose, "none" keeps the
+	## piece clear, or one of TrackFeatures.KINDS.
+	var set_piece := ""
 	var lap := true
 	var launch := -1
 	var next := PackedInt32Array()
@@ -167,6 +170,8 @@ class Piece extends RefCounted:
 
 var id := ""
 var name := ""
+## Which stage look (palette, scenery, sky) it wears: its own id unless the plan names another.
+var stage := ""
 var laps := 3
 var lap_time := 1.0
 var gravity := 19.0
@@ -235,6 +240,7 @@ static func _read(path: String) -> Array:
 func _fill(c: Dictionary) -> void:
 	id = c["id"]
 	name = c["name"]
+	stage = str(c.get("stage", id))
 	laps = int(c["laps"])
 	lap_time = float(c["lap_time"])
 	gravity = float(c["gravity"])
@@ -277,6 +283,7 @@ func _add_piece(d: Dictionary) -> void:
 	for key: String in ["id", "type", "surface"]:
 		p.set(key, str(d[key]))
 	p.lap = d["lap"]
+	p.set_piece = str(d.get("set_piece", ""))
 	p.next = PackedInt32Array(d["next"])
 	for key: String in ["from", "to", "split", "way"]:
 		p.set(key, int(d[key]))

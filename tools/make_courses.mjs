@@ -1,4 +1,5 @@
-// Turns the planner's art/courses/courses.json into the one data file the game reads.
+// Turns the planner's art/courses/courses.json (then tools/more_courses.json, then the level editor's
+// tools/courses/*.json, each replacing a course of the same id) into the one data file the game reads.
 //
 //     node tools/make_courses.mjs                      writes data/courses/courses.json
 //     node tools/make_courses.mjs <plan.json> <out>    any other plan (the test course)
@@ -20,6 +21,14 @@ const plans = load();
 if (!process.argv[2]) {
   const more = JSON.parse(fs.readFileSync(path.join(here, 'more_courses.json'), 'utf8')).courses;
   plans.courses.push(...more.filter(c => !plans.courses.some(p => p.id === c.id)));
+  // courses saved by the level editor (level_editor/): each replaces the course of its id, or is added
+  const edited = path.join(here, 'courses');
+  if (fs.existsSync(edited)) for (const f of fs.readdirSync(edited).filter(f => f.endsWith('.json')).sort()) {
+    for (const c of JSON.parse(fs.readFileSync(path.join(edited, f), 'utf8')).courses) {
+      const at = plans.courses.findIndex(p => p.id === c.id);
+      if (at >= 0) plans.courses[at] = c; else plans.courses.push(c);
+    }
+  }
 }
 const data = process.argv[2] ? { ...plans, ...JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) } : plans;
 if (data.numbers_extra) data.numbers = { ...plans.numbers, ...data.numbers_extra };
@@ -37,7 +46,8 @@ function convert(id) {
   // how long the planner's sums take over each piece, and the time at each of its samples
   const times = {}, lapTimes = [];
   for (const l of rounds) {
-    const run = rideLap(c, l.pieces, {});
+    // a lap still being laid out (in the level editor) may have no launch yet: ride it from its start
+    const run = l.pieces.some(p => c.byId[p].type === 'launch') ? rideLap(c, l.pieces, {}) : ride(c, l.pieces, {});
     if (!Number.isFinite(run.time)) { bad(`the sums get stuck: ${run.stuck}`); continue; }
     lapTimes.push(run.time);
     for (const p of l.pieces) times[p] ||= run.per[p];
@@ -115,7 +125,8 @@ function convert(id) {
       profile: p.profile || null, profile_numbers: p.profile_numbers || null, bank_side: p.bank_side || '', edge_left: p.edge_left || null, edge_right: p.edge_right || null,
       half_left: line.map(q => r3(q.hw_left ?? q.hw)), half_right: line.map(q => r3(q.hw_right ?? q.hw)),
       relief: p.relief || [], best_line: p.best_line || null,
-      waves: p.waves || null, bubbles: p.bubbles || [], pads: p.pads || [], jumps: p.jumps || [] };
+      waves: p.waves || null, bubbles: p.bubbles || [], pads: p.pads || [], jumps: p.jumps || [],
+      ...(p.set_piece ? { set_piece: p.set_piece } : {}) };
   });
 
   const aprons = shape({ c, pieces, joints: c.joints, names: joints, lapJoint, lack, bad });
@@ -142,7 +153,7 @@ function convert(id) {
   }
 
   const made = {
-    id: c.id, name: c.name, playable: c.playable === true, laps: c.laps || 3, lap_time: r3(lapTime), gravity: c.N.gravity, surfaces: c.S,
+    id: c.id, name: c.name, ...(c.stage ? { stage: c.stage } : {}), playable: c.playable === true, laps: c.laps || 3, lap_time: r3(lapTime), gravity: c.N.gravity, surfaces: c.S,
     joints: joints.map(j => ({ id: j, pos: c.joints[j].pos, heading: r5(c.joints[j].heading * RAD), grade: r5(-Math.tan(c.joints[j].slope * RAD)), half_width: c.joints[j].half_width, progress: c.joints[j].progress ?? 0 })),
     lap_joint: lapJoint ? jointAt[lapJoint] : 0, lap: rounds[0].pieces.map(p => order[p]), start: start.map(p => order[p]), drops,
     splits: (c.splits || []).map(s => ({ id: s.id, from: jointAt[s.from], to: jointAt[s.to], ways: s.ways.map(w => ({ id: w.id, risk: w.risk || '', pieces: w.pieces.map(p => order[p]) })) })),

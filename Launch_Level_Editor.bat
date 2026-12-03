@@ -1,0 +1,3 @@
+@echo off
+echo Launching Fish ^& Slips PC 3D Level Editor...
+start "" "C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe" --path "C:\Projects\FrontRangeInstituteGames\Penguins\new-game-project" --rendering-driver opengl3 --windowed --resolution 1600x900 res://level_editor/level_editor.tscn

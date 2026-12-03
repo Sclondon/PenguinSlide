@@ -80,6 +80,10 @@ var race: Node3D
 var koth: Node3D
 var lobby_plaza: Node3D
 var track_maker: CanvasLayer
+## The level editor's test drive (`-- --drive=<course data file> --course=<id>`, not on the web): one
+## solo race on that course from that file, and nothing saved to the player's settings.
+var drive_file := ""
+var drive_course := ""
 var cam: Camera3D
 var controls: Node
 var net: Node
@@ -109,6 +113,7 @@ func _ready() -> void:
 		dev.main = self
 		settings_path = dev.player_file
 	_load_settings()
+	_read_drive()
 	Look.load_colours()
 	Items.load_all()
 	add_child(Warmup.new())
@@ -148,7 +153,10 @@ func _ready() -> void:
 	_fit_window()
 	if dev != null:
 		add_child(dev)
-	show_title()
+	if drive_file != "":
+		_start_drive()
+	else:
+		show_title()
 
 
 ## Phones upright get a tall canvas, so the same font sizes stay readable.
@@ -316,6 +324,16 @@ func on_new_track() -> bool:
 
 
 func _ensure_course(id: String) -> void:
+	if drive_file != "":
+		if track == null:
+			_clear_ground()
+			track = Track.new()
+			track.process_mode = Node.PROCESS_MODE_PAUSABLE
+			add_child(track)
+			track.build(drive_course, drive_file)
+			world.hide_far()
+			world.set_sky(track.data.stage, track)
+		return
 	if on_new_track():
 		if track == null:
 			track = Track.new()
@@ -328,7 +346,7 @@ func _ensure_course(id: String) -> void:
 		return
 	if Courses.is_new(id):
 		if track != null and track.data.id == id:
-			world.set_sky(id, track)
+			world.set_sky(track.data.stage, track)
 			return
 		_clear_ground()
 		track = Track.new()
@@ -336,7 +354,7 @@ func _ensure_course(id: String) -> void:
 		add_child(track)
 		track.build(id)
 		world.hide_far()
-		world.set_sky(id, track)
+		world.set_sky(track.data.stage, track)
 		return
 	if course != null and course.id == id:
 		world.set_sky("")
@@ -646,6 +664,26 @@ func open_plaza() -> void:
 	hud.visible = true
 	hud.set_free_mode("plaza")
 	cam.demo = false
+
+
+func _read_drive() -> void:
+	if OS.has_feature("web"):
+		return
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--drive="):
+			drive_file = arg.trim_prefix("--drive=")
+		elif arg.begins_with("--course="):
+			drive_course = arg.trim_prefix("--course=")
+	if drive_file != "":
+		settings_path = "user://editor_drive.cfg"
+
+
+## The level editor's test drive: you alone on the course, straight away.
+func _start_drive() -> void:
+	grand_prix = null
+	_time_trial = false
+	course_id = drive_course
+	_start_alone(drive_course, [{"id": 0, "seat": 0, "name": player_name, "skin": skin, "bot": false}])
 
 
 func open_track_maker() -> void:

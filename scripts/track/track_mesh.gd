@@ -153,7 +153,7 @@ func build(track_map: TrackMap, node: Node3D) -> void:
 	map = track_map
 	data = map.data
 	parent = node
-	_pal = PALETTES.get(data.id, {})
+	_pal = PALETTES.get(data.stage, {})
 	if _pal.has("glow"):
 		var glow_mat: StandardMaterial3D = _material.duplicate()
 		glow_mat.emission_enabled = true
