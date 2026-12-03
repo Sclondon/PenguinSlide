@@ -3,6 +3,9 @@
 //
 //     node tools/make_courses.mjs                      writes data/courses/courses.json
 //     node tools/make_courses.mjs <plan.json> <out>    any other plan (the test course)
+//     node tools/make_courses.mjs --serve              stays running for the level editor: each line
+//         {"plan": <plan.json>, "out": <out>} on stdin is done as the line above, then "done" (or
+//         "fail <why>") is printed; it quits when stdin closes
 //
 // Nothing is guessed: whatever a plan leaves out is listed under "missing" on its course, and
 // whatever doesn't join up under "problems". Both are printed. (scripts/track/README.md)
@@ -17,6 +20,7 @@ import { load, build, laps, rideLap, ride, arc, end, RAD, angle } from '../art/c
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const plans = load();
+const serving = process.argv[2] === '--serve';
 // the stages the planner hasn't laid out (tools/make_more_courses.mjs), unless it now has
 if (!process.argv[2]) {
   const more = JSON.parse(fs.readFileSync(path.join(here, 'more_courses.json'), 'utf8')).courses;
@@ -30,8 +34,12 @@ if (!process.argv[2]) {
     }
   }
 }
-const data = process.argv[2] ? { ...plans, ...JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) } : plans;
-if (data.numbers_extra) data.numbers = { ...plans.numbers, ...data.numbers_extra };
+let data = plans;
+function use(extra) {
+  data = extra ? { ...plans, ...extra } : plans;
+  if (data.numbers_extra) data.numbers = { ...plans.numbers, ...data.numbers_extra };
+}
+use(process.argv[2] && !serving ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) : null);
 const out = process.argv[3] || path.join(here, '../data/courses/courses.json');
 const TYPES = ['start', 'slide', 'walk', 'wave', 'launch'];
 const r3 = x => Math.round(x * 1000) / 1000;
@@ -163,12 +171,32 @@ function convert(id) {
   return made;
 }
 
+function write(courses, out) {
+  fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
+  fs.writeFileSync(out, '{"courses":[\n' + courses.map(c => JSON.stringify(c)).join(',\n') + '\n]}\n');
+}
+
+if (serving) {
+  const readline = await import('node:readline');
+  const lines = readline.createInterface({ input: process.stdin });
+  lines.on('line', line => {
+    try {
+      const ask = JSON.parse(line);
+      use(JSON.parse(fs.readFileSync(ask.plan, 'utf8')));
+      write(data.courses.map(c => convert(c.id)), ask.out);
+      console.log('done');
+    } catch (e) {
+      console.log('fail ' + String(e && e.stack || e).replace(/\n/g, ' | '));
+    }
+  });
+  lines.on('close', () => process.exit(0));
+} else {
 const courses = data.courses.map(c => convert(c.id));
-fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
-fs.writeFileSync(out, '{"courses":[\n' + courses.map(c => JSON.stringify(c)).join(',\n') + '\n]}\n');
+write(courses, out);
 for (const c of courses) {
   console.log(`${c.id}: ${c.pieces.length} pieces, ${c.laps} laps of ${c.lap_time.toFixed(1)} s, ${c.fingerprint}${c.playable ? '' : ' (not playable)'}`);
   for (const p of c.problems) console.log(`  PROBLEM  ${p}`);
   for (const m of c.missing) console.log(`  missing  ${m}`);
 }
 console.log(`${out}: ${(fs.statSync(out).size / 1024).toFixed(0)} KB`);
+}

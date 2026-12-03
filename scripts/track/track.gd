@@ -46,12 +46,29 @@ static func first_course() -> String:
 
 ## Loads and builds a course. False if there isn't one called that.
 func build(course_id: String, path := TrackData.PATH) -> bool:
-	data = TrackData.load_course(course_id, path)
-	if data == null:
+	return build_from(prepare(course_id, path))
+
+
+## The slow part of build(), the course's data and its shapes, without touching a node: it can
+## run on a worker thread (the level editor's). `only`: just those pieces' shapes (numbers),
+## for a preview of them; empty for all. {} when the course isn't there.
+static func prepare(course_id: String, path := TrackData.PATH, only: Array = []) -> Dictionary:
+	var loaded := TrackData.load_course(course_id, path)
+	if loaded == null:
+		return {}
+	var shaped := TrackMesh.new()
+	shaped.shape(TrackMap.new(loaded), only)
+	return {"data": loaded, "map": shaped.map, "mesh": shaped}
+
+
+## The rest of build(), from a whole prepare().
+func build_from(prepared: Dictionary) -> bool:
+	if prepared.is_empty():
 		return false
-	map = TrackMap.new(data)
-	_mesh = TrackMesh.new()
-	_mesh.build(map, self)
+	data = prepared["data"]
+	map = prepared["map"]
+	_mesh = prepared["mesh"]
+	_mesh.place(self)
 	bubbles = TrackObjects.bubbles(map)
 	pads = TrackObjects.pads(map)
 	_mesh.add_pads(pads)

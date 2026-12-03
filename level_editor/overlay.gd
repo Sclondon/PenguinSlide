@@ -295,3 +295,4 @@ func _move(at: Vector2, fine: bool) -> void:
 		editor._refresh_lines([Plan.piece(plan, id)])
 	else:
 		editor.refresh_lines_at_joint(id)
+	editor.live_edit()

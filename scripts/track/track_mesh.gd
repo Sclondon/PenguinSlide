@@ -138,33 +138,25 @@ var _seams: Array[PackedVector3Array] = []
 var _boxes: Array[AABB] = []
 ## How many columns each side of each piece has.
 var _counts: Array[Vector2i] = []
+## What shape() made, in order, for place(): {title, faces, roof, piece} or {gate: faces}.
+var _held: Array[Dictionary] = []
 
 static var _material: StandardMaterial3D
 static var _roof_material: StandardMaterial3D
 
 
 func build(track_map: TrackMap, node: Node3D) -> void:
-	if _material == null:
-		_material = StandardMaterial3D.new()
-		_material.vertex_color_use_as_albedo = true
-		_material.roughness = 0.9
-		_roof_material = _material.duplicate()
-		_roof_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	shape(track_map)
+	place(node)
+
+
+## The geometry only, kept for place(): it touches no node, material or server, so it can run on
+## a worker thread (the level editor does, while a drag goes on). `only`: the piece numbers to
+## make (the rest are left out); empty for all.
+func shape(track_map: TrackMap, only: Array = []) -> void:
 	map = track_map
 	data = map.data
-	parent = node
 	_pal = PALETTES.get(data.stage, {})
-	if _pal.has("glow"):
-		var glow_mat: StandardMaterial3D = _material.duplicate()
-		glow_mat.emission_enabled = true
-		glow_mat.emission = _pal["glow"]
-		glow_mat.emission_energy_multiplier = 0.75
-		_material = glow_mat
-		_roof_material = glow_mat.duplicate()
-		_roof_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	else:
-		_material.emission_enabled = false
-		_roof_material.emission_enabled = false
 	for p in data.pieces:
 		var box := AABB()
 		if p.n > 0 and not p.pos.is_empty():
@@ -179,8 +171,41 @@ func build(track_map: TrackMap, node: Node3D) -> void:
 			corners.append(map.surface_point(apron.a, row[0], row[1]))
 		_seams.append(corners)
 	for p in data.pieces:
-		if p.launch < 0:
+		if p.launch < 0 and (only.is_empty() or only.has(p.index)):
 			_build_piece(p)
+
+
+## Puts what shape() made under `node`: the drawn pieces, the slip gate, blocks, posts and the
+## collision. `drawn_only`: just the drawn pieces (each MeshInstance3D has meta "piece").
+func place(node: Node3D, drawn_only := false) -> void:
+	if _material == null:
+		_material = StandardMaterial3D.new()
+		_material.vertex_color_use_as_albedo = true
+		_material.roughness = 0.9
+		_roof_material = _material.duplicate()
+		_roof_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	parent = node
+	if _pal.has("glow"):
+		var glow_mat: StandardMaterial3D = _material.duplicate()
+		glow_mat.emission_enabled = true
+		glow_mat.emission = _pal["glow"]
+		glow_mat.emission_energy_multiplier = 0.75
+		_material = glow_mat
+		_roof_material = glow_mat.duplicate()
+		_roof_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	else:
+		_material.emission_enabled = false
+		_roof_material.emission_enabled = false
+	for held: Dictionary in _held:
+		if held.has("gate"):
+			if not drawn_only:
+				var body := _body("SlipGate", [held["gate"]], "edge", LAYER_FENCE)
+				slip_gate = body.get_child(0)
+				slip_gate.disabled = true
+		else:
+			_draw(held["title"], held["faces"], _roof_material if held["roof"] else _material, held["piece"])
+	if drawn_only:
+		return
 	for b in data.blocks:
 		_add_block(b)
 	for s: Dictionary in data.sections:
@@ -240,8 +265,8 @@ func _build_piece(p: Piece) -> void:
 	if p.follows >= 0:
 		_make_gate(p)
 	# each piece is drawn on its own, so what's off screen isn't drawn
-	_draw("Drawn", _drawn, _material)
-	_draw("Roofs", _roof_drawn, _roof_material)
+	_held.append({"title": "Drawn", "faces": _drawn, "roof": false, "piece": p.index})
+	_held.append({"title": "Roofs", "faces": _roof_drawn, "roof": true, "piece": p.index})
 	_drawn = Faces.new()
 	_roof_drawn = Faces.new()
 
@@ -793,9 +818,7 @@ func _make_gate(p: Piece) -> void:
 		var low_b := map.surface_point(p.index, s, lerpf(from, to, (k + 1) / 12.0), -1.0)
 		var tall := Vector3.UP * 10.0
 		faces.append_array([low_a, low_b, low_a + tall, low_a + tall, low_b, low_b + tall])
-	var body := _body("SlipGate", [faces], "edge", LAYER_FENCE)
-	slip_gate = body.get_child(0)
-	slip_gate.disabled = true
+	_held.append({"gate": faces})
 
 
 func _add_block(b: TrackData.Block) -> void:
@@ -920,7 +943,7 @@ func _finish() -> void:
 		_body("Roof", [_roofs], "edge", LAYER_WORLD)
 
 
-func _draw(title: String, faces: Faces, material: Material) -> void:
+func _draw(title: String, faces: Faces, material: Material, piece := -1) -> void:
 	if faces.points.is_empty():
 		return
 	var arrays := []
@@ -935,6 +958,7 @@ func _draw(title: String, faces: Faces, material: Material) -> void:
 	instance.name = title
 	instance.mesh = mesh
 	instance.add_to_group(&"track_drawn")
+	instance.set_meta(&"piece", piece)
 	parent.add_child(instance, true)
 	_drawn_points += faces.points.size()
 

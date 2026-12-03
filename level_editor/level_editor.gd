@@ -12,6 +12,7 @@ const Track := preload("res://scripts/track/track.gd")
 const TrackData := preload("res://scripts/track/track_data.gd")
 const TrackMesh := preload("res://scripts/track/track_mesh.gd")
 const World := preload("res://scripts/world.gd")
+const Builder := preload("res://level_editor/builder.gd")
 
 const TOP_H := 58.0
 const LEFT_W := 250.0
@@ -40,6 +41,17 @@ var _building := false
 var _drive_pid := -1
 var _drive_extra: PackedStringArray = []
 var _geometry_changed := false
+## Builds on a worker thread: live previews while dragging, the whole track after.
+var _builder := Builder.new()
+var _live_wanted := false
+var _full_wanted := false
+## Piece number -> the Node3D holding its live-built meshes (the track's own are hidden).
+var _live := {}
+## Milliseconds of the last live and full jobs, for the status tooltip and checks.
+var live_ms := 0
+var full_ms := 0
+var live_times := ""
+var take_ms := 0.0
 
 # camera
 var pivot := Vector3.ZERO
@@ -90,7 +102,19 @@ func _process(delta: float) -> void:
 	if _build_in >= 0.0:
 		_build_in -= delta
 		if _build_in < 0.0:
-			_build_now()
+			_build_in = -1.0
+			_full_wanted = true
+	var done := _builder.poll()
+	if not done.is_empty():
+		_take(done)
+	if not _builder.busy() and not plan.is_empty():
+		if _full_wanted and not _in_edit:
+			_full_wanted = false
+			_live_wanted = false
+			_start_job("full")
+		elif _live_wanted:
+			_live_wanted = false
+			_start_job("live")
 	if _drive_pid >= 0 and not OS.is_process_running(_drive_pid):
 		_drive_pid = -1
 		_drive_button.sym = "play"
@@ -98,6 +122,8 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	_builder.wait()
+	Convert.stop()
 	if _drive_pid >= 0 and OS.is_process_running(_drive_pid):
 		OS.kill(_drive_pid)
 
@@ -324,6 +350,9 @@ func _update_progress() -> void:
 
 func _build_now() -> void:
 	_build_in = -1.0
+	_builder.wait()
+	_live_wanted = false
+	_full_wanted = false
 	if plan.is_empty():
 		return
 	_status_busy.text = "…"
@@ -342,12 +371,91 @@ func _build_now() -> void:
 		if not track.build(str(plan["id"]), preview["path"]):
 			track.queue_free()
 			track = null
+	_clear_live()
+	if preview.get("ok", false):
+		_builder.seen(preview["data"], track)
 	if track != null:
 		world.hide_far()
 		world.set_sky(track.data.stage, track)
 		_lines_from_track()
 	_status_busy.text = ""
 	_refresh_status()
+
+
+## The plan changed and isn't finished changing (a drag, a slider held): the pieces it moved are
+## built again on the worker as soon as it's free, and shown in place of the track's own.
+func live_edit() -> void:
+	_live_wanted = true
+	_build_in = -1.0
+
+
+func _start_job(kind: String) -> void:
+	_status_busy.text = "…"
+	_builder.start({"plan": plan.duplicate(true), "kind": kind, "progress": kind == "full" and _geometry_changed,
+			"text": JSON.stringify(plan, "", false), "started": Time.get_ticks_msec()})
+
+
+## A job finished on the worker: put what it made in the scene.
+func _take(done: Dictionary) -> void:
+	var t0 := Time.get_ticks_usec()
+	var ms := Time.get_ticks_msec() - int(done["started"])
+	var got: Dictionary = done.get("preview", {})
+	if not got.get("ok", false):
+		preview = got
+		_status_busy.text = ""
+		_refresh_status()
+		return
+	if done["kind"] == "live":
+		live_ms = ms
+		live_times = str(done.get("times", ""))
+		preview = got
+		var meshes: Array = done.get("meshes", [])
+		if not meshes.is_empty():
+			for i in meshes.size():
+				var k: int = done["only"][i]
+				if _live.has(k):
+					(_live[k] as Node3D).free()
+				var own := Node3D.new()
+				own.name = "Live_%d" % k
+				add_child(own)
+				(meshes[i] as TrackMesh).place(own, true)
+				_live[k] = own
+			if track != null:
+				for m: Node in track.get_children():
+					if m is MeshInstance3D and m.has_meta(&"piece"):
+						m.visible = not _live.has(int(m.get_meta(&"piece")))
+	else:
+		full_ms = ms
+		var seconds: Dictionary = done.get("seconds", {})
+		if not seconds.is_empty() and JSON.stringify(plan, "", false) == str(done.get("text", "")):
+			Plan.set_progress(plan, seconds)
+			_geometry_changed = false
+		preview = got
+		if track != null:
+			track.queue_free()
+			track = null
+		var t := Track.new()
+		t.name = "Track"
+		add_child(t)
+		if t.build_from(done.get("prepared", {})):
+			track = t
+		else:
+			t.queue_free()
+		_clear_live()
+		if track != null:
+			world.hide_far()
+			world.set_sky(track.data.stage, track)
+			_lines_from_track()
+	if not _builder.busy() and not _live_wanted and not _full_wanted:
+		_status_busy.text = ""
+	_refresh_status()
+	take_ms = (Time.get_ticks_usec() - t0) / 1000.0
+
+
+func _clear_live() -> void:
+	for k: Variant in _live:
+		(_live[k] as Node3D).queue_free()
+	_live.clear()
 
 
 # ---------------------------------------------------------------- test drive
@@ -889,7 +997,9 @@ func _field(label: String, tip: String, from: float, to: float, value: float, ap
 		apply.call(v)
 		_refresh_lines()
 		if done:
-			end_edit(geometry))
+			end_edit(geometry)
+		elif geometry:
+			live_edit())
 	_inspector.add_child(f)
 	return f
 
