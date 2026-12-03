@@ -55,6 +55,14 @@ func _process(_delta: float) -> bool:
 					_ed.end_edit()
 				"build":
 					_ed._build_now()
+				"drivefile":
+					_ed._build_now()
+					DirAccess.copy_absolute(_ed.preview["path"], ProjectSettings.globalize_path("user://editor/drive.json"))
+					print("DRIVEFILE ", _ed.plan["id"])
+				"picker":
+					_ed._open_picker()
+				"problems":
+					_ed._open_problems()
 				"all":
 					_ed.select("", "")
 					_ed.frame_all()

@@ -66,6 +66,7 @@ var _show_lines := true
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
 	get_tree().root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	world = World.new()
 	add_child(world)
@@ -344,6 +345,7 @@ func _build_now() -> void:
 	if track != null:
 		world.hide_far()
 		world.set_sky(track.data.stage, track)
+		_lines_from_track()
 	_status_busy.text = ""
 	_refresh_status()
 
@@ -381,6 +383,10 @@ func _update_cam() -> void:
 	var offset := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch)) * dist
 	cam.position = pivot + offset
 	cam.look_at(pivot, Vector3.UP if absf(pitch) < 1.54 else Vector3(-sin(yaw), 0, -cos(yaw)))
+	# keep the pivot in the middle of the part of the view the panels leave open
+	var per_px := 2.0 * dist * tan(deg_to_rad(cam.fov) * 0.5) / maxf(get_viewport().get_visible_rect().size.y, 1.0)
+	cam.h_offset = (RIGHT_W - LEFT_W) * 0.5 * per_px
+	cam.v_offset = (TOP_H - BOTTOM_H) * 0.5 * per_px
 	if overlay != null:
 		overlay.queue_redraw()
 
@@ -756,7 +762,7 @@ func _open_picker() -> void:
 	var b_new := W.Sym.new("new", "A new course: the start and one piece to build on", "", false)
 	b_new.pressed.connect(func() -> void:
 		_picker.hide()
-		new_course())
+		_leave_then(new_course))
 	actions.add_child(b_new)
 	var b_copy := W.Sym.new("copy", "Copy this course under a new id, to change without touching the original", "", false)
 	b_copy.pressed.connect(func() -> void:
@@ -773,9 +779,7 @@ func _open_picker() -> void:
 		var id: String = entry["id"]
 		b.pressed.connect(func() -> void:
 			_picker.hide()
-			if is_unsaved():
-				_set_status("unsaved changes to %s were left" % str(plan.get("name", "")))
-			open_course(id))
+			_leave_then(open_course.bind(id)))
 		box.add_child(b)
 	_picker.add_child(box)
 	_picker.popup(Rect2i(Vector2i(12, int(TOP_H) + 4), Vector2i(320, 10)))
@@ -895,10 +899,8 @@ func _course_panel() -> void:
 	var name_box := LineEdit.new()
 	name_box.text = str(plan.get("name", ""))
 	name_box.tooltip_text = "The course's name, as the game shows it (its id, %s, stays)" % str(plan["id"])
-	name_box.text_submitted.connect(func(t: String) -> void:
-		begin_edit()
-		plan["name"] = t.strip_edges()
-		end_edit(false))
+	name_box.text_submitted.connect(func(t: String) -> void: _rename(t))
+	name_box.focus_exited.connect(func() -> void: _rename(name_box.text))
 	_inspector.add_child(name_box)
 	_field("Laps", "How many laps a race is. Default 3", 1, 9, float(plan.get("laps", 3)),
 			func(v: float) -> void: plan["laps"] = int(round(v)), 1.0, 1, 99, false)
@@ -917,7 +919,7 @@ func _course_panel() -> void:
 		plan["stage"] = Plan.STAGES[i]
 		end_edit(false))
 	_inspector.add_child(stage)
-	var playable := W.Sym.new("ok", "On: the game lists it with the other courses (once nothing is wrong with it)", "Listed", true)
+	var playable := W.Sym.new("ok", "On: the game lists it with its other courses, once nothing is wrong with it. Off: only the test drive races it", "Listed", true)
 	playable.accent = Look.TEAL
 	playable.set_pressed_no_signal(bool(plan.get("playable", false)))
 	playable.toggled.connect(func(on: bool) -> void:
@@ -925,6 +927,17 @@ func _course_panel() -> void:
 		plan["playable"] = on
 		end_edit(false))
 	_inspector.add_child(playable)
+	var variety := W.Sym.new("auto", "On: as the game loads the course it reshapes pieces for variety (wider, narrower, banked; split ways pushed apart, up and down), so they race differently from how they're drawn here. Off: it races exactly as drawn. The game's courses have it on; new ones start with it off", "Variety", true)
+	variety.accent = Look.TEAL
+	variety.set_pressed_no_signal(bool(plan.get("variety", true)))
+	variety.toggled.connect(func(on: bool) -> void:
+		begin_edit()
+		if on:
+			plan.erase("variety")
+		else:
+			plan["variety"] = false
+		end_edit())
+	_inspector.add_child(variety)
 
 
 func _joint_panel(jid: String) -> void:
@@ -949,6 +962,15 @@ func _joint_panel(jid: String) -> void:
 func _piece_panel(p: Dictionary) -> void:
 	var kind := str(p["type"])
 	_title({"launch": "loop", "start": "flag", "wave": "waves"}.get(kind, "track"), str(p["id"]))
+	var ends := HBoxContainer.new()
+	ends.add_theme_constant_override("separation", 6)
+	for side: String in ["from", "to"]:
+		var jid := str(p[side]["joint"])
+		var b := W.Sym.new("point", "The joint at its %s: select it to move, turn or widen it" % ("start" if side == "from" else "end"),
+				("→ " if side == "to" else "") + jid, false)
+		b.pressed.connect(func() -> void: select("joint", jid))
+		ends.add_child(b)
+	_inspector.add_child(ends)
 	if kind == "launch":
 		var A := Plan.arc(plan, p)
 		_inspector.add_child(W.heading("FLIGHT"))
@@ -1220,3 +1242,73 @@ func _set_shape(p: Dictionary, key: String) -> void:
 	mid["curve"] = got[2]
 	if key == "bank" and not p.has("bank_side"):
 		p["bank_side"] = "left"
+
+
+func _rename(text: String) -> void:
+	text = text.strip_edges()
+	if text == "" or text == str(plan.get("name", "")):
+		return
+	begin_edit()
+	plan["name"] = text
+	end_edit(false)
+
+
+## The lines as the game built them (its variety pass may have moved them off the plan's).
+func _lines_from_track() -> void:
+	for p in track.data.pieces:
+		if p.launch >= 0 or not lines.has(p.id):
+			continue
+		var pts: Array = []
+		var every := maxi(1, int(round(2.0 / maxf(p.step, 0.01))))
+		for i in range(0, p.n, every):
+			pts.append({"pos": p.pos[i], "heading": rad_to_deg(p.heading[i]), "hw": (p.half_left[i] + p.half_right[i]) * 0.5,
+					"u": float(i) / maxf(p.n - 1, 1)})
+		if (p.n - 1) % every != 0:
+			var i: int = p.n - 1
+			pts.append({"pos": p.pos[i], "heading": rad_to_deg(p.heading[i]), "hw": (p.half_left[i] + p.half_right[i]) * 0.5, "u": 1.0})
+		lines[p.id] = pts
+	overlay.queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_leave_then(func() -> void: get_tree().quit())
+
+
+## Does `then` straight away, or first asks what to do with unsaved changes: save them, drop
+## them, or stay.
+func _leave_then(then: Callable) -> void:
+	if not is_unsaved():
+		then.call()
+		return
+	var ask := PopupPanel.new()
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	var l := Label.new()
+	l.text = "%s  •" % str(plan.get("name", plan.get("id", "")))
+	l.add_theme_font_size_override("font_size", 18)
+	box.add_child(l)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var keep := W.Sym.new("save", "Save the changes, then go on", "", false)
+	keep.plate = Look.TEAL.darkened(0.2)
+	keep.pressed.connect(func() -> void:
+		ask.hide()
+		save()
+		then.call())
+	row.add_child(keep)
+	var drop := W.Sym.new("delete", "Drop the changes and go on", "", false)
+	drop.plate = Look.CORAL.darkened(0.2)
+	drop.pressed.connect(func() -> void:
+		ask.hide()
+		_saved_text = JSON.stringify(plan, "", false)
+		then.call())
+	row.add_child(drop)
+	var stay := W.Sym.new("close", "Stay here, with the changes", "", false)
+	stay.pressed.connect(ask.hide)
+	row.add_child(stay)
+	box.add_child(row)
+	ask.add_child(box)
+	ask.popup_hide.connect(ask.queue_free)
+	ui.get_child(0).add_child(ask)
+	ask.popup_centered()

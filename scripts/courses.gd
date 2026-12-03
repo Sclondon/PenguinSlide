@@ -87,7 +87,7 @@ static func new_tracks() -> Dictionary:
 		_read = true
 		if NEW_TRACKS:
 			for c: Dictionary in TrackData.list():
-				if c["ready"]:
+				if c["ready"] and c["playable"]:
 					_new[str(c["id"])] = str(c["name"])
 	return _new
 

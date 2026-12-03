@@ -270,7 +270,9 @@ func _fill(c: Dictionary) -> void:
 		L.before = pieces[L.piece].prev[0]
 	_add_aprons(c["aprons"])
 	_add_splits(c["splits"])
-	if sections.is_empty():
+	# the variety pass reshapes pieces as they load; a plan can turn it off ("variety": false, as
+	# the level editor's new courses do) to race exactly as drawn
+	if sections.is_empty() and c.get("variety", true):
 		_diversify_course()
 	for p in pieces:
 		if p.launch < 0:

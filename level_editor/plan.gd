@@ -478,7 +478,14 @@ static func set_joint(c: Dictionary, joint: String, key: String, value: float) -
 static func measure(c: Dictionary, p: Dictionary) -> Dictionary:
 	var a := end_of(c, p["from"])
 	var b := end_of(c, p["to"])
-	return {"length": length_of(c, p), "turn": wrapf(float(b["heading"]) - float(a["heading"]), -180.0, 180.0),
+	# the turn is added up along the line, so a hairpin reads as 180, not -180
+	var pts := line(c, p, 1.0)
+	var turn := 0.0
+	for i in range(1, pts.size()):
+		turn += wrapf(float(pts[i]["heading"]) - float(pts[i - 1]["heading"]), -180.0, 180.0)
+	if absf(turn - wrapf(float(b["heading"]) - float(a["heading"]), -180.0, 180.0)) < 20.0:
+		turn = wrapf(float(b["heading"]) - float(a["heading"]), -180.0, 180.0)
+	return {"length": length_of(c, p), "turn": turn,
 			"drop": (a["pos"] as Vector3).y - (b["pos"] as Vector3).y}
 
 
@@ -1028,7 +1035,7 @@ static func blank(id: String, name: String, stage: String) -> Dictionary:
 			"half_width": 12, "bank": {"gain": 0, "max_deg": 0}, "checkpoints": [], "points": [[0, 0, 0], [0, 0, 0]]}
 	first.merge(flat.duplicate(true))
 	joints["e1"] = {"pos": [0, 0, 0], "heading": 0, "slope": 12, "half_width": 12}
-	var c := {"id": id, "name": name, "stage": stage, "playable": true, "laps": 3, "joints": joints,
+	var c := {"id": id, "name": name, "stage": stage, "playable": true, "laps": 3, "variety": false, "joints": joints,
 			"surfaces": {"ledge": {"walk": true, "friction": 0.8, "brake": 0.35, "foot_grip": 1, "look": "snow"}},
 			"pieces": [platform, drop_in, first], "splits": [], "lap": ["piece_1"], "start": ["platform", "drop_in"],
 			"lap_line": {"joint": "M"}}

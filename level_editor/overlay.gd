@@ -18,6 +18,7 @@ var _drag := {}
 var _orbiting := false
 var _panning := false
 var _press_at := Vector2.ZERO
+var _hover := {}
 
 
 func _ready() -> void:
@@ -112,6 +113,8 @@ func _draw() -> void:
 			draw_circle(at, 12.0, Look.INK)
 			draw_circle(at, 10.0, Look.H_MOVE)
 			_handles.append({"kind": "joint", "at": at, "r": 13.0, "id": jid})
+	if not _hover.is_empty() and _drag.is_empty():
+		draw_arc(_hover["at"], float(_hover["r"]) + 5.0, 0.0, TAU, 32, Color(Look.CREAM, 0.9), 2.0, true)
 
 
 func _poly(pts: Array, where: Callable, col: Color, width: float, dashed := false) -> void:
@@ -191,6 +194,12 @@ func _gui_input(event: InputEvent) -> void:
 			editor.pan(m.relative)
 		elif not _drag.is_empty():
 			_move(m.position, m.shift_pressed)
+		else:
+			var h := _hit(m.position)
+			if h.get("at") != _hover.get("at"):
+				_hover = h
+				mouse_default_cursor_shape = Control.CURSOR_ARROW if h.is_empty() else Control.CURSOR_DRAG
+				queue_redraw()
 		accept_event()
 
 

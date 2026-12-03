@@ -153,7 +153,7 @@ function convert(id) {
   }
 
   const made = {
-    id: c.id, name: c.name, ...(c.stage ? { stage: c.stage } : {}), playable: c.playable === true, laps: c.laps || 3, lap_time: r3(lapTime), gravity: c.N.gravity, surfaces: c.S,
+    id: c.id, name: c.name, ...(c.stage ? { stage: c.stage } : {}), ...(c.variety === false ? { variety: false } : {}), playable: c.playable === true, laps: c.laps || 3, lap_time: r3(lapTime), gravity: c.N.gravity, surfaces: c.S,
     joints: joints.map(j => ({ id: j, pos: c.joints[j].pos, heading: r5(c.joints[j].heading * RAD), grade: r5(-Math.tan(c.joints[j].slope * RAD)), half_width: c.joints[j].half_width, progress: c.joints[j].progress ?? 0 })),
     lap_joint: lapJoint ? jointAt[lapJoint] : 0, lap: rounds[0].pieces.map(p => order[p]), start: start.map(p => order[p]), drops,
     splits: (c.splits || []).map(s => ({ id: s.id, from: jointAt[s.from], to: jointAt[s.to], ways: s.ways.map(w => ({ id: w.id, risk: w.risk || '', pieces: w.pieces.map(p => order[p]) })) })),

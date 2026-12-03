@@ -32,9 +32,10 @@ var _sea_mat: StandardMaterial3D
 
 
 ## [{id, name, fingerprint, playable, ready}] for each course the game may list, in order:
-## only the ready ones. (TrackData.list() has them all, and any can be loaded by id.)
+## only the ready ones that are playable (the level editor's "Listed"). TrackData.list() has them
+## all, and any can be loaded by id.
 static func courses() -> Array:
-	return TrackData.list().filter(func(c: Dictionary) -> bool: return c["ready"])
+	return TrackData.list().filter(func(c: Dictionary) -> bool: return c["ready"] and c["playable"])
 
 
 ## The id of the first course (empty if there are none).

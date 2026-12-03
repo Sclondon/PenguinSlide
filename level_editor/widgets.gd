@@ -61,6 +61,7 @@ class Field extends HBoxContainer:
 	var _quiet := false
 	var _step := 0.1
 	var _value := 0.0
+	var _dragging := false
 
 	func _init(label: String, tip: String, from: float, to: float, step := 0.1, hard_low := -INF, hard_high := INF) -> void:
 		low = hard_low
@@ -90,12 +91,14 @@ class Field extends HBoxContainer:
 		box.tooltip_text = tip
 		box.select_all_on_focus = true
 		add_child(box)
+		slider.drag_started.connect(func() -> void: _dragging = true)
 		slider.value_changed.connect(func(v: float) -> void:
 			if not _quiet:
 				_value = v
 				_show(v)
-				changed.emit(v, false))
+				changed.emit(v, not _dragging))
 		slider.drag_ended.connect(func(moved: bool) -> void:
+			_dragging = false
 			if moved:
 				changed.emit(slider.value, true))
 		box.text_submitted.connect(func(_t: String) -> void: _typed())
