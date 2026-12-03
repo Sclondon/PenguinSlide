@@ -81,7 +81,8 @@ func begin(my_skin: String, my_name: String, input_controls: Node, race_cam: Cam
 	_player.place(xf, 0.0)
 	_player.stand()
 	if _cam != null:
-		_cam.look_at_from_position(Vector3(0.0, sy + 4.4, 13.5), Vector3(0.0, sy + 1.2, 2.0), Vector3.UP)
+		_cam.demo = false
+		_cam.follow(_player, false)
 
 
 func _build_atmosphere() -> void:
@@ -475,17 +476,14 @@ func _process(delta: float) -> void:
 			_welcome_cool = 5.0
 			SpeechBubble.ensure(self).speak(_player, "So cozy in the huddle!", true)
 		_in_huddle = now_in
-		# Smooth chase camera behind player
-		if _cam != null:
-			var desired := pp + Vector3(sin(_cam_yaw) * 8.5, 4.2, cos(_cam_yaw) * 8.5)
-			_cam.global_position = _cam.global_position.lerp(desired, clampf(delta * 5.0, 0.0, 1.0))
-			_cam.look_at(pp + Vector3(0.0, 1.1, 0.0), Vector3.UP)
 	elif not _orbiting:
 		_cam_yaw += delta * 0.035
 		_update_cam()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _player != null:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if (event as InputEventKey).keycode == KEY_C:
 			_apply_cam_preset(_cam_mode + 1)

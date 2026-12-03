@@ -773,12 +773,12 @@ func _update_juice(_v: Vector3, speed_3d: float, speed_h: float, standing: bool,
 	var d_steer := clampf((body.steer - _last_steer) / maxf(dt, 0.001), -25.0, 25.0)
 	_last_steer = body.steer
 
-	# Target squash: anticipation crouch while revving, cute bouncy waddle hop while walking/running!
+	# Simple, cute left-right waddle bobble while walking/running on foot (no frantic hopping or squash-pitching).
 	var waddling: bool = standing and bool(body.grounded) and speed_h > 0.25 and not bool(body.locked) and not bool(body.grinding)
-	var want_amp := clampf((speed_h - 0.2) / 2.2, 0.35, 1.0) if waddling else 0.0
+	var want_amp := clampf((speed_h - 0.2) / 2.4, 0.35, 1.0) if waddling else 0.0
 	_waddle_amp = lerpf(_waddle_amp, want_amp, 1.0 - exp(-10.0 * dt))
 	if _waddle_amp > 0.01:
-		var cadence := lerpf(5.6, 8.8, clampf(speed_h / 3.4, 0.0, 1.0))
+		var cadence := lerpf(5.2, 7.6, clampf(speed_h / 3.4, 0.0, 1.0))
 		_waddle_phase = fmod(_waddle_phase + dt * cadence, TAU)
 	var target_sq := 0.0
 	var rev_share := clampf(body.rev / maxf(0.01, body.start_late), 0.0, 1.0) if (body.locked and body.rev > 0.0) else 0.0
@@ -786,9 +786,6 @@ func _update_juice(_v: Vector3, speed_3d: float, speed_h: float, standing: bool,
 		target_sq = -0.22 * rev_share
 	elif _hop > 0.78:
 		target_sq = -0.16
-	elif _waddle_amp > 0.02:
-		# Soft plant squash at footfall, perky stretch at the peak of each little waddle bounce!
-		target_sq = (absf(sin(_waddle_phase)) - 0.42) * 0.16 * _waddle_amp
 	var sq_force := (target_sq - _sq) * 190.0 - _sq_v * 14.0
 	_sq_v += sq_force * dt
 	_sq = clampf(_sq + _sq_v * dt, -0.36, 0.38)
@@ -812,7 +809,7 @@ func _update_juice(_v: Vector3, speed_3d: float, speed_h: float, standing: bool,
 	_juice.crouch = rev_share
 	_juice.lag_pitch = _mom_pitch
 	_juice.lag_yaw = _mom_yaw
-	_juice.lag_roll = clampf(-d_steer * 0.012 + sin(_waddle_phase) * 0.14 * _waddle_amp, -0.30, 0.30)
+	_juice.lag_roll = clampf(-d_steer * 0.012, -0.30, 0.30)
 
 	# Pick active extra pose: dizzy, sliding jump-cheer, celebrate, wave, or sleep.
 	var want_mode := ""
@@ -966,9 +963,8 @@ func _pose() -> void:
 	_fold.fold = 0.0 if _on_shark() else tilt * lean_fold * (1.0 - _on_base)
 	pose = pose.rotated(forward, tilt)
 	if _waddle_amp > 0.01:
-		# Playful side-to-side penguin waddle rock + tiny forward bob synchronized with each step!
-		pose = pose.rotated(forward, sin(_waddle_phase) * 0.15 * _waddle_amp)
-		pose = pose.rotated(pose.x, (absf(sin(_waddle_phase)) - 0.5) * 0.08 * _waddle_amp)
+		# Simple gentle left-right penguin waddle bobble
+		pose = pose.rotated(forward, sin(_waddle_phase) * 0.095 * _waddle_amp)
 	# Volume-preserving squash & stretch (anchored so feet/belly stay grounded as it squashes).
 	var body_size: float = float(body.size)
 	var sq_total := clampf(_sq + (float(_juice.extra_squash) if _juice != null else 0.0), -0.36, 0.40)
@@ -985,9 +981,6 @@ func _pose() -> void:
 	elif _hop > 0.0:
 		hop_lift = sin((_hop / 0.78) * PI) * hop_height
 	hop_lift += (float(_juice.extra_hop) if _juice != null else 0.0) * body_size
-	if _waddle_amp > 0.01:
-		# Cute bouncy lift on every footstep!
-		hop_lift += absf(sin(_waddle_phase)) * 0.085 * _waddle_amp * body_size
 	var sq_anchor := GROUND * (sy - 1.0) * 0.48 * body_size
 	# on a slope the capsule's round end sits nearer the surface than its length
 	pivot.position = up * (CAPSULE_HALF * (1.0 - up.y) - (prone_drop + tuck_drop * _tuck) * _lean + _raise + hop_lift + sq_anchor

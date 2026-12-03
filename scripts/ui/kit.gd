@@ -7,6 +7,12 @@ const Atlas := preload("res://scripts/ui/atlas.gd")
 const PAGES: Array[Texture2D] = [
 	preload("res://textures/ui/atlas_0.png"), preload("res://textures/ui/atlas_1.png")]
 const GENTOO_HEAD := preload("res://textures/ui/head_gentoo.png")
+const EXTRA_HEADS := {
+	"adelie": preload("res://textures/ui/head_adelie.png"),
+	"little_blue": preload("res://textures/ui/head_little_blue.png"),
+	"king": preload("res://textures/ui/head_king.png"),
+	"royal": preload("res://textures/ui/head_royal.png"),
+}
 const FONT_FILE := preload("res://fonts/ui/Fredoka.ttf")
 
 const DARK := Color("41261a")
@@ -196,7 +202,7 @@ static func clock(seconds: float) -> String:
 ## `wide` is its face's width. `rim` puts a border round it. `plain` leaves out the clothes.
 static func face(on: CanvasItem, look: Dictionary, middle: Vector2, wide: float, rim := Color.TRANSPARENT, plain := false) -> void:
 	var kind: String = look.get("kind", "ours")
-	if not Atlas.PIECES.has("head_%s_0" % kind):
+	if not Atlas.PIECES.has("head_%s_0" % kind) and not EXTRA_HEADS.has(kind):
 		kind = "ours"
 	var scale := wide / 30.0
 	# the face is below the middle of its picture, which leaves room for a hat
@@ -204,17 +210,20 @@ static func face(on: CanvasItem, look: Dictionary, middle: Vector2, wide: float,
 	if rim.a > 0.0:
 		piece(on, "dot", middle + Vector2(0.0, 0.5 * scale), (wide + 9.0 * scale) / 20.3, rim)
 	var ci := clampi(int(look.get("colour", 0)), 0, 5)
+	const HEAD_TINTS: Array[Color] = [
+		Color.WHITE,
+		Color(0.82, 0.90, 1.0),
+		Color(0.76, 0.88, 1.0),
+		Color(0.80, 0.96, 0.86),
+		Color(0.76, 0.95, 0.96),
+		Color(0.90, 0.76, 1.0),
+	]
 	if kind == "ours":
-		const GENTOO_TINTS: Array[Color] = [
-			Color.WHITE,
-			Color(0.82, 0.90, 1.0),
-			Color(0.76, 0.88, 1.0),
-			Color(0.80, 0.96, 0.86),
-			Color(0.76, 0.95, 0.96),
-			Color(0.90, 0.76, 1.0),
-		]
 		var icon_sz := Vector2(wide, wide * 1.04)
-		on.draw_texture_rect(GENTOO_HEAD, Rect2(middle - icon_sz * 0.5 + Vector2(0.0, 0.6 * scale), icon_sz), false, GENTOO_TINTS[ci])
+		on.draw_texture_rect(GENTOO_HEAD, Rect2(middle - icon_sz * 0.5 + Vector2(0.0, 0.6 * scale), icon_sz), false, HEAD_TINTS[ci])
+	elif EXTRA_HEADS.has(kind):
+		var icon_sz := Vector2(wide * 1.04, wide * 1.04)
+		on.draw_texture_rect(EXTRA_HEADS[kind], Rect2(middle - icon_sz * 0.5 + Vector2(0.0, 0.4 * scale), icon_sz), false, HEAD_TINTS[ci])
 	else:
 		var head_key := "head_%s_%d" % [kind, mini(ci, 4)]
 		if Atlas.PIECES.has(head_key):

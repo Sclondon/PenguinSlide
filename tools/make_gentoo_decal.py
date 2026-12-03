@@ -1,8 +1,8 @@
-"""Generate a crisp, seamless 2D decal PNG of the Gentoo penguin's white crown-to-eye bonnet headband
-(tools/gentoo_bonnet_decal.png) as a single smooth symmetric spline shape — no kinks, no polar pinching!
-Coordinates in the 512x512 image:
-  - Horizontal (u: -1..+1): left/right across the head (0 = crown centerline, +-1 = outer sides)
-  - Vertical   (v: -1..+1): -1 = back of crown, +1 = forward toward the face/eyes
+"""Generate a crisp, angular 2D decal PNG of the Gentoo penguin's white crown-to-eye bonnet headband
+(tools/gentoo_bonnet_decal.png) matching art/concepts/20_gentoo_penguin.jpg:
+  - Thin sleek crown ribbon across the top
+  - Crisp, angular triangular/wedge wing on each side (NOT a round blob!)
+  - Distinct turn at the outer-back corner and flat-angled lower edge sweeping right into the eye!
 """
 import os
 import struct
@@ -12,7 +12,7 @@ import numpy as np
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gentoo_bonnet_decal.png")
 
 
-def spline(pts, per=24, closed=True):
+def spline(pts, per=16, closed=True):
     p = np.array(pts, float)
     n, out = len(p), []
     get = (lambda i: p[i % n]) if closed else (lambda i: p[min(max(i, 0), n - 1)])
@@ -32,7 +32,6 @@ def spline(pts, per=24, closed=True):
 
 
 def signed_dist_poly(poly, u, v):
-    # Point-in-polygon + exact distance to edges for crisp anti-aliased SDF
     inside = np.zeros(u.shape, bool)
     best_d2 = np.full(u.shape, 1e9)
     n = len(poly)
@@ -65,43 +64,48 @@ def write_png_rgba(path, px):
 
 
 def make_decal(size=512):
-    # Single continuous symmetric Gentoo headband silhouette (matching 20_gentoo_penguin.jpg):
-    # - Sleek thin ribbon across the top crown (v ~ -0.34..-0.22 at u=0)
-    # - Flaring smoothly into plump rounded teardrop/shield ear-pads on both sides
-    # - Lower-front tips curving gently inward to meet & cross the eyes (u ~ +-0.58, v ~ +0.62)
+    # Crisp, angular Gentoo bonnet silhouette (matching 20_gentoo_penguin.jpg):
+    # - Sleek thin crown ribbon across the top center (v ~ -0.33..-0.23)
+    # - Straighter, cleaner diagonal outer edge down to a crisp softened-angle back corner
+    # - Flat-ish lower edge turning sharply inward right toward the eye tip!
+    # - Clean arched inner brow edge turning sharply down into the eye!
+    # Upright top-down bonnet decal (projected at ~12 deg tilt so it wraps straight down from crown):
+    # - Thin white crown arch at top center (v ~ -0.18..-0.06 at u=0)
+    # - Back edge sweeps straight down / slightly back to a distinct corner behind the eye (v ~ -0.28 at u=0.95)
+    # - Bottom edge runs cleanly forward from that back corner into the eye (u=0.56, v=+0.54)
+    # - Wide semicircular dark forehead dome framed by the inner edge!
     right_outer = [
-        (0.00, -0.33),
-        (0.24, -0.32),
-        (0.48, -0.27),
-        (0.72, -0.15),
-        (0.90, 0.04),
-        (0.95, 0.26),
-        (0.88, 0.48),
-        (0.72, 0.62),
-        (0.56, 0.61),   # rounded front-inner tip that touches/crosses the eye!
+        (0.00, -0.08),
+        (0.26, -0.10),
+        (0.54, -0.18),
+        (0.80, -0.24),
+        (0.96, -0.16),   # crisp outer-back corner behind the eye!
+        (0.97, 0.14),
+        (0.88, 0.42),
+        (0.72, 0.56),
+        (0.57, 0.54),   # front tip meeting/crossing the eye!
     ]
     right_inner = [
-        (0.46, 0.45),
-        (0.44, 0.24),
-        (0.42, 0.04),
-        (0.32, -0.12),
-        (0.16, -0.19),
-        (0.00, -0.21),
+        (0.58, 0.38),   # wide smooth semicircular dark forehead dome!
+        (0.58, 0.18),
+        (0.50, 0.04),
+        (0.35, 0.00),
+        (0.18, 0.02),
+        (0.00, 0.03),
     ]
-    # Mirror cleanly to left side
     pts = (
         right_outer
         + right_inner
         + [(-x, y) for x, y in reversed(right_inner[:-1])]
         + [(-x, y) for x, y in reversed(right_outer[1:])]
     )
-    poly = spline(pts, per=12, closed=True)
+    poly = spline(pts, per=10, closed=True)
 
     xs = np.linspace(-1.0, 1.0, size)
     ys = np.linspace(-1.0, 1.0, size)
     u, v = np.meshgrid(xs, ys)
     sd = signed_dist_poly(poly, u, v)
-    t = np.clip((sd + 0.014) / 0.028, 0.0, 1.0)
+    t = np.clip((sd + 0.012) / 0.024, 0.0, 1.0)
     alpha = t * t * (3.0 - 2.0 * t)
 
     px = np.zeros((size, size, 4), dtype=np.uint8)
@@ -110,7 +114,7 @@ def make_decal(size=512):
     px[..., 2] = 255
     px[..., 3] = np.rint(alpha * 255).astype(np.uint8)
     write_png_rgba(OUT, px)
-    print(f"WROTE SEAMLESS DECAL: {OUT}")
+    print(f"WROTE ANGULAR DECAL: {OUT}")
 
 
 if __name__ == "__main__":

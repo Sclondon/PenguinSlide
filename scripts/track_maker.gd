@@ -414,10 +414,62 @@ func _set_place_kind(kind: String) -> void:
 		_overlay.queue_redraw()
 
 
+func _move_start_to(idx: int, at_u: float = 0.0) -> void:
+	var pieces: Array = _plan.get("pieces", [])
+	if idx < 0 or idx >= pieces.size():
+		return
+	var p: Dictionary = pieces[idx]
+	if str(p.get("type", "slide")) == "launch":
+		_toast("Can't put the Start Platform on a jump gap!")
+		return
+	_push_undo()
+	var target_idx := idx
+	if at_u > 0.06 and at_u < 0.94:
+		var u := clampf(at_u, 0.08, 0.92)
+		var p2: Dictionary = p.duplicate(true)
+		p2["id"] = "%s_s" % str(p["id"])
+		var full_len := float(p.get("length", 70.0))
+		var full_turn := float(p.get("turn", 0.0))
+		var full_drop := float(p.get("drop", 11.0))
+		p["length"] = snappedf(maxf(14.0, full_len * u), 0.5)
+		p["turn"] = snappedf(full_turn * u, 0.5)
+		p["drop"] = snappedf(full_drop * u, 0.5)
+		p2["length"] = snappedf(maxf(14.0, full_len * (1.0 - u)), 0.5)
+		p2["turn"] = snappedf(full_turn * (1.0 - u), 0.5)
+		p2["drop"] = snappedf(full_drop * (1.0 - u), 0.5)
+		var f1: Array = []
+		var f2: Array = []
+		for f: Dictionary in p.get("features", []):
+			var fa := float(f.get("at", 0.5))
+			var fc: Dictionary = f.duplicate(true)
+			if fa < u:
+				fc["at"] = snappedf(clampf(fa / u, 0.03, 0.97), 0.005)
+				f1.append(fc)
+			else:
+				fc["at"] = snappedf(clampf((fa - u) / (1.0 - u), 0.03, 0.97), 0.005)
+				f2.append(fc)
+		p["features"] = f1
+		p2["features"] = f2
+		pieces.insert(idx + 1, p2)
+		target_idx = idx + 1
+	if target_idx > 0:
+		_plan["pieces"] = pieces.slice(target_idx) + pieces.slice(0, target_idx)
+	_sel_piece = 0
+	_sel_feat = -1
+	_place_kind = ""
+	_rebuild_track()
+	_frame_selected()
+	_refresh_panel()
+	_toast("Moved Starting Platform here!")
+
+
 func _drop_feature_at(hit: Dictionary, kind: String) -> void:
 	var idx: int = int(hit["plan_idx"])
 	var pieces: Array = _plan.get("pieces", [])
 	if idx < 0 or idx >= pieces.size():
+		return
+	if kind == "move_start":
+		_move_start_to(idx, float(hit["at"]))
 		return
 	var p: Dictionary = pieces[idx]
 	if str(p.get("type", "slide")) == "launch":
@@ -624,6 +676,7 @@ func _build_pieces_tab() -> void:
 	bar.add_child(_btn("+ ADD", Color(0.20, 0.54, 0.34), _add_piece, 0, true))
 	bar.add_child(_btn("CUT", Color(0.26, 0.44, 0.62), _cut_piece, 0, true))
 	bar.add_child(_btn("GAP", Color(0.68, 0.44, 0.16), _toggle_gap, 0, true))
+	bar.add_child(_btn("START", Color(0.76, 0.56, 0.14), _set_place_kind.bind("move_start"), 0, true))
 	bar.add_child(_btn("DEL", Color(0.64, 0.22, 0.24), _delete_selected, 0, true))
 	_panel_box.add_child(bar)
 
@@ -651,6 +704,7 @@ func _build_shape_tab() -> void:
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 5)
 	hdr.add_child(_lbl("Piece %d: %s" % [_sel_piece + 1, str(p["id"])], Color(1.0, 0.90, 0.52), 16))
+	hdr.add_child(_btn("START", Color(0.76, 0.56, 0.14), func() -> void: _move_start_to(_sel_piece, 0.0), 68))
 	hdr.add_child(_btn("GAP" if str(p.get("type", "slide")) != "launch" else "SOLID", Color(0.66, 0.42, 0.16), _toggle_gap, 68))
 	_panel_box.add_child(hdr)
 

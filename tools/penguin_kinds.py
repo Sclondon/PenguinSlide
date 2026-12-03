@@ -752,13 +752,15 @@ def gentoo(x, y, front, r):
     #    Zero polar pinching, silky-smooth crown arch, plump teardrop ear-pads crossing/framing both eyes!
     f = np.sqrt(np.maximum(0.0, r * r - x * x)) * np.where(front, 1.0, -1.0)
     dy = 196.0 - y
-    tilt = math.radians(32.0)
+    tilt = math.radians(12.0)
     ct, st = math.cos(tilt), math.sin(tilt)
     up_proj = dy * ct + f * st
     v_proj = f * ct - dy * st
     u_decal = x / 78.0
-    v_decal = v_proj / 76.0 - 0.13
-    bonnet = _sample_gentoo_decal(u_decal, v_decal) * _smooth(2.0, 10.0, up_proj) * (y < 214.0)
+    v_decal = v_proj / 92.0 - 0.04
+    # Clean bottom cutoff right across eye height (y <= 198, sloping slightly up toward back of head)
+    bottom_y = 197.5 - 6.0 * _smooth(40.0, -10.0, f)
+    bonnet = _sample_gentoo_decal(u_decal, v_decal) * _smooth(2.0, 10.0, up_proj) * (1.0 - _smooth(bottom_y - 2.0, bottom_y + 2.0, y))
     return [("back", 1.0), ("belly", belly), ("white", bonnet), ("belly", 1.0 * (y > 486.5))]
 
 

@@ -637,16 +637,17 @@ static func _style_of(p: Dictionary) -> Dictionary:
 
 
 ## Cuts a piece in two at the middle, with a new joint there. Returns the second half.
-static func cut(c: Dictionary, p: Dictionary) -> Dictionary:
+static func cut(c: Dictionary, p: Dictionary, at_u: float = 0.5) -> Dictionary:
 	if str(p["type"]) == "launch":
 		return {}
 	var pts := line(c, p, 0.5)
-	var mid: Dictionary = pts[pts.size() / 2]
+	var mid_idx := clampi(int(round(clampf(at_u, 0.05, 0.95) * float(pts.size() - 1))), 1, maxi(1, pts.size() - 2))
+	var mid: Dictionary = pts[mid_idx]
 	var u := float(mid["u"])
 	var joint := new_joint_id(c)
 	var b_pos: Vector3 = mid["pos"]
-	var q: Vector3 = pts[maxi(0, pts.size() / 2 - 1)]["pos"]
-	var r: Vector3 = pts[mini(pts.size() - 1, pts.size() / 2 + 1)]["pos"]
+	var q: Vector3 = pts[maxi(0, mid_idx - 1)]["pos"]
+	var r: Vector3 = pts[mini(pts.size() - 1, mid_idx + 1)]["pos"]
 	var slope := atan2(q.y - r.y, Vector2(r.x - q.x, r.z - q.z).length()) / RAD
 	var hw := table(p.get("half_width", 6.0), u)
 	c["joints"][joint] = {"pos": arr(b_pos), "heading": snappedf(float(mid["heading"]), 0.01), "slope": snappedf(slope, 0.01),
@@ -675,7 +676,7 @@ static func cut(c: Dictionary, p: Dictionary) -> Dictionary:
 	p["points"] = first_pts
 	second["points"] = second_pts
 	_split_table(p, second, u)
-	for key: String in ["bubbles", "relief", "obstacles", "jumps", "pads"]:
+	for key: String in ["bubbles", "relief", "obstacles", "jumps", "pads", "features"]:
 		_split_rows(p, second, key, "at", u)
 	for key: String in ["roof", "patches"]:
 		_split_spans(p, second, key, u)
@@ -961,6 +962,129 @@ static func unsplit(c: Dictionary, sid: String) -> String:
 	relay(c, p, float(m["length"]), float(m["turn"]), float(m["drop"]))
 	_pin_ends(c, p)
 	return str(p["id"])
+
+
+## Moves the starting platform, drop-in slip road, and lap line to any spot along the track.
+## If `at_u` is in the middle of a lap piece, splits that piece cleanly at `at_u` first.
+static func move_start_to(c: Dictionary, pid: String, at_u: float = 0.0) -> bool:
+	var p := piece(c, pid)
+	if p.is_empty():
+		return false
+	var lap: Array = c.get("lap", [])
+	var target_p := p
+	var lap_idx := lap.find(pid)
+	if lap_idx < 0:
+		return false
+	if at_u > 0.08 and at_u < 0.92 and str(p.get("type", "slide")) != "launch":
+		var second := cut(c, p, at_u)
+		if not second.is_empty():
+			target_p = second
+			lap_idx = lap.find(str(second["id"]))
+	var target_joint := str(target_p["from"]["joint"])
+	if not (c["joints"] as Dictionary).has(target_joint):
+		return false
+	# Rotate the lap array if the track is a closed loop so target_p becomes lap[0]
+	var old_line := str(c.get("lap_line", {}).get("joint", ""))
+	if lap_idx > 0 and lap.size() > 1:
+		var last_step: Variant = lap[lap.size() - 1]
+		var last_to := ""
+		if last_step is String:
+			var lp := piece(c, str(last_step))
+			if not lp.is_empty():
+				last_to = str(lp["to"]["joint"])
+		if last_to == old_line and old_line != "":
+			c["lap"] = lap.slice(lap_idx) + lap.slice(0, lap_idx)
+	c["lap_line"] = {"joint": target_joint}
+
+	# Relocate starting platform + drop-in slip road cleanly into target_joint's local frame
+	var mj: Dictionary = c["joints"][target_joint]
+	var m_pos := vec(mj["pos"])
+	var m_head := float(mj.get("heading", 0.0))
+	var m_slope := clampf(float(mj.get("slope", 12.0)), 4.0, 28.0)
+	var m_hw := clampf(float(mj.get("half_width", 12.0)), 6.0, 20.0)
+	var fwd := dir(m_head)
+	var right := right_of(m_head)
+	var R := 34.0
+	var side := -1.0
+	var slip: Array = []
+	for i in 9:
+		var a := (1.0 - float(i) / 8.0) * PI * 0.5
+		var local_right := side * R * (1.0 - cos(a))
+		var local_back := R * sin(a)
+		var local_y := local_back * tan(maxf(m_slope, 10.0) * RAD)
+		var wp := Vector3(
+			m_pos.x + right.x * local_right - fwd.x * local_back,
+			m_pos.y + local_y,
+			m_pos.z + right.y * local_right - fwd.y * local_back
+		)
+		slip.append(arr(wp))
+	var s0 := vec(slip[0])
+	var start_heading := fposmod(m_head - 90.0 * side, 360.0)
+	var p1_pos := Vector3(s0.x, s0.y + 1.6, s0.z)
+	var p0_pos := Vector3(s0.x + right.x * (12.0 * side), s0.y + 1.6, s0.z + right.y * (12.0 * side))
+	var pmid_pos := p0_pos.lerp(p1_pos, 0.5)
+
+	var joints: Dictionary = c["joints"]
+	joints["D0"] = {"pos": arr(s0), "heading": snappedf(start_heading, 0.01), "slope": 1, "half_width": 9}
+	joints["P1"] = {"pos": arr(p1_pos), "heading": snappedf(start_heading, 0.01), "slope": 0, "half_width": 9}
+	joints["P0"] = {"pos": arr(p0_pos), "heading": snappedf(start_heading, 0.01), "slope": 0, "half_width": 9}
+
+	var plat := piece(c, "platform")
+	var drop := piece(c, "drop_in")
+	var flat := {"profile": "flat", "profile_numbers": {"start": {"cross_deg": 0, "side_height": 0, "curve": 2},
+			"middle": {"cross_deg": 0, "side_height": 0, "curve": 2}, "end": {"cross_deg": 0, "side_height": 0, "curve": 2}}}
+	if plat.is_empty():
+		plat = {"id": "platform", "type": "start", "surface": "ledge", "from": {"joint": "P0"}, "to": {"joint": "P1"},
+				"half_width": 9, "once": true, "checkpoints": [], "points": [arr(p0_pos), arr(pmid_pos), arr(p1_pos)]}
+		plat.merge(flat.duplicate(true))
+		(c["pieces"] as Array).insert(0, plat)
+	else:
+		plat["from"] = {"joint": "P0"}
+		plat["to"] = {"joint": "P1"}
+		plat["points"] = [arr(p0_pos), arr(pmid_pos), arr(p1_pos)]
+	if drop.is_empty():
+		drop = {"id": "drop_in", "type": "slide", "surface": "slide", "from": {"joint": "D0"}, "to": {"joint": target_joint},
+				"half_width": [[0, 9], [1, m_hw]], "bank": {"gain": 0, "max_deg": 0}, "once": true, "checkpoints": [], "points": slip}
+		drop.merge(flat.duplicate(true))
+		(c["pieces"] as Array).insert(1, drop)
+	else:
+		drop["from"] = {"joint": "D0"}
+		drop["to"] = {"joint": target_joint}
+		drop["half_width"] = [[0, 9], [1, m_hw]]
+		drop["points"] = slip
+	c["start"] = ["platform", "drop_in"]
+	return true
+
+
+## Turns a solid lap piece into a Break / Jump Gap (a launch arc across open air), or turns a
+## launch gap back into solid track between its two joints.
+static func toggle_gap(c: Dictionary, p: Dictionary) -> void:
+	if p.is_empty():
+		return
+	var a := end_of(c, p["from"])
+	var b := end_of(c, p["to"])
+	if str(p["type"]) == "launch":
+		p["type"] = "slide"
+		p["surface"] = "slide"
+		p.erase("launch")
+		var pa: Vector3 = a["pos"]
+		var pb: Vector3 = b["pos"]
+		var pts: Array = []
+		for i in 5:
+			pts.append(arr(pa.lerp(pb, float(i) / 4.0)))
+		p["points"] = pts
+		var hw := float(c["joints"][str(p["from"]["joint"])].get("half_width", 9.0))
+		p["half_width"] = [[0, hw], [1, hw]]
+		p["bank"] = {"gain": 0, "max_deg": 0}
+		p["edges"] = {"left": "wall", "right": "wall"}
+	else:
+		var flat := Vector2((b["pos"] as Vector3).x - (a["pos"] as Vector3).x, (b["pos"] as Vector3).z - (a["pos"] as Vector3).z).length()
+		var time := clampf(flat / LAUNCH_ALONG, 0.7, 5.0)
+		p["type"] = "launch"
+		p["launch"] = {"how": "catapult", "time": snappedf(time, 0.01)}
+		p["checkpoints"] = [0, 1]
+		for k: String in ["points", "surface", "half_width", "bank", "edges", "profile", "profile_numbers", "waves", "bubbles", "pads", "set_piece", "set_place", "features", "props"]:
+			p.erase(k)
 
 
 ## Closes an open lap: a launch from its end up to a new landing behind the lap line, and a

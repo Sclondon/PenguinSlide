@@ -11,6 +11,9 @@ const Overlay := preload("res://level_editor/overlay.gd")
 const Track := preload("res://scripts/track/track.gd")
 const TrackData := preload("res://scripts/track/track_data.gd")
 const TrackMesh := preload("res://scripts/track/track_mesh.gd")
+const TrackMap := preload("res://scripts/track/track_map.gd")
+const TrackFeatures := preload("res://scripts/track/track_features.gd")
+const TrackScenery := preload("res://scripts/track/track_scenery.gd")
 const World := preload("res://scripts/world.gd")
 const Builder := preload("res://level_editor/builder.gd")
 
@@ -19,6 +22,8 @@ const LEFT_W := 250.0
 const RIGHT_W := 340.0
 const BOTTOM_H := 34.0
 const UNDO_MOST := 120
+## How high each kind of edge stands (its lip, metres): tools/course_shape.mjs, EDGES.
+const EDGE_LIP := {"wall": 1.3, "soft": 0.4, "rail": 0.7, "drop": 0.0}
 
 ## The course being edited, in the planner's format.
 var plan := {}
@@ -27,8 +32,10 @@ var _saved_text := ""
 var _undo: Array[String] = []
 var _redo: Array[String] = []
 var _in_edit := false
-## {kind: "", "piece", "joint" or "point", id, point}
+## {kind: "", "piece", "joint", "point", "prop" or "feature", id, point}
 var sel := {"kind": "", "id": "", "point": -1}
+## When non-empty, clicking anywhere on the track drops a feature of this kind right there.
+var place_kind := ""
 ## Piece lines for drawing: {piece id: Plan.line()}
 var lines := {}
 var preview := {}
@@ -75,6 +82,7 @@ var _picker: PopupPanel
 var _problems_popup: PopupPanel
 var _drive_button: W.Sym
 var _show_lines := true
+var _show_death := false
 
 
 func _ready() -> void:
@@ -240,7 +248,7 @@ func redo() -> void:
 func _after_history() -> void:
 	_in_edit = false
 	_geometry_changed = true
-	if sel["kind"] in ["piece", "point"] and Plan.piece(plan, sel["id"]).is_empty():
+	if sel["kind"] in ["piece", "point", "prop", "feature"] and Plan.piece(plan, sel["id"]).is_empty():
 		select("", "")
 	if sel["kind"] == "joint" and not plan["joints"].has(sel["id"]):
 		select("", "")
@@ -255,7 +263,7 @@ func select(kind: String, id: String, point := -1) -> void:
 
 
 func selected_piece() -> Dictionary:
-	if sel["kind"] in ["piece", "point"]:
+	if sel["kind"] in ["piece", "point", "prop", "feature"]:
 		return Plan.piece(plan, sel["id"])
 	return {}
 
@@ -295,8 +303,10 @@ func can(action: String) -> bool:
 			return not p.is_empty() and Plan.way_of(plan, p["id"])[1] >= 0
 		"loop":
 			return is_last and Plan.checks(plan).has("open") and str(p["type"]) != "launch"
+		"gap":
+			return not p.is_empty() and not (plan.get("start", []) as Array).has(p["id"]) and not p["from"].has("offset") and not p["to"].has("offset")
 		"delete":
-			if sel["kind"] == "point":
+			if sel["kind"] in ["point", "prop", "feature"]:
 				return true
 			return is_last and lap.size() > 1
 	return false
@@ -324,8 +334,29 @@ func act(action: String) -> void:
 			sel = {"kind": "piece", "id": id, "point": -1}
 		"loop":
 			Plan.close_loop(plan)
+		"gap":
+			Plan.toggle_gap(plan, p)
+			sel = {"kind": "piece", "id": p["id"], "point": -1}
 		"delete":
-			if sel["kind"] == "point":
+			if sel["kind"] == "feature":
+				var feats: Array = p.get("features", [])
+				var idx := int(sel["point"])
+				if idx >= 0 and idx < feats.size():
+					feats.remove_at(idx)
+					if feats.is_empty():
+						p.erase("features")
+				elif p.has("set_piece"):
+					p.erase("set_piece")
+					p.erase("set_place")
+				sel = {"kind": "piece", "id": p["id"], "point": -1}
+			elif sel["kind"] == "prop":
+				var props: Array = p.get("props", [])
+				if int(sel["point"]) < props.size():
+					props.remove_at(int(sel["point"]))
+				if props.is_empty():
+					p.erase("props")
+				sel = {"kind": "piece", "id": p["id"], "point": -1}
+			elif sel["kind"] == "point":
 				Plan.remove_point(p, int(sel["point"]))
 				sel = {"kind": "piece", "id": p["id"], "point": -1}
 			else:
@@ -424,6 +455,8 @@ func _take(done: Dictionary) -> void:
 				for m: Node in track.get_children():
 					if m is MeshInstance3D and m.has_meta(&"piece"):
 						m.visible = not _live.has(int(m.get_meta(&"piece")))
+		if done.has("data"):
+			_redress(done["data"])
 	else:
 		full_ms = ms
 		var seconds: Dictionary = done.get("seconds", {})
@@ -541,7 +574,7 @@ func frame_all() -> void:
 func frame_selected() -> void:
 	var pts := PackedVector3Array()
 	match sel["kind"]:
-		"piece", "point":
+		"piece", "point", "prop", "feature":
 			for q: Dictionary in lines.get(sel["id"], []):
 				pts.append(q["pos"])
 		"joint":
@@ -570,6 +603,58 @@ func toggle_top() -> void:
 
 ## The piece under a point on screen, from the track's own collision and the game's map; then
 ## the nearest line on screen. "" if none.
+func hit_track_at(at: Vector2) -> Dictionary:
+	if track != null and track.map != null:
+		var from := cam.project_ray_origin(at)
+		var to := from + cam.project_ray_normal(at) * 5000.0
+		var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			var state = track.map.where(hit["position"])
+			if state != null and state.piece >= 0 and state.piece < track.data.pieces.size():
+				var built = track.data.pieces[state.piece]
+				var pid: String = built.id
+				if not Plan.piece(plan, pid).is_empty():
+					var u := clampf(float(state.s) / maxf(float(built.length), 0.01), 0.02, 0.98)
+					return {"id": pid, "at": snappedf(u, 0.001), "lat": snappedf(float(state.lat), 0.1), "world": hit["position"]}
+	return {}
+
+
+func set_place_kind(kind: String) -> void:
+	place_kind = "" if place_kind == kind else kind
+	if _tools.has("move_start"):
+		_tools["move_start"].set_pressed_no_signal(place_kind == "move_start")
+	_fill_inspector()
+	if overlay != null:
+		overlay.queue_redraw()
+
+
+func place_feature_at(hit: Dictionary, kind: String) -> void:
+	var pid: String = str(hit.get("id", ""))
+	var p := Plan.piece(plan, pid)
+	if p.is_empty() or kind == "":
+		return
+	if kind == "move_start":
+		begin_edit()
+		if Plan.move_start_to(plan, pid, float(hit.get("at", 0.0))):
+			place_kind = ""
+			if _tools.has("move_start"):
+				_tools["move_start"].set_pressed_no_signal(false)
+			end_edit(true)
+			_set_status("Moved Starting Platform to %s" % pid)
+		else:
+			_undo.pop_back()
+			_set_status("Click any main lap piece to move the Starting Platform")
+		return
+	begin_edit()
+	var list := _ensure_features_list(p)
+	var entry := _default_feature(p, kind, float(hit.get("at", 0.5)), float(hit.get("lat", 0.0)))
+	list.append(entry)
+	p["features"] = list
+	sel = {"kind": "feature", "id": pid, "point": list.size() - 1}
+	end_edit(kind == "pad")
+
+
 func piece_at_screen(at: Vector2) -> String:
 	if track != null and track.map != null:
 		var from := cam.project_ray_origin(at)
@@ -627,7 +712,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_DELETE, KEY_BACKSPACE:
 			act("delete")
 		KEY_ESCAPE:
-			select("", "")
+			if place_kind != "":
+				set_place_kind("")
+			else:
+				select("", "")
 		KEY_F5:
 			drive()
 		_:
@@ -675,11 +763,18 @@ func _build_ui() -> void:
 	_tools["split"] = _tool(row, "split", "Make this piece a split: two ways side by side that bow apart and meet again at its ends", act.bind("split"))
 	_tools["unsplit"] = _tool(row, "unsplit", "Undo the split this piece is on: one plain piece between its ends again", act.bind("unsplit"))
 	_tools["loop"] = _tool(row, "loop", "Close the lap: a launch from this open end up to a landing just before the lap line", act.bind("loop"))
-	_tools["delete"] = _tool(row, "delete", "Delete (Del): the selected point, or the last piece of the lap", act.bind("delete"))
+	_tools["gap"] = _tool(row, "gap", "Break / Jump Gap: turn the selected piece into an open jump gap (or back into solid track)", act.bind("gap"))
+	_tools["move_start"] = _tool(row, "track", "Move Start Platform: click anywhere on the track to move the starting platform and finish line there", func() -> void: set_place_kind("move_start"), true)
+	_tools["move_start"].accent = Look.MUSTARD
+	_tools["delete"] = _tool(row, "delete", "Delete (Del): the selected feature, prop, point, or last piece of the lap", act.bind("delete"))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spacer)
+	_tools["death"] = _tool(row, "death", "Show death planes (red out-of-bounds floor and side walls where racers get rescued)", func() -> void:
+		_show_death = _tools["death"].button_pressed
+		_rebuild_death_planes(), true)
+	_tools["death"].accent = Look.CORAL
 	_tools["lines"] = _tool(row, "lines", "Show every piece's middle line and joints over the track", func() -> void:
 		_show_lines = _tools["lines"].button_pressed
 		overlay.queue_redraw(), true)
@@ -797,7 +892,7 @@ func _refresh_ui() -> void:
 	_tools["save"].disabled = not is_unsaved()
 	_tools["undo"].disabled = _undo.is_empty()
 	_tools["redo"].disabled = _redo.is_empty()
-	for a: String in ["extend", "cut", "join", "split", "unsplit", "loop", "delete"]:
+	for a: String in ["extend", "cut", "join", "split", "unsplit", "loop", "gap", "delete"]:
 		_tools[a].disabled = not can(a)
 	for b: Control in _tools.values():
 		b.queue_redraw()
@@ -940,7 +1035,7 @@ func _outline_row(pid: String, indent: int, mark := "") -> void:
 	var b := W.Sym.new(sym, "", pid, false)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.custom_minimum_size.y = 32
-	var on: bool = sel["id"] == pid and sel["kind"] in ["piece", "point"]
+	var on: bool = sel["id"] == pid and sel["kind"] in ["piece", "point", "prop", "feature"]
 	b.plate = Look.TEAL.darkened(0.25) if on else Color(Look.WOOD_2, 0.6)
 	if indent > 0:
 		var holder := MarginContainer.new()
@@ -964,7 +1059,7 @@ func _fill_inspector() -> void:
 	match sel["kind"]:
 		"joint":
 			_joint_panel(sel["id"])
-		"piece", "point":
+		"piece", "point", "prop", "feature":
 			var p := selected_piece()
 			if not p.is_empty():
 				_piece_panel(p)
@@ -1151,6 +1246,18 @@ func _piece_panel(p: Dictionary) -> void:
 			1, 6, float(mid["curve"]), func(v: float) -> void: _set_middle(p, "curve", v), 0.1, 0.3, 20)
 	_field("Tilt", "Tilts the whole floor across, in degrees: + falls to the right. Every piece starts and ends level",
 			-20, 20, float(mid["cross_deg"]), func(v: float) -> void: _set_middle(p, "cross_deg", v), 0.5, -40, 40)
+	var hw_mid := Plan.table(p.get("half_width", 9.0), 0.5)
+	for side: String in ["left", "right"]:
+		var more := float((p.get("widen", {}) as Dictionary).get(side, 0.0))
+		_field("Left width" if side == "left" else "Right width",
+				"How wide the %s half of the track is in the middle of the piece, in metres from the centre line. It goes back to the joints' width over 20 m at each end, so pieces still meet. Default %s (the joints' width)" % [side, str(snappedf(hw_mid, 0.1))],
+				1, maxf(40.0, hw_mid * 3.0), hw_mid + more, func(v: float) -> void:
+					var widen: Dictionary = p.get("widen", {})
+					widen[side] = snappedf(v - hw_mid, 0.1)
+					if is_zero_approx(float(widen.get("left", 0.0))) and is_zero_approx(float(widen.get("right", 0.0))):
+						p.erase("widen")
+					else:
+						p["widen"] = widen, 0.1, 0.5, 400)
 	if str(p.get("profile", "")) == "bank":
 		var sides := W.Choice.new([["left", "bank", "The left side is the raised one"], ["right", "bank", "The right side is the raised one"]])
 		(sides.buttons["right"] as W.Sym).sym = "bank"
@@ -1208,7 +1315,8 @@ func _piece_panel(p: Dictionary) -> void:
 	# edges
 	_inspector.add_child(W.heading("EDGES"))
 	for side: String in ["left", "right"]:
-		var e: Dictionary = p.get("edge_" + side, {"type": "wall"}) if p.get("edge_" + side) is Dictionary else {"type": "wall"}
+		var open := str(p.get("open_edge", "")) in [side, "both"]
+		var e: Dictionary = p["edge_" + side] if p.get("edge_" + side) is Dictionary else {"type": "drop" if open else "wall"}
 		var choice := W.Choice.new([
 			["wall", "wall", "%s: a lip and rim to keep you on" % side.capitalize()],
 			["soft", "soft", "%s: deep snow or sand that slows you, then a fence" % side.capitalize()],
@@ -1232,6 +1340,12 @@ func _piece_panel(p: Dictionary) -> void:
 		if str(e.get("type", "")) == "soft":
 			_field("Soft", "How wide the slow snow or sand beside the %s edge is, in metres" % side, 1, 12, float(e.get("width", 4)),
 					func(v: float) -> void: p[key]["width"] = snappedf(v, 0.1), 0.1, 0.5, 60)
+		var own_lip: float = EDGE_LIP.get(str(e.get("type", "wall")), 1.3)
+		_field("Wall", "How high the %s edge stands above the floor, in metres: the lip you bump against. 0 is level with the floor. Default %s for this kind of edge" % [side, str(own_lip)],
+				0, 6, float(e.get("height", own_lip)), func(v: float) -> void:
+					if not p.get(key) is Dictionary:
+						p[key] = e.duplicate()
+					p[key]["height"] = snappedf(v, 0.05), 0.05, 0, 40)
 
 	# ground
 	_inspector.add_child(W.heading("GROUND"))
@@ -1250,28 +1364,37 @@ func _piece_panel(p: Dictionary) -> void:
 		end_edit())
 	_inspector.add_child(ground)
 
-	# on the track
-	_inspector.add_child(W.heading("ON IT"))
-	var set_pieces := W.Choice.new([
-		["", "auto", "Set piece: let the game pick one, or none"],
-		["none", "none", "Set piece: never one here"],
-		["loop", "sp_loop", "Set piece: a loop tunnel you can ride all the way round"],
-		["shortcut", "sp_shortcut", "Set piece: a narrow raised shortcut above the track"],
-		["ramp", "sp_ramp", "Set piece: a big jump ramp with a boost ring in the air past it"],
-		["rail_left", "sp_rail_left", "Set piece: a grind rail on the left"],
-		["rail_right", "sp_rail_right", "Set piece: a grind rail on the right"],
-		["belt", "sp_belt", "Set piece: a strip of moving water that pushes you along"],
-		["ring", "sp_ring", "Set piece: a boost ring to slide through"],
-	])
-	set_pieces.set_picked(str(p.get("set_piece", "")))
-	set_pieces.picked.connect(func(k: String) -> void:
-		begin_edit()
-		if k == "":
-			p.erase("set_piece")
-		else:
-			p["set_piece"] = k
-		end_edit(false))
-	_inspector.add_child(set_pieces)
+	# on the track (hand-place any number of ramps, rings, boost pads, rails, belts, shortcuts, loops!)
+	_inspector.add_child(W.heading("PLACE ON TRACK (CLICK TO DROP)"))
+	var place_row := HFlowContainer.new()
+	place_row.add_theme_constant_override("h_separation", 5)
+	place_row.add_theme_constant_override("v_separation", 5)
+	var place_defs := [
+		["ramp", "sp_ramp", "Ramp", "Click anywhere on the track to place a Jump Ramp"],
+		["ring", "sp_ring", "Ring", "Click anywhere on the track to place a Boost Ring"],
+		["pad", "sp_pad", "Pad", "Click anywhere on the track to place a Boost Pad"],
+		["rail_left", "sp_rail_left", "L Rail", "Click anywhere on the track to place a Left Grind Rail"],
+		["rail_right", "sp_rail_right", "R Rail", "Click anywhere on the track to place a Right Grind Rail"],
+		["belt", "sp_belt", "Belt", "Click anywhere on the track to place a Water Conveyor Belt"],
+		["shortcut", "sp_shortcut", "Shortcut", "Click anywhere on the track to place a Raised Shortcut"],
+		["loop", "sp_loop", "Loop", "Click anywhere on the track to place a 360 Loop Tunnel"],
+		["move_start", "track", "Move Start", "Click anywhere on the track to move the Starting Platform & Start/Finish line there"],
+	]
+	for pd: Array in place_defs:
+		var pk: String = pd[0]
+		var pb := W.Sym.new(pd[1], pd[3], pd[2], true)
+		pb.accent = Look.MUSTARD
+		pb.set_pressed_no_signal(place_kind == pk)
+		pb.pressed.connect(set_place_kind.bind(pk))
+		place_row.add_child(pb)
+	_inspector.add_child(place_row)
+	if place_kind != "":
+		var hint := Label.new()
+		hint.text = "Click track to drop %s  •  Esc to stop" % place_kind.replace("_", " ")
+		hint.add_theme_color_override("font_color", Look.MUSTARD)
+		hint.add_theme_font_size_override("font_size", 12)
+		_inspector.add_child(hint)
+	_features_list_section(p)
 	var extras := HBoxContainer.new()
 	extras.add_theme_constant_override("separation", 6)
 	var waves := W.Sym.new("waves", "Hills: a row of rolling hills to time your jumps on", "", true)
@@ -1302,6 +1425,7 @@ func _piece_panel(p: Dictionary) -> void:
 		_field("Hills", "How many hills", 1, 12, float(wv.get("count", 4)), func(v: float) -> void: wv["count"] = int(round(v)), 1.0, 1, 60)
 		_field("Height", "How tall the hills are, in metres. Default 1.8", 0.2, 5, float(wv.get("height", 1.8)),
 				func(v: float) -> void: wv["height"] = snappedf(v, 0.05), 0.05, 0.05, 30)
+	_props_section(p)
 
 
 func _surface_tip(s: String, t: Dictionary) -> String:
@@ -1377,7 +1501,68 @@ func _lines_from_track() -> void:
 			var i: int = p.n - 1
 			pts.append({"pos": p.pos[i], "heading": rad_to_deg(p.heading[i]), "hw": (p.half_left[i] + p.half_right[i]) * 0.5, "u": 1.0})
 		lines[p.id] = pts
+	_rebuild_death_planes()
 	overlay.queue_redraw()
+
+
+## Draws the exact TrackMap.is_off() death floor (-2.5 m below track) and side walls in translucent red.
+func _rebuild_death_planes() -> void:
+	if track == null:
+		return
+	var old := track.get_node_or_null("DeathPlanes")
+	if old != null:
+		track.remove_child(old)
+		old.queue_free()
+	if not _show_death or track.map == null:
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var floor_col := Color(0.95, 0.16, 0.18, 0.28)
+	var wall_col := Color(0.98, 0.28, 0.18, 0.18)
+	for p in track.data.pieces:
+		if p.launch >= 0 or p.n < 2:
+			continue
+		var step := maxi(1, int(round(3.0 / maxf(p.step, 0.01))))
+		var idxs: Array[int] = []
+		for i in range(0, p.n, step):
+			idxs.append(i)
+		if idxs[idxs.size() - 1] != p.n - 1:
+			idxs.append(p.n - 1)
+		var prev_l := Vector3.ZERO
+		var prev_r := Vector3.ZERO
+		var prev_lt := Vector3.ZERO
+		var prev_rt := Vector3.ZERO
+		for k in idxs.size():
+			var s: float = float(idxs[k]) * float(p.step)
+			var lim: Vector2 = track.map.limits(p.index, s)
+			var bl: Vector3 = track.map.surface_point(p.index, s, lim.x, -2.5)
+			var br: Vector3 = track.map.surface_point(p.index, s, lim.y, -2.5)
+			var tl: Vector3 = track.map.surface_point(p.index, s, lim.x, 5.0)
+			var tr: Vector3 = track.map.surface_point(p.index, s, lim.y, 5.0)
+			if k > 0:
+				# Bottom death floor (-2.5 m)
+				st.set_color(floor_col)
+				st.add_vertex(prev_l); st.add_vertex(prev_r); st.add_vertex(bl)
+				st.add_vertex(prev_r); st.add_vertex(br); st.add_vertex(bl)
+				# Left side death wall
+				st.set_color(wall_col)
+				st.add_vertex(prev_l); st.add_vertex(bl); st.add_vertex(prev_lt)
+				st.add_vertex(bl); st.add_vertex(tl); st.add_vertex(prev_lt)
+				# Right side death wall
+				st.add_vertex(prev_r); st.add_vertex(prev_rt); st.add_vertex(br)
+				st.add_vertex(br); st.add_vertex(prev_rt); st.add_vertex(tr)
+			prev_l = bl; prev_r = br; prev_lt = tl; prev_rt = tr
+	var mi := MeshInstance3D.new()
+	mi.name = "DeathPlanes"
+	mi.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo = true
+	mat.no_depth_test = false
+	mi.material_override = mat
+	track.add_child(mi)
 
 
 func _notification(what: int) -> void:
@@ -1422,3 +1607,287 @@ func _leave_then(then: Callable) -> void:
 	ask.popup_hide.connect(ask.queue_free)
 	ui.get_child(0).add_child(ask)
 	ask.popup_centered()
+
+
+# ---------------------------------------------------------------- set pieces and props
+
+const FEATURE_OF_USE := {"tunnel": "loop", "shortcut": "shortcut", "jump": "ramp", "belt": "belt", "ring": "ring"}
+const PROP_OF_STAGE := {"shiverstone_peak": "pine", "glacial_pass": "crystal", "beach": "palm", "aurora_highway": "crystal",
+		"underwater": "kelp", "whale": "barrel", "pirate_ship": "barrel", "magic_castle": "tower"}
+
+
+## The built piece of a plan piece, or null.
+func built_piece(id: String) -> RefCounted:
+	if track == null or track.data == null:
+		return null
+	for q in track.data.pieces:
+		if q.id == id:
+			return q
+	return null
+
+
+## The set piece on a plan piece: its own (set_piece), or the one the game picked; "" for none.
+func feature_of(p: Dictionary) -> String:
+	var own := str(p.get("set_piece", ""))
+	if own == "none":
+		return ""
+	if own != "":
+		return own
+	var q := built_piece(str(p["id"]))
+	if q == null or track.features == null or not track.features.used_pieces.has(q.index):
+		return ""
+	var used := str(track.features.used_pieces[q.index])
+	if used == "rail":
+		for rail: Dictionary in track.features.rails:
+			if int(rail.get("piece", -1)) == q.index:
+				return "rail_left" if float(rail.get("lat", 0.0)) < 0.0 else "rail_right"
+		return "rail_right"
+	return str(FEATURE_OF_USE.get(used, ""))
+
+
+## Returns all hand-placed features on `p` (migrating legacy single `set_piece` transparently for reading).
+func features_of(p: Dictionary) -> Array:
+	var list: Array = p.get("features", [])
+	if not list.is_empty():
+		return list
+	var sp := str(p.get("set_piece", ""))
+	if sp != "" and sp != "none":
+		var entry := feature_place(p, sp)
+		entry["kind"] = sp
+		return [entry]
+	return []
+
+
+func _ensure_features_list(p: Dictionary) -> Array:
+	if p.has("features") and p["features"] is Array:
+		return p["features"]
+	var list: Array = []
+	var sp := str(p.get("set_piece", ""))
+	if sp != "" and sp != "none":
+		var entry := feature_place(p, sp)
+		entry["kind"] = sp
+		list.append(entry)
+		p.erase("set_piece")
+		p.erase("set_place")
+	p["features"] = list
+	return list
+
+
+func _default_feature(p: Dictionary, kind: String, u: float, lat: float) -> Dictionary:
+	var entry := feature_place(p, kind)
+	entry["kind"] = kind
+	entry["at"] = snappedf(clampf(u, 0.02, 0.98), 0.001)
+	if entry.has("lat") or kind == "pad":
+		entry["lat"] = snappedf(lat, 0.1)
+	return entry
+
+
+## A set piece's place: {at, lat, length, height} that apply to its kind, its own numbers over the
+## kind's (the same sums as TrackFeatures._place).
+func feature_place(p: Dictionary, kind: String) -> Dictionary:
+	var q := built_piece(str(p["id"]))
+	var length := float(q.length) if q != null else Plan.length_of(plan, p)
+	var min_w: float = track.features._min_half_width(q) if q != null and track.features != null else 6.0
+	var own: Dictionary = {}
+	match kind:
+		"loop":
+			own = {"at": 0.5, "length": clampf(length * 0.68, 22.0, 90.0), "height": clampf(min_w * 0.72, 6.2, 8.0)}
+		"shortcut":
+			own = {"at": 0.49, "lat": minf(min_w * 0.5, 5.0), "length": clampf(length * 0.6, 18.0, 90.0), "height": 3.6}
+		"ramp":
+			own = {"at": 0.42, "lat": 0.0, "length": 9.6, "height": 2.35}
+		"rail_left", "rail_right":
+			own = {"at": 0.49, "lat": (-1.0 if kind == "rail_left" else 1.0) * minf(min_w * 0.46, 4.4), "length": clampf(length * 0.5, 16.0, 80.0), "height": 0.92}
+		"belt":
+			var a := length * 0.16
+			var b := minf(length * 0.84, a + 36.0)
+			own = {"at": (a + b) * 0.5 / maxf(length, 0.01), "lat": 0.0, "length": b - a}
+		"ring":
+			own = {"at": 0.55, "lat": 0.0, "height": 2.5}
+		"pad":
+			own = {"at": 0.5, "lat": 0.0}
+	if str(p.get("set_piece", "")) == kind:
+		var put: Dictionary = p.get("set_place", {})
+		for k: String in own:
+			if put.has(k):
+				own[k] = float(put[k])
+	return own
+
+
+## Changes one number of the piece's feature at index `idx` (or legacy set_piece).
+func set_feature_at(p: Dictionary, idx: int, key: String, v: float) -> void:
+	var list := _ensure_features_list(p)
+	if idx < 0 or idx >= list.size():
+		return
+	var feat: Dictionary = list[idx]
+	feat[key] = snappedf(v, 0.001 if key == "at" else 0.05)
+
+
+## Backwards-compatible wrapper for single-feature callers.
+func set_feature(p: Dictionary, kind: String, key: String, v: float) -> void:
+	var list := _ensure_features_list(p)
+	if list.is_empty():
+		list.append(_default_feature(p, kind, 0.5, 0.0))
+	set_feature_at(p, 0, key, v)
+
+
+func _features_list_section(p: Dictionary) -> void:
+	var feats := features_of(p)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 6)
+	if feats.is_empty():
+		var no_auto := W.Sym.new("none", "Keep this piece empty (stop the game auto-placing a feature here)", "Block auto", true)
+		no_auto.accent = Look.TEAL
+		no_auto.set_pressed_no_signal(str(p.get("set_piece", "")) == "none")
+		no_auto.toggled.connect(func(on: bool) -> void:
+			begin_edit()
+			if on:
+				p["set_piece"] = "none"
+			else:
+				p.erase("set_piece")
+			end_edit(false))
+		row.add_child(no_auto)
+	for i in feats.size():
+		var f: Dictionary = feats[i]
+		var fk := str(f.get("kind", "ramp"))
+		var b := W.Sym.new("sp_" + fk, "Select this %s (drag its diamond in 3D to move)" % fk, "%d %s" % [i + 1, fk.replace("_", " ")], true)
+		b.accent = Look.MUSTARD
+		b.set_pressed_no_signal(sel["kind"] == "feature" and int(sel["point"]) == i)
+		b.pressed.connect(select.bind("feature", str(p["id"]), i))
+		row.add_child(b)
+	_inspector.add_child(row)
+	if sel["kind"] != "feature":
+		return
+	var idx := int(sel["point"])
+	if idx < 0 or idx >= feats.size():
+		return
+	var feat: Dictionary = feats[idx]
+	var kind := str(feat.get("kind", "ramp"))
+	var defaults := feature_place(p, kind)
+	var length := Plan.length_of(plan, p)
+	var tips := {
+		"at": ["Along", "Where its middle is along the piece: 0 the start, 1 the end", 0.0, 1.0, 0.01, 0.0, 1.0],
+		"lat": ["Side", "How far right of the middle it sits, in metres (− left)", -15.0, 15.0, 0.1, -100.0, 100.0],
+		"length": ["Length", "How long it is along the track, in metres", 2.0, maxf(length, 10.0), 0.5, 0.5, 2000.0],
+		"height": ["Size" if kind == "loop" else "Height",
+				"The loop's radius, in metres" if kind == "loop" else "How high it stands or lifts you, in metres", 0.0, 12.0, 0.05, 0.0, 100.0],
+	}
+	for key: String in ["at", "lat", "length", "height"]:
+		if not defaults.has(key) and not feat.has(key):
+			continue
+		var t: Array = tips[key]
+		var cur_v := float(feat.get(key, defaults.get(key, 0.0)))
+		_field(t[0], "%s. Default %s" % [t[1], str(snappedf(float(defaults.get(key, cur_v)), 0.01))], t[2], t[3], cur_v,
+				func(v: float) -> void: set_feature_at(p, idx, key, v), t[4], t[5], t[6])
+	var drop := W.Sym.new("delete", "Remove this %s (Del)" % kind, "Remove", false)
+	drop.pressed.connect(act.bind("delete"))
+	_inspector.add_child(drop)
+
+
+func _props_section(p: Dictionary) -> void:
+	_inspector.add_child(W.heading("PROPS"))
+	var props: Array = p.get("props", [])
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 6)
+	var add := W.Sym.new("plus", "Add a prop beside the track here; drag its square in the view to move it", "", false)
+	add.pressed.connect(func() -> void:
+		begin_edit()
+		var list: Array = p.get("props", [])
+		var hw := Plan.table(p.get("half_width", 9.0), 0.5)
+		list.append({"kind": PROP_OF_STAGE.get(Plan.stage_of(plan), "pine"), "at": 0.5, "side": snappedf(hw + 8.0, 0.5) * (1 if list.size() % 2 == 0 else -1), "scale": 1.0, "yaw": 0})
+		p["props"] = list
+		sel = {"kind": "prop", "id": p["id"], "point": list.size() - 1}
+		end_edit())
+	row.add_child(add)
+	for i in props.size():
+		var b := W.Sym.new("scenery", "Select this prop", "%d %s" % [i + 1, str(props[i].get("kind", ""))], true)
+		b.accent = Look.TEAL
+		b.set_pressed_no_signal(sel["kind"] == "prop" and int(sel["point"]) == i)
+		b.pressed.connect(select.bind("prop", str(p["id"]), i))
+		row.add_child(b)
+	_inspector.add_child(row)
+	if sel["kind"] != "prop" or int(sel["point"]) >= props.size():
+		return
+	var prop: Dictionary = props[int(sel["point"])]
+	var kinds := OptionButton.new()
+	kinds.tooltip_text = "What the prop is"
+	for k: String in TrackScenery.PROP_KINDS:
+		kinds.add_item(k)
+		if k == str(prop.get("kind", "")):
+			kinds.select(kinds.item_count - 1)
+	kinds.item_selected.connect(func(i: int) -> void:
+		begin_edit()
+		prop["kind"] = TrackScenery.PROP_KINDS[i]
+		end_edit())
+	_inspector.add_child(kinds)
+	_field("Along", "Where it stands along the piece: 0 the start, 1 the end. Default 0.5", 0, 1, float(prop.get("at", 0.5)),
+			func(v: float) -> void: prop["at"] = snappedf(v, 0.001), 0.01, 0, 1)
+	_field("Side", "How far right of the middle it stands, in metres (− left). Off the track it gets a plinth down to the sea",
+			-40, 40, float(prop.get("side", 0)), func(v: float) -> void: prop["side"] = snappedf(v, 0.1), 0.5, -500, 500)
+	_field("Scale", "How big it is, times the stage's own size. Default 1", 0.1, 5, float(prop.get("scale", 1)),
+			func(v: float) -> void: prop["scale"] = snappedf(v, 0.01), 0.05, 0.01, 50)
+	_field("Turn", "How far it's turned from facing down the track, in degrees. Default 0", -180, 180, float(prop.get("yaw", 0)),
+			func(v: float) -> void: prop["yaw"] = snappedf(v, 0.5), 1.0, -3600, 3600)
+	var drop := W.Sym.new("delete", "Remove this prop (Del)", "", false)
+	drop.pressed.connect(act.bind("delete"))
+	_inspector.add_child(drop)
+
+
+## Where a share `u` along a piece, `side` metres right of its middle, is (from its drawn line).
+func place_on(id: String, u: float, side: float) -> Variant:
+	var pts: Array = lines.get(id, [])
+	if pts.is_empty():
+		return null
+	var k := 0
+	while k < pts.size() - 2 and float(pts[k + 1]["u"]) < u:
+		k += 1
+	var a: Dictionary = pts[k]
+	var b: Dictionary = pts[mini(k + 1, pts.size() - 1)]
+	var span := float(b["u"]) - float(a["u"])
+	var t := clampf((u - float(a["u"])) / span, 0.0, 1.0) if span > 0.0 else 0.0
+	var pos: Vector3 = (a["pos"] as Vector3).lerp(b["pos"], t)
+	var r := Plan.right_of(lerpf(float(a["heading"]), float(b["heading"]), t))
+	return pos + Vector3(r.x, 0.0, r.y) * side
+
+
+## The share along a piece and metres right of its middle nearest to `at` (a point in the world).
+func place_of(id: String, at: Vector3) -> Vector2:
+	var pts: Array = lines.get(id, [])
+	var best := Vector2.ZERO
+	var near := INF
+	for k in pts.size() - 1:
+		var a: Vector3 = pts[k]["pos"]
+		var b: Vector3 = pts[k + 1]["pos"]
+		var ab := Vector2(b.x - a.x, b.z - a.z)
+		var t := clampf(Vector2(at.x - a.x, at.z - a.z).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		var on := a.lerp(b, t)
+		var d := Vector2(at.x - on.x, at.z - on.z)
+		if d.length() < near:
+			near = d.length()
+			var r := Plan.right_of(lerpf(float(pts[k]["heading"]), float(pts[k + 1]["heading"]), t))
+			best = Vector2(lerpf(float(pts[k]["u"]), float(pts[k + 1]["u"]), t), d.dot(r))
+	return best
+
+
+## The set pieces and scenery (props too) again, from a live build's data: they are quick to make
+## (a few milliseconds), so they follow a drag; the floor's collision waits for the full build.
+func _redress(data: RefCounted) -> void:
+	if track == null:
+		return
+	var map := TrackMap.new(data)
+	for title: String in ["Features", "Scenery"]:
+		var old := track.get_node_or_null(title)
+		if old != null:
+			track.remove_child(old)
+			old.queue_free()
+	var f := TrackFeatures.new()
+	f.name = "Features"
+	track.add_child(f)
+	f.build(map, track.bubbles.size())
+	track.features = f
+	var s := TrackScenery.new()
+	s.name = "Scenery"
+	track.add_child(s)
+	s.build(map, f.used_pieces)

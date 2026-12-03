@@ -75,6 +75,7 @@ func build(map: RefCounted, busy_pieces: Dictionary = {}) -> void:
 			"up": up,
 			"forward": fwd,
 			"right": right,
+			"look_dir": right if sliding else (fwd * 0.55 + right * (0.83 if (p.index % 2 == 0) else -0.83)).normalized(),
 			"bounce_t": 0.0,
 			"puff_t": 0.0,
 			"scale": scale_f,
@@ -137,7 +138,7 @@ func step(delta: float, racers: Array, fx: Node3D) -> void:
 				fx.bonk(spos + sup * 0.65, push_dir, Vector3.ZERO, 0.95, pnode.controls != null)
 
 
-func _place_seal(entry: Dictionary, _delta: float) -> void:
+func _place_seal(entry: Dictionary, delta: float) -> void:
 	var piece := int(entry["piece"])
 	var s := float(entry["s"])
 	var lat := float(entry["base_lat"])
@@ -150,12 +151,22 @@ func _place_seal(entry: Dictionary, _delta: float) -> void:
 	var up: Vector3 = _map.normal(piece, s, lat)
 	var fwd: Vector3 = entry["forward"]
 	var right: Vector3 = entry["right"]
-	# Sliding seals face their slide direction; lounging seals angle playfully across the lane.
-	var look_dir := (right * signf(slide_vel) if absf(slide_vel) > 0.25 else fwd) if bool(entry["sliding"]) else (fwd * 0.55 + right * (0.83 if (piece % 2 == 0) else -0.83))
-	look_dir = look_dir.slide(up).normalized()
-	if look_dir.length_squared() < 0.01:
-		look_dir = Vector3.FORWARD
-	var z_axis := -look_dir
+	# Smoothly turn sliding seals into their belly-slide direction (no 180-deg snap!).
+	var want_dir: Vector3 = (right * signf(slide_vel) if absf(slide_vel) > 0.15 else (entry["look_dir"] as Vector3)) if bool(entry["sliding"]) else (fwd * 0.55 + right * (0.83 if (piece % 2 == 0) else -0.83))
+	want_dir = want_dir.slide(up).normalized()
+	if want_dir.length_squared() < 0.01:
+		want_dir = Vector3.FORWARD
+	var cur_dir: Vector3 = (entry["look_dir"] as Vector3).slide(up).normalized()
+	if cur_dir.length_squared() < 0.01 or delta <= 0.0:
+		cur_dir = want_dir
+	else:
+		# Rotate smoothly through forward so a 180-deg turnaround arcs cleanly around the front.
+		var blended := cur_dir.lerp(want_dir, clampf(delta * 6.5, 0.0, 1.0))
+		if blended.length_squared() < 0.04:
+			blended = fwd.slide(up)
+		cur_dir = blended.normalized()
+	entry["look_dir"] = cur_dir
+	var z_axis := -cur_dir
 	var x_axis := up.cross(z_axis).normalized()
 	var y_axis := z_axis.cross(x_axis).normalized()
 	var base_basis := Basis(x_axis, y_axis, z_axis)
@@ -176,10 +187,13 @@ func _place_seal(entry: Dictionary, _delta: float) -> void:
 		hop = sin(bt * PI) * 0.55
 		base_basis = base_basis * Basis(Vector3.FORWARD, sin(bt * TAU * 2.0) * 0.26 * bt)
 	elif bool(entry["sliding"]):
-		# Gentle playful slide tilt
-		base_basis = base_basis * Basis(Vector3.FORWARD, clampf(-slide_vel * 0.03, -0.18, 0.18))
+		# Gentle playful belly-slide side-rock
+		base_basis = base_basis * Basis(Vector3.FORWARD, sin(_clock * 5.0 + float(entry["phase"])) * 0.07)
 
+	# seal.glb is authored with its belly along +Z and nose along -Y; rotate +90 deg around X
+	# so it lies right-side-up on its chubby belly with its head facing cleanly forward (-Z)!
+	var mesh_basis := base_basis.scaled_local(Vector3(sx, sy, sz)) * Basis(Vector3.RIGHT, PI * 0.5)
 	entry["pos"] = pos
 	entry["up"] = up
 	var node: Node3D = entry["node"]
-	node.transform = Transform3D(base_basis.scaled(Vector3(sx, sy, sz)), pos + up * hop)
+	node.transform = Transform3D(mesh_basis, pos + up * (0.04 + hop))
