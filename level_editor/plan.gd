@@ -893,7 +893,7 @@ static func make_split(c: Dictionary, p: Dictionary, swing := 8.0) -> String:
 	var R := str(p["to"]["joint"])
 	var ws := float(c["joints"][S]["half_width"])
 	var wr := float(c["joints"][R]["half_width"])
-	var pts := line(c, p, 4.0)
+	var pts := line(c, p, 1.0)
 	var k := 1
 	while not split_of(c, "split_%d" % k).is_empty():
 		k += 1
@@ -909,7 +909,7 @@ static func make_split(c: Dictionary, p: Dictionary, swing := 8.0) -> String:
 		wp["half_width"] = [[0, snappedf(ws / 2.0, 0.01)], [1, snappedf(wr / 2.0, 0.01)]] if not is_equal_approx(ws, wr) else snappedf(ws / 2.0, 0.01)
 		wp["checkpoints"] = [0.4, 0.6]
 		var out: Array = []
-		var picks := 6
+		var picks := clampi(int(pts.size() / 8), 2, 6)
 		for n in picks + 1:
 			var q: Dictionary = pts[int(round(float(n) / picks * (pts.size() - 1)))]
 			var u := float(q["u"])

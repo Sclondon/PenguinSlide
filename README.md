@@ -206,6 +206,32 @@ A test that hits a script error never quits, so run them with a timeout and read
 Other flags: `--touch` (or `?touch`) uses phone sizes on a wide screen.
 If the packets in `netsync.gd`, the courses or the race rules change, bump its `PROTOCOL` (5 for version 5, not published yet; the live version 4 is 4).
 
+## The level editor (PC)
+
+`Launch_Level_Editor.bat` (or `"$G" --path . res://level_editor/level_editor.tscn`). It edits the game's own courses,
+drawn by the game's own track code, so what it shows is what races. Needs Node (it runs `tools/make_courses.mjs`).
+
+- **Top bar:** the course (open, new, duplicate; a dot means unsaved), save, undo, redo; the piece tools (add a piece
+  after, cut in two, join with the next, split into two ways, merge a split back, close the lap with a launch, delete
+  the last piece); lines on or off, top view, frame; the red play button test-drives it in the real game.
+- **Left:** every piece in lap order, splits with their ways. Click one to select it.
+- **Right:** what is selected. A course: name, laps, stage, Listed (the game lists it), Variety (the game's load-time
+  reshaping; off on new courses, so they race as drawn). A joint: place, heading, slope, width. A piece: its two
+  joints, length, turn, drop, shaping points, cross-section shape, banking, roof and bridge, edges, ground, a set
+  piece, hills and items. Sliders take typed numbers past their ends.
+- **In the view:** click a piece or joint. On a joint: drag the yellow disc to move it, the teal arrow for height, the
+  orange knob to turn, the pink knobs for width (Shift snaps). On a piece: drag its points. Wheel zooms, right drag
+  orbits (or Alt + left), middle or Shift + right drag pans.
+- **Keys** (all also buttons): Ctrl+Z / Ctrl+Y undo and redo, Ctrl+S save, F frame the selection, Home frame all,
+  T top view, Delete removes the last piece, Esc clears the selection, F5 test drive.
+- **Saving** writes `tools/courses/<id>.json` and reruns `node tools/make_courses.mjs`, so it lands in
+  `data/courses/courses.json`. A file there replaces the planner's (or `more_courses.json`'s) course of the same id;
+  move it out to go back. Leaving a course or closing with unsaved changes asks first.
+- Gemini's first editor is retired in `level_editor/retired/`. Checks in `level_editor/tests/`: `ops_check.gd` (every
+  change through the converter and the track), `roundtrip.gd` (saves every course unchanged; rerun the converter and
+  `git diff data/`, then move the files out of `tools/courses/`), `drive_check.gd` (a test drive on autopilot),
+  `shot.gd` (a picture).
+
 ## The dev page
 
 https://sclondon.github.io/PenguinSlide/dev/ (or `godot --path . -- --dev` on a PC): the dev course or Shiverstone Peak,

@@ -97,7 +97,8 @@ in it stands in for a course in `penguin.gd`'s three calls about hills.
 
 ## Course list
 
-`Track.courses()` has every course whose data converted with no problems. Being listed says nothing about having been
+`Track.courses()` has every course whose data converted with no problems and that is `playable` (all eight of the
+game's are; the level editor calls it Listed). Being listed says nothing about having been
 tested. Any course can be loaded by id.
 
 **Shiverstone Peak:** `waves_1` has 23.7 m of straight run-out, under the planner's 25 m. With simple bodies at the
@@ -122,4 +123,31 @@ The dev course: `node tools/make_dev_track.mjs && node tools/make_courses.mjs te
 - No call has been renamed or removed. New: `track.bubbles`, `track.pads`, `track.sections()`, `track.lines()`,
   `track.triangles()`, `track.mini_lines()`, `map.behind_gate()`, `map.mini_point()`.
 - `Track.courses()` now only returns courses that are ready. At first it returned every course, with a `ready` field.
+  Since 2026-12-03 also only `playable` ones (all of the game's already were).
 - `safe_place()` puts anyone shut in behind the closed slip road just before the lap line.
+
+## Added for the level editor (2026-12-03)
+
+Every existing course gives the same data and the same features as before (the converter's output is byte-identical,
+and the features matched on all eight courses).
+
+- `stage` on a course: which stage's look, sky and scenery it wears (`data.stage`, default its own id). Before, the
+  look was picked by course id, so a new course had none.
+- `set_piece` on a piece: `loop`, `shortcut`, `ramp`, `rail_left`, `rail_right`, `belt` or `ring`
+  (`TrackFeatures.KINDS`) puts that set piece there by hand; a piece with one is skipped by the automatic picks.
+- `variety: false` on a course turns off `_diversify_course()`, the load-time reshaping, so it races exactly as drawn.
+  The game's courses leave it on; the editor's new courses start with it off.
+- `tools/make_courses.mjs` with no arguments also reads `tools/courses/*.json` (the editor's saves), each replacing the
+  course of its id; and a lap with no launch is ridden with `ride()` (`rideLap` crashed on one).
+- `main.gd` takes `-- --drive=<data file> --course=<id>`: straight into a race on that course alone, for the test drive.
+
+### Decision: the editor edits the game's own course format, through the game's own builder
+
+What: the level editor reads and writes the planner's course format (joints, pieces, splits, lap) and shows each course
+by running the real converter and `Track.build()`, the same code the race uses. Why: the user said Gemini's editor "has
+got the gist right" but its generated terrain was unwanted; a course made in an editor with its own format and builder
+never reached the game, and could look different from how it raced. Best practice: an editor shares the runtime's data
+and code (one source of truth, what you see is what races), as Godot's own scene editor does. Alternatives: keep
+Gemini's format and write an exporter (two builders to keep in step); hand edit `data/courses/courses.json` (it is the
+converter's sampled output, not a source). Cost: a rebuild takes about 1.2 s, so drags show the editor's own lines and
+the track rebuilds when a drag ends; it needs Node. Claude's call (the default in the brief), 2026-12-03.
