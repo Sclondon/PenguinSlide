@@ -282,6 +282,7 @@ func setup(penguin: RigidBody3D) -> void:
 	zap.setup(model.get_node("penguin_rig/Skeleton3D/skeleton"), meshes_of(model))
 	for mesh in meshes_of(model):
 		mesh.layers = 3
+		mesh.extra_cull_margin = 2.0
 	(model.get_node("penguin_rig/Skeleton3D/skeleton") as MeshInstance3D).layers = 3
 	var head := BoneAttachment3D.new()
 	model.get_node("penguin_rig/Skeleton3D").add_child(head)

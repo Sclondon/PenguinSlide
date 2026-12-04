@@ -57,13 +57,12 @@ const LAYER_WORLD := 1
 @export var portrait_tilt_deg: float = 18.0
 ## Never closer to the ice than this.
 @export var clearance: float = 0.8
-## A rival at least this far behind you (metres along the track) is hidden when it is this
-## near the camera, or this near the line from the camera to you. Once hidden it stays so
-## until it is `hide_margin` clear, so it doesn't flicker.
-@export var hide_behind: float = 0.9
-@export var hide_near: float = 3.6
-@export var hide_line: float = 1.2
-@export var hide_margin: float = 0.5
+## A rival behind you is only hidden when it is literally clipping into the camera lens
+## (within `hide_near` metres of the eye), never just for racing behind you.
+@export var hide_behind: float = 1.5
+@export var hide_near: float = 1.05
+@export var hide_line: float = 0.0
+@export var hide_margin: float = 0.25
 ## How much of the screen a name takes up, for spotting overlaps.
 @export var tag_size: Vector2 = Vector2(110, 30)
 ## Behind the menus.
@@ -268,10 +267,8 @@ func _tidy_rivals(pivot: Vector3) -> void:
 		if rival != target and not orbit and not demo:
 			var slack: float = hide_margin if rival.look.in_the_way() else 0.0
 			var out := at - eye
-			var along := out.dot(sight)
 			var behind: bool = (target.global_position - rival.global_position).dot(target.track_forward) > hide_behind - slack * 0.5
-			var across := (out - sight * along).length()
-			hide = behind and (out.length() < hide_near + slack or (along > 0.0 and across < hide_line + slack))
+			hide = behind and out.length() < hide_near + slack
 		rival.look.set_in_the_way(hide)
 		rival.look.show_tag(false)
 		if not hide and rival != target and not is_position_behind(at):
